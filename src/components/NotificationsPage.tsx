@@ -19,7 +19,8 @@ import {
   X,
   PlusCircle,
   Smartphone,
-  ExternalLink
+  ExternalLink,
+  RefreshCw
 } from "lucide-react";
 import {
   NotificationSettings,
@@ -35,6 +36,7 @@ import {
 interface NotificationsPageProps {
   notifications: AppNotification[];
   onUpdateNotifications: (notifications: AppNotification[]) => void;
+  onRefresh?: () => Promise<void>;
   onBack: () => void;
   onNavigateTab: (tab: ActiveTab) => void;
   onStartSession?: (session: MCQSession) => void;
@@ -46,6 +48,7 @@ type FilterCategory = "all" | "unread" | "study" | "exam";
 export const NotificationsPage: React.FC<NotificationsPageProps> = ({
   notifications,
   onUpdateNotifications,
+  onRefresh,
   onBack,
   onNavigateTab,
   onStartSession,
@@ -57,6 +60,27 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pushPermission, setPushPermission] = useState<string>(() => getNotificationPermission());
   const [isTestingPush, setIsTestingPush] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Automatically fetch latest broadcasts when entering page
+  React.useEffect(() => {
+    onRefresh?.().catch(() => {});
+  }, [onRefresh]);
+
+  const handleManualRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      if (onRefresh) {
+        await onRefresh();
+      }
+      showToast("सूचनाएं ताज़ा हो गईं");
+    } catch {
+      showToast("क्लाउड से सिंक नहीं हो सका");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleEnablePush = async () => {
     const res = await requestNotificationPermission();
@@ -332,6 +356,18 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                 <CheckCheck className="w-5 h-5" />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              id="notif-refresh-btn"
+              title="Refresh Notifications"
+              aria-label="Refresh notifications from cloud"
+              className="w-11 h-11 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#241D48] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8] disabled:opacity-50"
+            >
+              <RefreshCw className={`w-5 h-5 ${isRefreshing ? "animate-spin text-[#7045D8]" : ""}`} />
+            </button>
 
             <button
               type="button"

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { AppNotification } from "../types";
+import { addNotification, loadNotifications, saveNotifications, NOTIFICATIONS_UPDATED_EVENT } from "./notificationsStorage";
 
 export interface BroadcastNotification {
   id: string;
@@ -110,7 +111,26 @@ export async function sendBroadcastNotification(
     console.warn("[Broadcast] Failed to save to local cache:", err);
   }
 
-  // 2. Persist to Supabase if configured
+  // 2. Immediately inject into student notifications store so user side sees it with 0ms delay
+  try {
+    addNotification({
+      id: record.id,
+      title: record.title,
+      hindiTitle: record.hindiTitle,
+      message: record.message,
+      hindiMessage: record.hindiMessage,
+      category: (record.category === "test" || record.category === "exam" ? "exam" : "study") as any,
+      priority: (record.priority === "urgent" ? "high" : record.priority === "high" ? "high" : "normal") as any,
+      timestamp: record.createdAt,
+      read: false,
+      actionType: record.actionType !== "none" ? (record.actionType as any) : undefined,
+      actionData: record.actionUrl ? { url: record.actionUrl } : record.actionPayload,
+    });
+  } catch (err) {
+    console.warn("[Broadcast] Failed to add local student notification:", err);
+  }
+
+  // 3. Persist to Supabase if configured
   if (isSupabaseConfigured()) {
     try {
       const { error } = await supabase.from("broadcast_notifications").insert({
@@ -216,6 +236,18 @@ export async function deleteBroadcastNotification(id: string): Promise<boolean> 
     }
   } catch {}
 
+  // Also remove from local student notifications store
+  try {
+    const current = loadNotifications();
+    const updated = current.filter((n) => n.id !== id);
+    if (updated.length !== current.length) {
+      saveNotifications(updated);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(NOTIFICATIONS_UPDATED_EVENT));
+      }
+    }
+  } catch {}
+
   // Update Supabase
   if (isSupabaseConfigured()) {
     try {
@@ -251,15 +283,13 @@ export function mergeBroadcastsIntoUserNotifications(
   const eligibleBroadcasts = broadcasts.filter((b) => {
     if (!b.isActive) return false;
     // Target exam match: 'all' or matches student's target exam (fuzzy)
-    if (b.targetExam && b.targetExam !== "all") {
-      if (userTargetExam) {
+    if (b.targetExam && b.targetExam.trim().toLowerCase() !== "all") {
+      if (userTargetExam && userTargetExam.trim().toLowerCase() !== "all") {
         const u = userTargetExam.toLowerCase().replace(/[^a-z0-9]/g, "");
         const t = b.targetExam.toLowerCase().replace(/[^a-z0-9]/g, "");
         if (!u.includes(t) && !t.includes(u)) {
           return false;
         }
-      } else {
-        return false;
       }
     }
     return !existingNotificationIds.has(b.id);
@@ -311,4 +341,69 @@ export function mergeBroadcastsIntoUserNotifications(
 
   const newCount = newAppNotifications.filter((n) => !n.read).length;
   return { updatedNotifications: merged, newCount };
+}
+
+/**
+ * Real-Time listener for incoming Supabase broadcast announcements
+ */
+export function subscribeToBroadcastAnnouncements(
+  onBroadcastReceived: (broadcast: BroadcastNotification) => void,
+  onBroadcastDeleted?: (id: string) => void
+): () => void {
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
+
+  try {
+    const channel = supabase
+      .channel("public:broadcast_notifications_feed")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "broadcast_notifications",
+        },
+        (payload: any) => {
+          if (payload.eventType === "INSERT" && payload.new && payload.new.is_active) {
+            const row = payload.new;
+            const hindiTitle = row.hindi_title || row.title || "";
+            const title = row.title || hindiTitle;
+            const hindiMessage = row.hindi_message || row.message || "";
+            const message = row.message || hindiMessage;
+            const b: BroadcastNotification = {
+              id: row.id,
+              title,
+              hindiTitle,
+              message,
+              hindiMessage,
+              category: row.category || "general",
+              priority: row.priority || "normal",
+              targetExam: row.target_exam || "all",
+              actionType: row.action_type || "none",
+              actionUrl: row.action_url || undefined,
+              actionPayload: row.action_payload || undefined,
+              sentBy: row.sent_by || "Admin",
+              createdAt: row.created_at || new Date().toISOString(),
+              isActive: row.is_active ?? true,
+            };
+            onBroadcastReceived(b);
+          } else if (payload.eventType === "UPDATE" && payload.new && payload.new.is_active === false) {
+            if (onBroadcastDeleted) {
+              onBroadcastDeleted(payload.new.id);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn("[Broadcast] Realtime subscription error:", err);
+    return () => {};
+  }
 }

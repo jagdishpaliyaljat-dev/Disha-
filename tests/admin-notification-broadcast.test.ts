@@ -32,6 +32,12 @@ vi.mock("../src/lib/supabase", () => {
           },
         }),
       }),
+      channel: () => ({
+        on: () => ({
+          subscribe: () => ({}),
+        }),
+      }),
+      removeChannel: () => {},
     },
   };
 });
@@ -42,8 +48,10 @@ import {
   deleteBroadcastNotification,
   mergeBroadcastsIntoUserNotifications,
   normalizeAndValidateHttpUrl,
+  subscribeToBroadcastAnnouncements,
   BroadcastNotification
 } from "../src/utils/broadcastNotificationService";
+import { loadNotifications } from "../src/utils/notificationsStorage";
 
 describe("Broadcast Notification Service Enhancements", () => {
   beforeEach(() => {
@@ -179,5 +187,39 @@ describe("Broadcast Notification Service Enhancements", () => {
 
     const afterList = await fetchActiveBroadcasts();
     expect(afterList.some((b) => b.id === res.id)).toBe(false);
+
+    // Also verify deleted from student notifications store
+    const studentNotifs = loadNotifications();
+    expect(studentNotifs.some((n) => n.id === res.id)).toBe(false);
+  });
+
+  it("immediately injects sent broadcast into local student notifications with 0ms delay", async () => {
+    const res = await sendBroadcastNotification({
+      hindiTitle: "🔥 तत्काल अलर्ट",
+      title: "Immediate Alert",
+      hindiMessage: "यह तुरंत छात्र स्क्रीन पर दिखना चाहिए।",
+      message: "This should appear on student screen immediately.",
+      category: "exam",
+      priority: "high",
+      targetExam: "all",
+      actionType: "open_practice",
+      actionPayload: { tab: "topics" },
+    });
+
+    expect(res.success).toBe(true);
+    const studentNotifs = loadNotifications();
+    const found = studentNotifs.find((n) => n.id === res.id);
+    expect(found).toBeDefined();
+    expect(found?.title).toBe("Immediate Alert");
+    expect(found?.hindiTitle).toBe("🔥 तत्काल अलर्ट");
+    expect(found?.actionType).toBe("open_practice");
+    expect(found?.actionData).toEqual({ tab: "topics" });
+    expect(found?.read).toBe(false);
+  });
+
+  it("subscribes and unsubscribes to realtime broadcast announcements gracefully", () => {
+    const unsub = subscribeToBroadcastAnnouncements(() => {});
+    expect(typeof unsub).toBe("function");
+    unsub();
   });
 });

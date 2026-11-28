@@ -334,36 +334,102 @@ export default function App() {
   }, []);
 
   // Fetch active Supabase broadcast announcements and merge for student
+  const syncBroadcastAnnouncements = React.useCallback(async () => {
+    try {
+      const { fetchActiveBroadcasts, mergeBroadcastsIntoUserNotifications } = await import("./utils/broadcastNotificationService");
+      const cloudBroadcasts = await fetchActiveBroadcasts();
+      if (cloudBroadcasts && cloudBroadcasts.length > 0) {
+        setNotifications((prev) => {
+          const { updatedNotifications, newCount } = mergeBroadcastsIntoUserNotifications(
+            prev,
+            cloudBroadcasts,
+            userProfile?.targetExam
+          );
+          if (newCount > 0 || updatedNotifications.length !== prev.length) {
+            saveNotifications(updatedNotifications);
+            return updatedNotifications;
+          }
+          return prev;
+        });
+      }
+    } catch (err) {
+      console.warn("[App] Broadcast sync note:", err);
+    }
+  }, [userProfile?.targetExam]);
+
+  // Initial sync & Real-Time Supabase broadcast announcements listener
   React.useEffect(() => {
-    let active = true;
-    const syncBroadcastAnnouncements = async () => {
+    syncBroadcastAnnouncements();
+
+    let unsubscribe: (() => void) | undefined;
+    (async () => {
       try {
-        const { fetchActiveBroadcasts, mergeBroadcastsIntoUserNotifications } = await import("./utils/broadcastNotificationService");
-        const cloudBroadcasts = await fetchActiveBroadcasts();
-        if (active && cloudBroadcasts.length > 0) {
-          setNotifications((prev) => {
-            const { updatedNotifications, newCount } = mergeBroadcastsIntoUserNotifications(
-              prev,
-              cloudBroadcasts,
-              userProfile?.targetExam
-            );
-            if (newCount > 0 || updatedNotifications.length !== prev.length) {
-              saveNotifications(updatedNotifications);
-              return updatedNotifications;
-            }
-            return prev;
-          });
-        }
+        const { subscribeToBroadcastAnnouncements, mergeBroadcastsIntoUserNotifications } = await import("./utils/broadcastNotificationService");
+        unsubscribe = subscribeToBroadcastAnnouncements(
+          (newBroadcast) => {
+            setNotifications((prev) => {
+              const { updatedNotifications, newCount } = mergeBroadcastsIntoUserNotifications(
+                prev,
+                [newBroadcast],
+                userProfile?.targetExam
+              );
+              if (newCount > 0) {
+                saveNotifications(updatedNotifications);
+                import("./utils/webPushService").then(({ triggerLocalNotification }) => {
+                  triggerLocalNotification({
+                    title: newBroadcast.title || newBroadcast.hindiTitle,
+                    body: newBroadcast.message || newBroadcast.hindiMessage,
+                    url: "/",
+                    tag: newBroadcast.id,
+                  }).catch(() => {});
+                });
+                return updatedNotifications;
+              }
+              return prev;
+            });
+          },
+          (deletedId) => {
+            setNotifications((prev) => {
+              const filtered = prev.filter((n) => n.id !== deletedId);
+              if (filtered.length !== prev.length) {
+                saveNotifications(filtered);
+                return filtered;
+              }
+              return prev;
+            });
+          }
+        );
       } catch (err) {
-        console.warn("[App] Broadcast sync note:", err);
+        console.warn("[App] Realtime broadcast setup error:", err);
+      }
+    })();
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [syncBroadcastAnnouncements, userProfile?.targetExam]);
+
+  // Re-sync whenever user opens Notifications tab
+  React.useEffect(() => {
+    if (activeTab === "notifications") {
+      syncBroadcastAnnouncements();
+    }
+  }, [activeTab, syncBroadcastAnnouncements]);
+
+  // Re-sync on app foreground / focus resume
+  React.useEffect(() => {
+    const handleForeground = () => {
+      if (document.visibilityState === "visible") {
+        syncBroadcastAnnouncements();
       }
     };
-
-    syncBroadcastAnnouncements();
+    document.addEventListener("visibilitychange", handleForeground);
+    window.addEventListener("focus", handleForeground);
     return () => {
-      active = false;
+      document.removeEventListener("visibilitychange", handleForeground);
+      window.removeEventListener("focus", handleForeground);
     };
-  }, [userProfile?.targetExam]);
+  }, [syncBroadcastAnnouncements]);
 
   // Real-Time Online Presence Tracking via Supabase
   React.useEffect(() => {
@@ -2596,6 +2662,7 @@ export default function App() {
           <NotificationsPage
             notifications={notifications}
             onUpdateNotifications={handleUpdateNotifications}
+            onRefresh={syncBroadcastAnnouncements}
             onBack={() => setActiveTab('home')}
             onNavigateTab={(tab: ActiveTab) => setActiveTab(tab)}
             onStartSession={handleStartSession}
