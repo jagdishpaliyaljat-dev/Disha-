@@ -68,11 +68,13 @@ interface DirectNotificationItem {
 interface AdminUserDetailDrawerProps {
   user: SelectedActivityUser | null;
   onClose: () => void;
+  initialHistory?: any[];
 }
 
 export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
   user,
   onClose,
+  initialHistory = [],
 }) => {
   const [loading, setLoading] = React.useState(false);
   const [attempts, setAttempts] = React.useState<QuizAttemptItem[]>([]);
@@ -86,6 +88,25 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
   const [sendingNotif, setSendingNotif] = React.useState(false);
   const [notifFeedback, setNotifFeedback] = React.useState<string | null>(null);
 
+  // Pre-map initial history if provided
+  React.useEffect(() => {
+    if (Array.isArray(initialHistory) && initialHistory.length > 0) {
+      const preMapped: QuizAttemptItem[] = initialHistory.map((h, idx) => ({
+        id: h.id || `initial-attempt-${idx}`,
+        topic_name: h.title || "Practice Session",
+        subject: h.subject || "General",
+        total_q: h.totalQuestions || 1,
+        correct_q: h.correct || 0,
+        wrong_q: h.wrong ?? Math.max(0, (h.totalQuestions || 1) - (h.correct || 0)),
+        score_pct: h.accuracy ?? (h.totalQuestions > 0 ? Math.round(((h.correct || 0) / h.totalQuestions) * 100) : 0),
+        duration_sec: h.timeSpentSeconds || 0,
+        platform: "web",
+        created_at: h.date || new Date().toISOString(),
+      }));
+      setAttempts(preMapped);
+    }
+  }, [initialHistory]);
+
   React.useEffect(() => {
     if (!user || !isSupabaseConfigured()) return;
 
@@ -94,17 +115,91 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
     setActiveTab("attempts");
     setNotifFeedback(null);
 
-    supabase
-      .rpc("get_user_detail_activity", { p_user_id: user.user_id })
-      .then(({ data, error }) => {
+    const loadActivity = async () => {
+      try {
+        const { data, error } = await supabase.rpc("get_user_detail_activity", {
+          p_user_id: user.user_id,
+        });
+
         if (cancelled) return;
-        if (!error && data) {
+
+        if (!error && data && ((data as any).attempts?.length > 0 || (data as any).events?.length > 0)) {
           setAttempts((data as any).attempts || []);
           setEvents((data as any).events || []);
           setSubjects((data as any).subjects || []);
+          setLoading(false);
+          return;
         }
-        setLoading(false);
-      });
+
+        // Direct fallback to attempts table if RPC returned empty or failed
+        const { data: directAttempts } = await supabase
+          .from("attempts")
+          .select("id, topic_id, subject_id, score, total_questions, time_spent_seconds, created_at")
+          .eq("user_id", user.user_id)
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (cancelled) return;
+
+        if (Array.isArray(directAttempts) && directAttempts.length > 0) {
+          const mapped: QuizAttemptItem[] = directAttempts.map((row: any) => {
+            const tq = Math.max(1, row.total_questions || 1);
+            const sc = Math.max(0, row.score || 0);
+            const pct = Math.min(100, Math.round((sc / tq) * 100));
+            return {
+              id: row.id,
+              topic_name: row.topic_id || "Practice Quiz",
+              subject: row.subject_id || "General",
+              total_q: tq,
+              correct_q: sc,
+              wrong_q: Math.max(0, tq - sc),
+              score_pct: pct,
+              duration_sec: row.time_spent_seconds || 0,
+              platform: "web",
+              created_at: row.created_at || new Date().toISOString(),
+            };
+          });
+          setAttempts(mapped);
+
+          // Synthesize events from attempts if user_activity_log is empty
+          const synEvents: ActivityEventItem[] = directAttempts.slice(0, 20).map((row: any) => ({
+            id: row.id,
+            event_name: "quiz_complete",
+            properties: {
+              topic: row.topic_id || "Quiz",
+              score: row.score || 0,
+              total: row.total_questions || 1,
+            },
+            platform: "web",
+            created_at: row.created_at || new Date().toISOString(),
+          }));
+          setEvents(synEvents);
+
+          // Synthesize subjects
+          const subjMap: Record<string, { count: number; scoreSum: number }> = {};
+          mapped.forEach((m) => {
+            const s = m.subject || "General";
+            if (!subjMap[s]) subjMap[s] = { count: 0, scoreSum: 0 };
+            subjMap[s].count++;
+            subjMap[s].scoreSum += m.score_pct;
+          });
+          const mappedSubjs: SubjectStatItem[] = Object.entries(subjMap).map(([subject, stats]) => ({
+            subject,
+            attempts: stats.count,
+            avg_score: Math.round(stats.scoreSum / stats.count),
+          }));
+          setSubjects(mappedSubjs);
+        }
+      } catch (err) {
+        console.warn("Failed to load user detail activity:", err);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadActivity();
 
     supabase
       .from("user_direct_notifications")
@@ -213,14 +308,28 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
               )}
               {user.platform}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Award className="w-3 h-3" />
-              Avg Score: {user.avg_score !== null ? `${user.avg_score}%` : "—"}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <BookOpen className="w-3 h-3" />
-              {user.total_attempts} Quizzes
-            </span>
+            {(() => {
+              const displayTotal = Math.max(user.total_attempts || 0, attempts.length);
+              const computedAvg = attempts.length > 0
+                ? Math.round(attempts.reduce((acc, a) => acc + (a.score_pct || 0), 0) / attempts.length)
+                : null;
+              const displayAvg = user.avg_score !== null && user.avg_score > 0
+                ? user.avg_score
+                : (computedAvg !== null ? computedAvg : user.avg_score);
+
+              return (
+                <>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    <Award className="w-3 h-3" />
+                    Avg Score: {displayAvg !== null ? `${displayAvg}%` : "—"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <BookOpen className="w-3 h-3" />
+                    {displayTotal} Quizzes
+                  </span>
+                </>
+              );
+            })()}
           </div>
 
           {loading ? (

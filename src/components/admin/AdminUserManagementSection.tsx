@@ -895,6 +895,7 @@ export const AdminUserManagementSection: React.FC<AdminUserManagementSectionProp
 
       <AdminUserDetailDrawer
         user={drawerUser}
+        initialHistory={userActivity?.history || []}
         onClose={() => setDrawerUser(null)}
       />
     </div>
