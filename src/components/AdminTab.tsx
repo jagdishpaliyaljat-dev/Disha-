@@ -1797,6 +1797,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             isOpen={showDuplicateHubModal}
             onClose={() => setShowDuplicateHubModal(false)}
             chapters={combinedChaptersList}
+            questionsStore={props.questionsStore}
             onQuestionsUpdated={() => {
               if (props.onStoreUpdated) {
                 props.onStoreUpdated(loadUserQuestionsStore());

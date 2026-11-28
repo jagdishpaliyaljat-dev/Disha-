@@ -4,6 +4,7 @@ import {
   computeBigramDiceSimilarity,
   calculateQuestionSimilarity,
   scanQuestionsForFuzzyDuplicates,
+  scanQuestionsForFuzzyDuplicatesAsync,
   checkBatchForFuzzyDuplicates,
 } from "../src/utils/questionSimilarity";
 
@@ -95,5 +96,35 @@ describe("Question Similarity & 90%+ Duplicate Detection Engine", () => {
     const res = calculateQuestionSimilarity(q1, q2, 0.90);
     expect(res.percentage).toBeGreaterThanOrEqual(90);
     expect(res.isDuplicate).toBe(true);
+  });
+
+  it("scanQuestionsForFuzzyDuplicatesAsync executes asynchronously with progress callback and clustering", async () => {
+    const bank: any[] = [
+      { id: "q1", text: "हवा महल का निर्माण किसने करवाया था?", options: ["सवाई प्रताप सिंह", "मानसिंह", "जयसिंह"], createdAt: "2024-01-01" },
+      { id: "q2", text: "हवामहल का निर्माण किसने करवाया था", options: ["सवाई प्रताप सिंह", "मानसिंह", "जयसिंह"], createdAt: "2024-01-02" },
+      { id: "q3", text: "राजस्थान में कुल कितने संभाग हैं?", options: ["7", "10", "5"], createdAt: "2024-01-03" },
+      { id: "q4", text: "राजस्थान में कुल कितने संभाग हैं?", options: ["7", "10", "5"], createdAt: "2024-01-04" },
+    ];
+    let calledProgress = false;
+    let maxPct = 0;
+    const report = await scanQuestionsForFuzzyDuplicatesAsync(
+      bank,
+      0.90,
+      (_txt, _curr, _total, pct) => {
+        calledProgress = true;
+        if (pct > maxPct) maxPct = pct;
+      }
+    );
+    expect(report.totalScanned).toBe(4);
+    expect(report.duplicateGroupCount).toBeGreaterThanOrEqual(2);
+    expect(report.totalDuplicateCopies).toBe(2);
+    expect(calledProgress).toBe(true);
+  });
+
+  it("scanQuestionsForFuzzyDuplicatesAsync handles empty questions safely", async () => {
+    const report = await scanQuestionsForFuzzyDuplicatesAsync([], 0.90);
+    expect(report.totalScanned).toBe(0);
+    expect(report.duplicateGroupCount).toBe(0);
+    expect(report.groups.length).toBe(0);
   });
 });

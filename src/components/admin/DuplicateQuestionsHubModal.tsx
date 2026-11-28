@@ -19,9 +19,9 @@ import {
   Info,
   Check,
 } from "lucide-react";
-import { Question, Chapter } from "../../types";
+import { Question, Chapter, UserQuestionsStore } from "../../types";
 import {
-  scanQuestionsForFuzzyDuplicates,
+  scanQuestionsForFuzzyDuplicatesAsync,
   DuplicateScanReport,
   FuzzyDuplicateGroup,
   calculateQuestionSimilarity,
@@ -34,6 +34,7 @@ interface DuplicateQuestionsHubModalProps {
   isOpen: boolean;
   onClose: () => void;
   chapters?: Chapter[];
+  questionsStore?: UserQuestionsStore;
   onQuestionsUpdated?: () => void;
 }
 
@@ -41,11 +42,13 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
   isOpen,
   onClose,
   chapters = [],
+  questionsStore: propsStore,
   onQuestionsUpdated,
 }) => {
   const [threshold, setThreshold] = useState<number>(0.90); // 90% default
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
+  const [scanPercent, setScanPercent] = useState(0);
   const [scanReport, setScanReport] = useState<DuplicateScanReport | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterBand, setFilterBand] = useState<"all" | "exact" | "95plus" | "90to95">("all");
@@ -56,31 +59,33 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
   // Load all current questions across syllabus and local storage
   const allCurrentQuestions = useMemo(() => {
     try {
-      const store = loadUserQuestionsStore();
+      const store = propsStore || loadUserQuestionsStore();
       const currentChapters = chapters.length > 0 ? chapters : getCombinedChapters(store);
       return getCombinedQuestions(currentChapters, store);
     } catch {
       return [];
     }
-  }, [chapters, isOpen]);
+  }, [chapters, propsStore, isOpen]);
 
-  // Run the fuzzy duplicate scan
+  // Run the fuzzy duplicate scan asynchronously with micro-yielding
   const handleRunScan = async (selectedThreshold = threshold) => {
     setIsScanning(true);
-    setScanProgress("Loading questions data from question bank...");
+    setScanProgress("Analyzing question bank...");
+    setScanPercent(5);
 
-    // Yield to let UI update
     await new Promise((r) => setTimeout(r, 60));
 
     try {
-      const report = scanQuestionsForFuzzyDuplicates(
+      const report = await scanQuestionsForFuzzyDuplicatesAsync(
         allCurrentQuestions,
         selectedThreshold,
-        (text, curr, total) => {
+        (text, curr, total, pct) => {
           setScanProgress(`${text} (${curr}/${total})`);
+          setScanPercent(pct);
         }
       );
       setScanReport(report);
+      setScanPercent(100);
       if (report.duplicateGroupCount > 0) {
         setExpandedGroupId(report.groups[0].groupId);
       }
@@ -99,6 +104,7 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
     } finally {
       setIsScanning(false);
       setScanProgress("");
+      setScanPercent(0);
     }
   };
 
@@ -107,7 +113,7 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
     if (isOpen && !scanReport && allCurrentQuestions.length > 0) {
       handleRunScan(threshold);
     }
-  }, [isOpen]);
+  }, [isOpen, allCurrentQuestions.length]);
 
   // Delete a specific duplicate question
   const handleDeleteDuplicate = async (groupId: string, questionId: string) => {
@@ -387,14 +393,20 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
 
             {/* Scan / Refresh & Bulk Actions */}
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleRunScan(threshold)}
-                disabled={isScanning}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition-all cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
-                <span>{isScanning ? "Scanning..." : "Rescan"}</span>
-              </button>
+              {isScanning ? (
+                <div className="flex items-center gap-2 px-3.5 py-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl shadow-2xs animate-pulse">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-amber-400" />
+                  <span>Scanning {scanPercent > 0 ? `(${scanPercent}%)` : "..."}</span>
+                </div>
+              ) : (
+                <button
+                  onClick={() => handleRunScan(threshold)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-r from-amber-600 to-[#800020] hover:brightness-110 text-white text-xs font-black rounded-xl shadow-xs transition-all cursor-pointer active:scale-95"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{scanReport ? "Rescan Duplicates" : "Start Scan"}</span>
+                </button>
+              )}
 
               {scanReport && scanReport.totalDuplicateCopies > 0 && (
                 <button
@@ -476,16 +488,27 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {/* Progress Banner */}
           {isScanning && (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center gap-3">
-              <RefreshCw className="w-5 h-5 text-amber-600 animate-spin shrink-0" />
-              <div>
-                <p className="text-xs font-black text-amber-900 dark:text-amber-200">
-                  {scanProgress || "Scanning question bank..."}
-                </p>
-                <p className="text-[11px] text-amber-700/80 dark:text-amber-300/80 font-medium">
-                  Evaluating bigram and token similarity to cluster duplicates above 90% threshold.
-                </p>
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 min-w-0">
+                  <RefreshCw className="w-4 h-4 text-amber-600 animate-spin shrink-0" />
+                  <p className="text-xs font-black text-amber-900 dark:text-amber-200 truncate">
+                    {scanProgress || "Analyzing question bank..."}
+                  </p>
+                </div>
+                <span className="text-xs font-black text-amber-700 dark:text-amber-400 font-mono shrink-0 ml-2">
+                  {scanPercent}%
+                </span>
               </div>
+              <div className="w-full bg-amber-200/60 dark:bg-amber-900/40 rounded-full h-2 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-amber-500 to-[#800020] h-2 rounded-full transition-all duration-200"
+                  style={{ width: `${Math.max(5, scanPercent)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-amber-700/80 dark:text-amber-300/80 font-medium">
+                Evaluating token similarity & option overlap to cluster duplicates above {Math.round(threshold * 100)}% threshold.
+              </p>
             </div>
           )}
 
@@ -730,6 +753,18 @@ export const DuplicateQuestionsHubModal: React.FC<DuplicateQuestionsHubModalProp
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 Under the selected threshold ({Math.round(threshold * 100)}% similarity), the question bank is completely clean and unique.
+              </p>
+            </div>
+          ) : !isScanning && allCurrentQuestions.length === 0 ? (
+            <div className="py-12 text-center space-y-3">
+              <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                <AlertTriangle className="w-7 h-7" />
+              </div>
+              <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                No Questions Found to Scan
+              </h4>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                The question bank does not have any active questions in memory. Ensure questions are loaded or synced.
               </p>
             </div>
           ) : null}

@@ -251,8 +251,245 @@ export function calculateQuestionSimilarity(
 }
 
 /**
- * Scans a full question bank and clusters duplicate questions >= threshold (default 90%).
- * Employs length and prefix blocking for lightning-fast performance across thousands of MCQs.
+ * Asynchronously scans question bank for duplicate questions >= threshold (default 90%).
+ * Uses Inverted Token Indexing and Exact-Hash fast-paths with micro-yielding.
+ * Eliminates browser thread lockup and completes within seconds.
+ */
+export async function scanQuestionsForFuzzyDuplicatesAsync(
+  questions: Question[],
+  threshold = 0.90,
+  onProgress?: (progressText: string, current: number, total: number, percent: number) => void
+): Promise<DuplicateScanReport> {
+  const startTime = Date.now();
+  const validQuestions = (questions || []).filter((q) => Boolean(q && (q.text || (q as any).question)));
+  const totalScanned = validQuestions.length;
+
+  if (totalScanned === 0) {
+    return {
+      totalScanned: 0,
+      uniqueCount: 0,
+      duplicateGroupCount: 0,
+      totalDuplicateCopies: 0,
+      groups: [],
+      thresholdUsed: threshold,
+      scanDurationMs: 0,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  // Pre-clean and prepare metadata
+  const prepared = validQuestions.map((q, idx) => {
+    const raw = q.text || (q as any).question || "";
+    const cleaned = cleanQuestionText(raw);
+    const bg = getBigrams(cleaned);
+    const tokens = cleaned.split(" ").filter((w) => w.length >= 3);
+    return {
+      idx,
+      rawQuestion: q,
+      cleaned,
+      len: cleaned.length,
+      tokens,
+      bigrams: bg.bigrams,
+      bigramCount: bg.count,
+      assignedGroupId: null as string | null,
+    };
+  });
+
+  const groups: FuzzyDuplicateGroup[] = [];
+  let groupCounter = 1;
+
+  // 1. FAST EXACT MATCH PASS (100% Exact Match via Hash Map in O(N))
+  const exactMap = new Map<string, number[]>();
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i];
+    if (p.len > 0) {
+      const arr = exactMap.get(p.cleaned);
+      if (arr) {
+        arr.push(i);
+      } else {
+        exactMap.set(p.cleaned, [i]);
+      }
+    }
+  }
+
+  for (const [_, indices] of exactMap.entries()) {
+    if (indices.length > 1) {
+      const gid = `group-${groupCounter++}`;
+      const groupItems: Array<typeof prepared[0]> = [];
+      for (const idx of indices) {
+        prepared[idx].assignedGroupId = gid;
+        groupItems.push(prepared[idx]);
+      }
+
+      // Sort group items for canonical priority
+      groupItems.sort((a, b) => {
+        const aExpl = (a.rawQuestion.explanation || "").length > 10 ? 1 : 0;
+        const bExpl = (b.rawQuestion.explanation || "").length > 10 ? 1 : 0;
+        if (aExpl !== bExpl) return bExpl - aExpl;
+        const aT = a.rawQuestion.createdAt ? new Date(a.rawQuestion.createdAt).getTime() : 0;
+        const bT = b.rawQuestion.createdAt ? new Date(b.rawQuestion.createdAt).getTime() : 0;
+        return aT - bT;
+      });
+
+      const canonical = groupItems[0].rawQuestion;
+      const duplicates = groupItems.slice(1).map((item) => ({
+        question: item.rawQuestion,
+        similarity: {
+          score: 1.0,
+          percentage: 100,
+          isDuplicate: true,
+          isExactMatch: true,
+          textScore: 1.0,
+          optionsScore: 1.0,
+          similarityBand: "exact" as const,
+          reason: "100% Exact Question Text Match",
+        },
+      }));
+
+      groups.push({
+        groupId: gid,
+        canonicalQuestion: canonical,
+        duplicates,
+        highestSimilarity: 100,
+        isExactGroup: true,
+        count: groupItems.length,
+      });
+    }
+  }
+
+  // 2. FUZZY MATCH PASS (If threshold < 0.999)
+  if (threshold < 0.999) {
+    // Build inverted token index for fast candidate retrieval
+    const tokenIndex = new Map<string, number[]>();
+    for (let i = 0; i < prepared.length; i++) {
+      if (prepared[i].assignedGroupId) continue;
+      for (const tok of prepared[i].tokens) {
+        let arr = tokenIndex.get(tok);
+        if (!arr) {
+          arr = [];
+          tokenIndex.set(tok, arr);
+        }
+        arr.push(i);
+      }
+    }
+
+    const maxDocFreq = Math.max(15, Math.floor(prepared.length * 0.25));
+
+    for (let i = 0; i < prepared.length; i++) {
+      const p1 = prepared[i];
+      if (p1.assignedGroupId) continue;
+
+      // Yield event loop every 35 questions so browser stays 60fps responsive
+      if (i % 35 === 0) {
+        const pct = Math.round((i / prepared.length) * 100);
+        onProgress?.(`Evaluating question similarities (${i}/${prepared.length})...`, i, prepared.length, pct);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+
+      // Collect candidate questions sharing significant tokens
+      const candidateCounts = new Map<number, number>();
+      for (const tok of p1.tokens) {
+        const matches = tokenIndex.get(tok);
+        if (matches && matches.length <= maxDocFreq) {
+          for (const j of matches) {
+            if (j > i && !prepared[j].assignedGroupId) {
+              candidateCounts.set(j, (candidateCounts.get(j) || 0) + 1);
+            }
+          }
+        }
+      }
+
+      const matchedItems: Array<{
+        question: Question;
+        similarity: QuestionSimilarityResult;
+      }> = [];
+
+      const minSharedTokens = Math.min(2, Math.max(1, p1.tokens.length));
+
+      for (const [j, sharedCount] of candidateCounts.entries()) {
+        if (sharedCount < minSharedTokens) continue;
+        const p2 = prepared[j];
+        if (p2.assignedGroupId) continue;
+
+        // Length difference filter: for >= 90% similarity, length difference cannot exceed 25%
+        const maxLen = Math.max(p1.len, p2.len);
+        if (maxLen > 0 && Math.abs(p1.len - p2.len) / maxLen > 0.25) {
+          continue;
+        }
+
+        // Fast bigram overlap check
+        let intersection = 0;
+        for (const [bg, count1] of p1.bigrams.entries()) {
+          const count2 = p2.bigrams.get(bg);
+          if (count2) intersection += Math.min(count1, count2);
+        }
+        const dice = (2.0 * intersection) / (p1.bigramCount + p2.bigramCount || 1);
+
+        if (dice >= threshold - 0.08) {
+          const sim = calculateQuestionSimilarity(p1.rawQuestion, p2.rawQuestion, threshold);
+          if (sim.isDuplicate) {
+            p2.assignedGroupId = `grp-${groupCounter}`;
+            matchedItems.push({
+              question: p2.rawQuestion,
+              similarity: sim,
+            });
+          }
+        }
+      }
+
+      if (matchedItems.length > 0) {
+        p1.assignedGroupId = `grp-${groupCounter}`;
+        const highestSimilarity = Math.max(...matchedItems.map((m) => m.similarity.percentage));
+        const isExactGroup = matchedItems.every((m) => m.similarity.isExactMatch);
+
+        const allCandidates = [p1.rawQuestion, ...matchedItems.map((m) => m.question)];
+        allCandidates.sort((a, b) => {
+          const aHasExpl = (a.explanation || "").length > 10 ? 1 : 0;
+          const bHasExpl = (b.explanation || "").length > 10 ? 1 : 0;
+          if (aHasExpl !== bHasExpl) return bHasExpl - aHasExpl;
+          const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return aTime - bTime;
+        });
+
+        const canonical = allCandidates[0];
+        const duplicates = allCandidates.slice(1).map((dupQ) => {
+          const sim = calculateQuestionSimilarity(canonical, dupQ, threshold);
+          return { question: dupQ, similarity: sim };
+        });
+
+        groups.push({
+          groupId: `group-${groupCounter++}`,
+          canonicalQuestion: canonical,
+          duplicates,
+          highestSimilarity,
+          isExactGroup,
+          count: allCandidates.length,
+        });
+      }
+    }
+  }
+
+  // Sort groups by highest similarity descending
+  groups.sort((a, b) => b.highestSimilarity - a.highestSimilarity);
+
+  const totalDuplicateCopies = groups.reduce((acc, g) => acc + g.duplicates.length, 0);
+  const uniqueCount = totalScanned - totalDuplicateCopies;
+
+  return {
+    totalScanned,
+    uniqueCount,
+    duplicateGroupCount: groups.length,
+    totalDuplicateCopies,
+    groups,
+    thresholdUsed: threshold,
+    scanDurationMs: Date.now() - startTime,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/**
+ * Synchronous duplicate scan with exact hash and token indexing optimization.
  */
 export function scanQuestionsForFuzzyDuplicates(
   questions: Question[],
@@ -263,112 +500,196 @@ export function scanQuestionsForFuzzyDuplicates(
   const validQuestions = (questions || []).filter((q) => Boolean(q && (q.text || (q as any).question)));
   const totalScanned = validQuestions.length;
 
-  // Pre-clean and prepare metadata
-  const prepared = validQuestions.map((q) => {
+  if (totalScanned === 0) {
+    return {
+      totalScanned: 0,
+      uniqueCount: 0,
+      duplicateGroupCount: 0,
+      totalDuplicateCopies: 0,
+      groups: [],
+      thresholdUsed: threshold,
+      scanDurationMs: 0,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  const prepared = validQuestions.map((q, idx) => {
     const raw = q.text || (q as any).question || "";
     const cleaned = cleanQuestionText(raw);
     const bg = getBigrams(cleaned);
+    const tokens = cleaned.split(" ").filter((w) => w.length >= 3);
     return {
+      idx,
       rawQuestion: q,
       cleaned,
       len: cleaned.length,
+      tokens,
       bigrams: bg.bigrams,
       bigramCount: bg.count,
       assignedGroupId: null as string | null,
     };
   });
 
-  // Sort by text length for efficient window comparison
-  prepared.sort((a, b) => a.len - b.len);
-
   const groups: FuzzyDuplicateGroup[] = [];
   let groupCounter = 1;
 
+  // Exact match pass
+  const exactMap = new Map<string, number[]>();
   for (let i = 0; i < prepared.length; i++) {
-    const p1 = prepared[i];
-    if (p1.assignedGroupId) continue;
-
-    if (onProgress && i % 200 === 0) {
-      onProgress(`Scanning questions for >=${Math.round(threshold * 100)}% duplicates...`, i, prepared.length);
+    const p = prepared[i];
+    if (p.len > 0) {
+      const arr = exactMap.get(p.cleaned);
+      if (arr) arr.push(i);
+      else exactMap.set(p.cleaned, [i]);
     }
+  }
 
-    const matchedItems: Array<{
-      question: Question;
-      similarity: QuestionSimilarityResult;
-    }> = [];
-
-    // Compare with neighboring candidates whose length difference is within allowable bound
-    // If length difference > 35%, similarity cannot exceed 90%
-    for (let j = i + 1; j < prepared.length; j++) {
-      const p2 = prepared[j];
-      if (p2.assignedGroupId) continue;
-
-      if (p2.len > p1.len * 1.45 && p2.len - p1.len > 25) {
-        // Can break early since array is sorted by length
-        break;
-      }
-
-      // Fast bigram overlap check
-      let intersection = 0;
-      for (const [bg, count1] of p1.bigrams.entries()) {
-        const count2 = p2.bigrams.get(bg);
-        if (count2) intersection += Math.min(count1, count2);
-      }
-      const dice = (2.0 * intersection) / (p1.bigramCount + p2.bigramCount || 1);
-
-      // If text bigram dice >= (threshold - 0.05), run full similarity check
-      if (dice >= threshold - 0.08) {
-        const sim = calculateQuestionSimilarity(p1.rawQuestion, p2.rawQuestion, threshold);
-        if (sim.isDuplicate) {
-          p2.assignedGroupId = `grp-${groupCounter}`;
-          matchedItems.push({
-            question: p2.rawQuestion,
-            similarity: sim,
-          });
-        }
-      }
-    }
-
-    if (matchedItems.length > 0) {
-      p1.assignedGroupId = `grp-${groupCounter}`;
-      const highestSimilarity = Math.max(...matchedItems.map((m) => m.similarity.percentage));
-      const isExactGroup = matchedItems.every((m) => m.similarity.isExactMatch);
-
-      // Determine the best canonical question:
-      // Priority 1: Has stable ID format (e.g. 'usr-q-')
-      // Priority 2: Has complete explanation
-      // Priority 3: Earliest createdAt
-      const allCandidates = [p1.rawQuestion, ...matchedItems.map((m) => m.question)];
-      allCandidates.sort((a, b) => {
-        const aHasExpl = (a.explanation || "").length > 10 ? 1 : 0;
-        const bHasExpl = (b.explanation || "").length > 10 ? 1 : 0;
-        if (aHasExpl !== bHasExpl) return bHasExpl - aHasExpl;
-
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return aTime - bTime;
+  for (const [_, indices] of exactMap.entries()) {
+    if (indices.length > 1) {
+      const gid = `group-${groupCounter++}`;
+      const groupItems = indices.map((idx) => {
+        prepared[idx].assignedGroupId = gid;
+        return prepared[idx];
       });
 
-      const canonical = allCandidates[0];
-      const duplicates = allCandidates.slice(1).map((dupQ) => {
-        const sim = calculateQuestionSimilarity(canonical, dupQ, threshold);
-        return { question: dupQ, similarity: sim };
+      groupItems.sort((a, b) => {
+        const aExpl = (a.rawQuestion.explanation || "").length > 10 ? 1 : 0;
+        const bExpl = (b.rawQuestion.explanation || "").length > 10 ? 1 : 0;
+        if (aExpl !== bExpl) return bExpl - aExpl;
+        return 0;
       });
+
+      const canonical = groupItems[0].rawQuestion;
+      const duplicates = groupItems.slice(1).map((item) => ({
+        question: item.rawQuestion,
+        similarity: {
+          score: 1.0,
+          percentage: 100,
+          isDuplicate: true,
+          isExactMatch: true,
+          textScore: 1.0,
+          optionsScore: 1.0,
+          similarityBand: "exact" as const,
+          reason: "100% Exact Question Text Match",
+        },
+      }));
 
       groups.push({
-        groupId: `group-${groupCounter++}`,
+        groupId: gid,
         canonicalQuestion: canonical,
         duplicates,
-        highestSimilarity,
-        isExactGroup,
-        count: allCandidates.length,
+        highestSimilarity: 100,
+        isExactGroup: true,
+        count: groupItems.length,
       });
     }
   }
 
-  // Sort groups by highest similarity descending
-  groups.sort((a, b) => b.highestSimilarity - a.highestSimilarity);
+  // Fuzzy match pass
+  if (threshold < 0.999) {
+    const tokenIndex = new Map<string, number[]>();
+    for (let i = 0; i < prepared.length; i++) {
+      if (prepared[i].assignedGroupId) continue;
+      for (const tok of prepared[i].tokens) {
+        let arr = tokenIndex.get(tok);
+        if (!arr) {
+          arr = [];
+          tokenIndex.set(tok, arr);
+        }
+        arr.push(i);
+      }
+    }
 
+    const maxDocFreq = Math.max(15, Math.floor(prepared.length * 0.25));
+
+    for (let i = 0; i < prepared.length; i++) {
+      const p1 = prepared[i];
+      if (p1.assignedGroupId) continue;
+
+      if (onProgress && i % 200 === 0) {
+        onProgress(`Scanning questions for >=${Math.round(threshold * 100)}% duplicates...`, i, prepared.length);
+      }
+
+      const candidateCounts = new Map<number, number>();
+      for (const tok of p1.tokens) {
+        const matches = tokenIndex.get(tok);
+        if (matches && matches.length <= maxDocFreq) {
+          for (const j of matches) {
+            if (j > i && !prepared[j].assignedGroupId) {
+              candidateCounts.set(j, (candidateCounts.get(j) || 0) + 1);
+            }
+          }
+        }
+      }
+
+      const matchedItems: Array<{
+        question: Question;
+        similarity: QuestionSimilarityResult;
+      }> = [];
+
+      const minSharedTokens = Math.min(2, Math.max(1, p1.tokens.length));
+
+      for (const [j, sharedCount] of candidateCounts.entries()) {
+        if (sharedCount < minSharedTokens) continue;
+        const p2 = prepared[j];
+        if (p2.assignedGroupId) continue;
+
+        const maxLen = Math.max(p1.len, p2.len);
+        if (maxLen > 0 && Math.abs(p1.len - p2.len) / maxLen > 0.25) continue;
+
+        let intersection = 0;
+        for (const [bg, count1] of p1.bigrams.entries()) {
+          const count2 = p2.bigrams.get(bg);
+          if (count2) intersection += Math.min(count1, count2);
+        }
+        const dice = (2.0 * intersection) / (p1.bigramCount + p2.bigramCount || 1);
+
+        if (dice >= threshold - 0.08) {
+          const sim = calculateQuestionSimilarity(p1.rawQuestion, p2.rawQuestion, threshold);
+          if (sim.isDuplicate) {
+            p2.assignedGroupId = `grp-${groupCounter}`;
+            matchedItems.push({
+              question: p2.rawQuestion,
+              similarity: sim,
+            });
+          }
+        }
+      }
+
+      if (matchedItems.length > 0) {
+        p1.assignedGroupId = `grp-${groupCounter}`;
+        const highestSimilarity = Math.max(...matchedItems.map((m) => m.similarity.percentage));
+        const isExactGroup = matchedItems.every((m) => m.similarity.isExactMatch);
+
+        const allCandidates = [p1.rawQuestion, ...matchedItems.map((m) => m.question)];
+        allCandidates.sort((a, b) => {
+          const aHasExpl = (a.explanation || "").length > 10 ? 1 : 0;
+          const bHasExpl = (b.explanation || "").length > 10 ? 1 : 0;
+          if (aHasExpl !== bHasExpl) return bHasExpl - aHasExpl;
+          const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return aTime - bTime;
+        });
+
+        const canonical = allCandidates[0];
+        const duplicates = allCandidates.slice(1).map((dupQ) => {
+          const sim = calculateQuestionSimilarity(canonical, dupQ, threshold);
+          return { question: dupQ, similarity: sim };
+        });
+
+        groups.push({
+          groupId: `group-${groupCounter++}`,
+          canonicalQuestion: canonical,
+          duplicates,
+          highestSimilarity,
+          isExactGroup,
+          count: allCandidates.length,
+        });
+      }
+    }
+  }
+
+  groups.sort((a, b) => b.highestSimilarity - a.highestSimilarity);
   const totalDuplicateCopies = groups.reduce((acc, g) => acc + g.duplicates.length, 0);
   const uniqueCount = totalScanned - totalDuplicateCopies;
 
