@@ -283,6 +283,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
     userEmail: string | null;
   }>({ checked: false, hasActiveSession: false, userEmail: null });
 
+  const [syllabusViewTab, setSyllabusViewTab] = React.useState<"subjects" | "chapters">("subjects");
   const [deleteConfirmTarget, setDeleteConfirmTarget] = React.useState<{
     type: "subject" | "chapter";
     id: string;
@@ -996,18 +997,20 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                     <AdminSyllabusSection
                       subjects={combinedSubjectsList}
                       chapters={combinedChaptersList}
-                      questionsStore={props.questionsStore}
                       onShowAddSubject={props.onShowAddSubject}
                       onShowAddChapter={props.onShowAddChapter}
                       onShowAddTopic={props.onShowAddTopic}
-                      onShowAddQuestions={props.onShowAddQuestions}
-                      onShowManageQuestions={props.onShowManageQuestions}
-                      onRequestDeleteSubject={(subjectId, subjectTitle) => {
+                      onShowManageSyllabus={props.onShowManageSyllabus}
+                      onShowManageExamCategories={props.onShowManageExamCategories}
+                      promptDeleteSubject={(subjectId, subjectTitle) => {
                         setDeleteConfirmTarget({ type: "subject", id: subjectId, title: subjectTitle });
                       }}
-                      onRequestDeleteChapter={(chapterId, chapterTitle) => {
+                      promptDeleteChapter={(chapterId, chapterTitle) => {
                         setDeleteConfirmTarget({ type: "chapter", id: chapterId, title: chapterTitle });
                       }}
+                      isDeletingCloud={isDeletingCloud}
+                      syllabusViewTab={syllabusViewTab}
+                      setSyllabusViewTab={setSyllabusViewTab}
                     />
                   </React.Suspense>
                 )}
