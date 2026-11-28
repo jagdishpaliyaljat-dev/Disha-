@@ -1184,57 +1184,64 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                 {/* 4. Content QA & Health Station */}
                 {subTabAcademic === "qa" && (
                   <div className="space-y-5">
-                    {/* Unified Action Grid for the 5 QA Tools */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-                      <button
-                        onClick={() => setActiveQATool("health")}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
-                          activeQATool === "health"
-                            ? "bg-[#7045D8] text-white border-[#7045D8] shadow-sm"
-                            : "bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-[#7045D8]"
-                        }`}
-                      >
-                        <Activity className={`w-4.5 h-4.5 ${activeQATool === "health" ? "text-white" : "text-[#7045D8] dark:text-[#A78BFA]"}`} />
-                        <span className="text-xs font-bold">Health Auditor</span>
-                      </button>
+                    {/* QA Station Tool Switcher & Action Bar */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#1B1536] p-2.5 sm:p-3 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-[#31275E] shadow-xs">
+                      {/* View Switcher Tabs */}
+                      <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/70 rounded-xl">
+                        <button
+                          onClick={() => setActiveQATool("health")}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                            activeQATool === "health"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <Activity className="w-4 h-4" />
+                          <span>Health Auditor</span>
+                        </button>
 
-                      <button
-                        onClick={() => setActiveQATool("outdated")}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
-                          activeQATool === "outdated"
-                            ? "bg-[#7045D8] text-white border-[#7045D8] shadow-sm"
-                            : "bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-[#7045D8]"
-                        }`}
-                      >
-                        <CalendarClock className={`w-4.5 h-4.5 ${activeQATool === "outdated" ? "text-white" : "text-amber-500"}`} />
-                        <span className="text-xs font-bold">2024-25 Facts</span>
-                      </button>
+                        <button
+                          onClick={() => setActiveQATool("outdated")}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                            activeQATool === "outdated"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <CalendarClock className="w-4 h-4 text-amber-500" />
+                          <span>2024–25 Facts</span>
+                        </button>
+                      </div>
 
-                      <button
-                        onClick={() => setShowDuplicateHubModal(true)}
-                        className="p-3 rounded-2xl border bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-amber-500 text-left transition-all cursor-pointer flex flex-col gap-1.5"
-                      >
-                        <ShieldAlert className="w-4.5 h-4.5 text-amber-500" />
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">Duplicates (≥90%)</span>
-                      </button>
+                      {/* Quick Utility Action Buttons */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => setShowDuplicateHubModal(true)}
+                          className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 hover:border-amber-400 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
+                          title="Open duplicate question detector and merge wizard"
+                        >
+                          <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          <span>Duplicates (≥90%)</span>
+                        </button>
 
-                      <button
-                        onClick={() => setShowRecycleBinModal(true)}
-                        className="p-3 rounded-2xl border bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-sky-500 text-left transition-all cursor-pointer flex flex-col gap-1.5"
-                      >
-                        <ArchiveRestore className="w-4.5 h-4.5 text-sky-500" />
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          Recycle Bin ({props.questionsStore?.recycleBinQuestions?.length || 0})
-                        </span>
-                      </button>
+                        <button
+                          onClick={() => setShowRecycleBinModal(true)}
+                          className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50 hover:border-sky-400 text-sky-700 dark:text-sky-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
+                          title="View and restore deleted questions"
+                        >
+                          <ArchiveRestore className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                          <span>Recycle Bin ({props.questionsStore?.recycleBinQuestions?.length || 0})</span>
+                        </button>
 
-                      <button
-                        onClick={() => setShowBulkDeleteModal(true)}
-                        className="col-span-2 sm:col-span-1 p-3 rounded-2xl border bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-rose-500 text-left transition-all cursor-pointer flex flex-col gap-1.5"
-                      >
-                        <Trash2 className="w-4.5 h-4.5 text-rose-500" />
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">Bulk Delete</span>
-                      </button>
+                        <button
+                          onClick={() => setShowBulkDeleteModal(true)}
+                          className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 hover:border-rose-400 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
+                          title="Bulk remove selected questions"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                          <span>Bulk Delete</span>
+                        </button>
+                      </div>
                     </div>
 
                     {activeQATool === "health" && (

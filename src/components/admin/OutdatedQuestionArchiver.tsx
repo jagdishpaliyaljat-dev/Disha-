@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Question, Chapter, UserQuestionsStore } from "../../types";
 import {
+  auditQuestionForStaleness,
   scanQuestionBankForOutdatedFacts,
   refreshQuestionWithAI,
   applyRefreshedDataToQuestion,
@@ -36,6 +37,7 @@ import {
   restoreQuestionFromVault,
   bulkArchiveQuestionsToVault,
   loadOutdatedAuditCache,
+  saveOutdatedAuditCache,
   OutdatedAuditSummary,
   QuestionOutdatedAuditResult,
   StalenessClassification,
@@ -106,26 +108,71 @@ export const OutdatedQuestionArchiver: React.FC<OutdatedQuestionArchiverProps> =
   } | null>(null);
   const [isApplyingFix, setIsApplyingFix] = useState(false);
 
-  // Run full staleness scan
+  // Run full staleness scan in chunks for silky-smooth response
   const runStalenessScan = useCallback(async () => {
     setIsScanning(true);
-    setScanProgress(15);
+    setScanProgress(5);
 
     try {
       await new Promise((r) => setTimeout(r, 60));
-      setScanProgress(50);
+      const total = allQuestions.length;
+      if (total === 0) {
+        const emptySummary = scanQuestionBankForOutdatedFacts([], localStore);
+        setSummary(emptySummary);
+        setScanProgress(100);
+        return;
+      }
 
-      const freshSummary = scanQuestionBankForOutdatedFacts(allQuestions, localStore);
-      setScanProgress(90);
+      // Chunked scan so the UI thread stays 100% fluid
+      const archivedSet = new Set(
+        (localStore?.archivedQuestionIds || []).concat(
+          (localStore?.archivedQuestions || []).map((q) => q.id)
+        )
+      );
 
-      await new Promise((r) => setTimeout(r, 60));
-      setSummary(freshSummary);
+      const chunkSize = 40;
+      const results: QuestionOutdatedAuditResult[] = [];
+      let criticalCount = 0;
+      let refreshCount = 0;
+      let pyqCount = 0;
+      let evergreenCount = 0;
+      let archivedCount = 0;
+
+      for (let i = 0; i < total; i += chunkSize) {
+        const slice = allQuestions.slice(i, i + chunkSize);
+        for (const q of slice) {
+          const res = auditQuestionForStaleness(q, archivedSet);
+          results.push(res);
+          if (res.isArchived) archivedCount++;
+          if (res.classification === "critical_superseded") criticalCount++;
+          else if (res.classification === "needs_refresh") refreshCount++;
+          else if (res.classification === "historical_pyq") pyqCount++;
+          else evergreenCount++;
+        }
+        const pct = Math.min(95, Math.round(((i + slice.length) / total) * 100));
+        setScanProgress(pct);
+        await new Promise((r) => setTimeout(r, 10));
+      }
+
+      const freshSummary: OutdatedAuditSummary = {
+        totalScanned: total,
+        criticalSupersededCount: criticalCount,
+        needsRefreshCount: refreshCount,
+        historicalPyqCount: pyqCount,
+        evergreenCount,
+        archivedCount,
+        results,
+        lastScannedAt: new Date().toISOString(),
+      };
+
       setScanProgress(100);
+      setSummary(freshSummary);
+      saveOutdatedAuditCache(freshSummary);
 
       triggerAdminToast({
         type: "success",
         title: "Scan Complete",
-        message: `Audited ${allQuestions.length} MCQs. Found ${freshSummary.criticalSupersededCount} superseded facts and ${freshSummary.needsRefreshCount} questions needing 2024-25 update.`,
+        message: `Audited ${total} MCQs. Found ${criticalCount} superseded facts and ${refreshCount} questions needing 2024-25 update.`,
       });
     } catch (err: any) {
       console.error("Staleness scan failed:", err);
@@ -502,6 +549,17 @@ export const OutdatedQuestionArchiver: React.FC<OutdatedQuestionArchiverProps> =
     });
   }, [summary, activeTab, selectedStalenessFilter, selectedChapterFilter, searchQuery]);
 
+  // Client-side pagination to ensure instant rendering with zero thread locking
+  const [visibleCount, setVisibleCount] = useState(25);
+
+  useEffect(() => {
+    setVisibleCount(25);
+  }, [activeTab, searchQuery, selectedStalenessFilter, selectedChapterFilter]);
+
+  const pagedQuestions = useMemo(() => {
+    return filteredQuestions.slice(0, visibleCount);
+  }, [filteredQuestions, visibleCount]);
+
   return (
     <div className={`space-y-6 ${className}`}>
       {/* 1. Header Hero Card */}
@@ -514,30 +572,37 @@ export const OutdatedQuestionArchiver: React.FC<OutdatedQuestionArchiverProps> =
             <button
               onClick={handleBulkArchiveCritical}
               disabled={!summary || summary.criticalSupersededCount === 0}
-              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 hover:border-rose-500 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 hover:border-rose-500 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
               title="Safely moves all critical superseded questions to Archive Vault"
             >
               <Archive className="w-3.5 h-3.5 text-rose-500" />
-              <span className="hidden sm:inline">Bulk Archive Outdated</span>
+              <span>Bulk Archive Outdated</span>
             </button>
 
             <button
               onClick={handleExportReport}
               disabled={!summary}
-              className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Download className="w-3.5 h-3.5 text-blue-500" />
-              <span className="hidden sm:inline">Export Audit</span>
+              <span>Export Audit</span>
             </button>
 
-            <button
-              onClick={runStalenessScan}
-              disabled={isScanning}
-              className="px-4 py-1.5 bg-gradient-to-r from-amber-600 via-orange-600 to-[#800020] text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
-              <span>{isScanning ? "Scanning Dates..." : "Scan Bank for Outdated Facts"}</span>
-            </button>
+            {isScanning ? (
+              <div className="px-3.5 py-2 bg-amber-500/10 dark:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-2xs">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                <span>Scanning Dates ({scanProgress}%)...</span>
+              </div>
+            ) : (
+              <button
+                onClick={() => runStalenessScan()}
+                className="px-4 py-2 bg-gradient-to-r from-amber-600 via-orange-600 to-[#800020] hover:brightness-110 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-orange-500/20"
+                title="Scan questions for outdated fiscal data and superseded facts"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{summary ? "Re-Scan Dates" : "Scan Bank for Outdated Facts"}</span>
+              </button>
+            )}
           </div>
         }
       >
@@ -840,7 +905,7 @@ export const OutdatedQuestionArchiver: React.FC<OutdatedQuestionArchiverProps> =
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredQuestions.map((item) => {
+            {pagedQuestions.map((item) => {
               const q = item.question;
               const correctIdx = q.correctIndex ?? 0;
 
@@ -1017,6 +1082,18 @@ export const OutdatedQuestionArchiver: React.FC<OutdatedQuestionArchiverProps> =
                 </div>
               );
             })}
+
+            {/* Load More Pagination Trigger */}
+            {filteredQuestions.length > visibleCount && (
+              <div className="pt-2 text-center">
+                <button
+                  onClick={() => setVisibleCount((prev) => prev + 25)}
+                  className="px-6 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-2xl shadow-xs transition-all active:scale-95 cursor-pointer"
+                >
+                  Load More Questions (Showing {visibleCount} of {filteredQuestions.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

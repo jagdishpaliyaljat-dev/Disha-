@@ -38,6 +38,7 @@ import {
 import { isSuperAdmin, loadUserProfile } from "../../utils/userProfileStorage";
 import { ROLE_CONFIGS, getStaffRole } from "../../utils/rbac";
 import { CardGridSkeleton } from "./AdminSkeletonLoaders";
+import { AdminUserDetailDrawer, SelectedActivityUser } from "./AdminUserDetailDrawer";
 
 interface AdminUserManagementSectionProps {
   initialSelectedUser?: UserProfile | null;
@@ -54,6 +55,7 @@ const UserDetailView: React.FC<{
   onUpdateStatus: (user: UserProfile, status: "active" | "inactive" | "blocked") => void;
   onUpdateRole: (user: UserProfile, role: "admin" | "student") => void;
   onDelete: (user: UserProfile) => void;
+  onOpenActivityDrawer: () => void;
 }> = ({ 
   user, 
   activity, 
@@ -63,7 +65,8 @@ const UserDetailView: React.FC<{
   onClose, 
   onUpdateStatus, 
   onUpdateRole, 
-  onDelete 
+  onDelete,
+  onOpenActivityDrawer,
 }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
   const isTargetSuper = isSuperAdmin(user);
@@ -162,6 +165,14 @@ const UserDetailView: React.FC<{
 
         {/* Management Actions */}
         <div className="pt-6 border-t border-slate-100 space-y-4">
+          <button
+            type="button"
+            onClick={onOpenActivityDrawer}
+            className="w-full py-2.5 rounded-lg bg-[#7045D8]/10 hover:bg-[#7045D8]/20 text-[#7045D8] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <Activity className="w-4 h-4" />
+            <span>Open Full Activity Drawer &amp; Send Notification</span>
+          </button>
           <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Administrative Control</h4>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -249,6 +260,7 @@ export const AdminUserManagementSection: React.FC<AdminUserManagementSectionProp
   const [statusFilter, setStatusFilter] = React.useState<"all" | "active" | "inactive" | "blocked" | "admin">("all");
   
   const [selectedUser, setSelectedUser] = React.useState<UserProfile | null>(initialSelectedUser || null);
+  const [drawerUser, setDrawerUser] = React.useState<SelectedActivityUser | null>(null);
   const [userActivity, setUserActivity] = React.useState<UserActivitySummary | null>(null);
   const [loadingActivity, setLoadingActivity] = React.useState(false);
   const [actionLoading, setActionLoading] = React.useState<string | null>(null);
@@ -863,8 +875,28 @@ export const AdminUserManagementSection: React.FC<AdminUserManagementSectionProp
           onUpdateStatus={handleUpdateStatus}
           onUpdateRole={handleUpdateRole}
           onDelete={handleDelete}
+          onOpenActivityDrawer={() => {
+            const target = selectedUser;
+            setSelectedUser(null);
+            setDrawerUser({
+              user_id: target.id,
+              user_email: target.email || "",
+              user_name: target.name || "Student",
+              district: (target as any).district || null,
+              platform: "web",
+              total_attempts: userActivity?.totalTestsAttempted || 0,
+              avg_score: userActivity?.averageScore ?? null,
+              last_active: null,
+              total_sessions: 0,
+            });
+          }}
         />
       )}
+
+      <AdminUserDetailDrawer
+        user={drawerUser}
+        onClose={() => setDrawerUser(null)}
+      />
     </div>
   );
 };

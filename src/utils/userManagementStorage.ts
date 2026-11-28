@@ -355,11 +355,11 @@ export async function fetchDailyUserVelocityMetrics(): Promise<DailyUserVelocity
       const todayTimestamp = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const yesterdayTimestamp = todayTimestamp - 86400000;
       todayActive = localUsers.filter(u => {
-        const t = u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : (u.updatedAt ? new Date(u.updatedAt).getTime() : 0);
+        const t = u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : ((u as any).updatedAt ? new Date((u as any).updatedAt).getTime() : 0);
         return t >= todayTimestamp;
       }).length;
       yesterdayActive = localUsers.filter(u => {
-        const t = u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : (u.updatedAt ? new Date(u.updatedAt).getTime() : 0);
+        const t = u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : ((u as any).updatedAt ? new Date((u as any).updatedAt).getTime() : 0);
         return t >= yesterdayTimestamp && t < todayTimestamp;
       }).length;
     }

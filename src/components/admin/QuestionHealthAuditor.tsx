@@ -103,28 +103,97 @@ export const QuestionHealthAuditor: React.FC<QuestionHealthAuditorProps> = ({
   // Auto-Fix state
   const [isAutoFixing, setIsAutoFixing] = useState(false);
 
-  // Run or refresh full audit
+  // Run or refresh full audit in chunks for silky-smooth UI response
   const runFullAudit = useCallback(async () => {
     setIsScanning(true);
-    setScanProgress(10);
+    setScanProgress(5);
 
     try {
-      // Yield thread briefly for smooth UI progress
       await new Promise((r) => setTimeout(r, 60));
-      setScanProgress(45);
-
       const perfStore = loadPerformanceStore();
-      const freshSummary = auditQuestionBank(allQuestions, perfStore);
-      setScanProgress(90);
 
-      await new Promise((r) => setTimeout(r, 60));
-      setSummary(freshSummary);
+      const total = allQuestions.length;
+      if (total === 0) {
+        const emptySummary = auditQuestionBank([], perfStore);
+        setSummary(emptySummary);
+        setScanProgress(100);
+        return;
+      }
+
+      const chunkSize = 40;
+      const results: QuestionHealthResult[] = [];
+      const issueCounts: Record<ContentIssueType, number> = {
+        missing_field: 0,
+        duplicate_options: 0,
+        invalid_answer_key: 0,
+        missing_explanation: 0,
+        shallow_explanation: 0,
+        broken_latex: 0,
+        broken_image: 0,
+        answer_key_contradiction: 0,
+        performance_extreme_failure: 0,
+        performance_fast_wrong: 0,
+        performance_slow_confusion: 0,
+        unmapped_syllabus: 0,
+      };
+
+      let totalScore = 0;
+      let healthyCount = 0;
+      let goodCount = 0;
+      let needsReviewCount = 0;
+      let criticalCount = 0;
+      let performanceAnomalyCount = 0;
+
+      for (let i = 0; i < total; i += chunkSize) {
+        const slice = allQuestions.slice(i, i + chunkSize);
+        for (const q of slice) {
+          const res = auditQuestionHealth(q, perfStore);
+          results.push(res);
+          totalScore += res.score;
+          if (res.rating === "optimal") healthyCount++;
+          else if (res.rating === "good") goodCount++;
+          else if (res.rating === "needs_review") needsReviewCount++;
+          else criticalCount++;
+
+          if (res.performanceMetrics && res.performanceMetrics.anomalies.length > 0) {
+            performanceAnomalyCount++;
+          }
+
+          res.issues.forEach((iss) => {
+            if (issueCounts[iss.type] !== undefined) {
+              issueCounts[iss.type]++;
+            }
+          });
+        }
+
+        const pct = Math.min(95, Math.round(((i + slice.length) / total) * 100));
+        setScanProgress(pct);
+        // Yield thread so React & DOM can render smoothly without locking up
+        await new Promise((r) => setTimeout(r, 10));
+      }
+
+      const averageHealthScore = total > 0 ? Math.round(totalScore / total) : 100;
+      const freshSummary: ContentHealthSummary = {
+        totalAudited: total,
+        averageHealthScore,
+        healthyCount,
+        goodCount,
+        needsReviewCount,
+        criticalCount,
+        issueCounts,
+        performanceAnomalyCount,
+        questions: results,
+        lastAuditedAt: new Date().toISOString(),
+      };
+
       setScanProgress(100);
+      setSummary(freshSummary);
+      saveHealthAuditCache(freshSummary);
 
       triggerAdminToast({
         type: "success",
         title: "Audit Complete",
-        message: `Audited ${allQuestions.length} questions. Bank Health Score: ${freshSummary.averageHealthScore}/100.`,
+        message: `Audited ${total} questions. Bank Health Score: ${averageHealthScore}/100.`,
       });
     } catch (err: any) {
       console.error("Health audit failed:", err);
@@ -384,6 +453,17 @@ export const QuestionHealthAuditor: React.FC<QuestionHealthAuditorProps> = ({
     });
   }, [summary, selectedRatingFilter, activeTab, selectedIssueFilter, selectedChapterFilter, searchQuery]);
 
+  // Smooth client-side pagination to ensure instant rendering with zero thread locking
+  const [visibleCount, setVisibleCount] = useState(25);
+
+  useEffect(() => {
+    setVisibleCount(25);
+  }, [activeTab, searchQuery, selectedRatingFilter, selectedIssueFilter, selectedChapterFilter]);
+
+  const pagedQuestions = useMemo(() => {
+    return filteredQuestions.slice(0, visibleCount);
+  }, [filteredQuestions, visibleCount]);
+
   // Overall Health Score Color Helper
   const getScoreColor = (score: number) => {
     if (score >= 90) return { bg: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400", border: "border-emerald-500" };
@@ -402,35 +482,42 @@ export const QuestionHealthAuditor: React.FC<QuestionHealthAuditorProps> = ({
         subtitle="Automated question scanner, AI answer-key auditor, and student performance anomaly detector."
         icon={Activity}
         headerAction={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleAutoFixSafeFormatting}
               disabled={isAutoFixing || isScanning}
-              className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
               title="Automatically repairs unclosed LaTeX delimiters and trailing whitespaces"
             >
               <Wrench className={`w-3.5 h-3.5 text-amber-500 ${isAutoFixing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Auto-Fix LaTeX</span>
+              <span>Auto-Fix LaTeX</span>
             </button>
 
             <button
               onClick={handleExportReport}
               disabled={!summary}
-              className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
               title="Export Full Health Audit Report as JSON"
             >
               <Download className="w-3.5 h-3.5 text-blue-500" />
-              <span className="hidden sm:inline">Export Report</span>
+              <span>Export Report</span>
             </button>
 
-            <button
-              onClick={runFullAudit}
-              disabled={isScanning}
-              className="px-4 py-1.5 bg-gradient-to-r from-[#800020] to-[#F47B20] text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
-              <span>{isScanning ? "Scanning Bank..." : "Run Full Scan"}</span>
-            </button>
+            {isScanning ? (
+              <div className="px-3.5 py-2 bg-amber-500/10 dark:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-2xs">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                <span>Auditing Bank ({scanProgress}%)...</span>
+              </div>
+            ) : (
+              <button
+                onClick={() => runFullAudit()}
+                className="px-4 py-2 bg-gradient-to-r from-[#800020] to-[#F47B20] hover:brightness-110 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-orange-500/20"
+                title="Run complete automated health and error audit across question bank"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{summary ? "Re-Scan Bank" : "Run Health Scan"}</span>
+              </button>
+            )}
           </div>
         }
       >
@@ -736,7 +823,7 @@ export const QuestionHealthAuditor: React.FC<QuestionHealthAuditorProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredQuestions.map((item) => {
+            {pagedQuestions.map((item) => {
               const q = item.question;
               const scoreColor = getScoreColor(item.score);
               const correctIdx = q.correctIndex ?? 0;
@@ -894,6 +981,18 @@ export const QuestionHealthAuditor: React.FC<QuestionHealthAuditorProps> = ({
                 </div>
               );
             })}
+
+            {/* Load More Pagination Trigger */}
+            {filteredQuestions.length > visibleCount && (
+              <div className="pt-2 text-center">
+                <button
+                  onClick={() => setVisibleCount((prev) => prev + 25)}
+                  className="px-6 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-[#800020] dark:hover:border-[#F47B20] text-slate-800 dark:text-slate-200 text-xs font-bold rounded-2xl shadow-xs transition-all active:scale-95 cursor-pointer"
+                >
+                  Load More Questions (Showing {visibleCount} of {filteredQuestions.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -91,6 +91,8 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
 
     let cancelled = false;
     setLoading(true);
+    setActiveTab("attempts");
+    setNotifFeedback(null);
 
     supabase
       .rpc("get_user_detail_activity", { p_user_id: user.user_id })

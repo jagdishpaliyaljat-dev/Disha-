@@ -490,7 +490,7 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
                         setActiveQuestionIndex(0);
                         try {
                           import("../utils/analytics").then(({ trackPyqPaperView }) => {
-                            trackPyqPaperView(paper.titleHindi || paper.title, paper.id, isUserAdmin);
+                            trackPyqPaperView(paper.title, paper.id, isAdmin);
                           }).catch(() => {});
                         } catch {}
                       }}
