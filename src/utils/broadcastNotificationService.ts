@@ -10,7 +10,7 @@ export interface BroadcastNotification {
   category: "exam" | "test" | "update" | "streak" | "general";
   priority: "low" | "normal" | "high" | "urgent";
   targetExam: string; // 'all' or specific exam like 'RAS', 'CET', etc.
-  actionType: "none" | "open_link" | "open_tab" | "start_test";
+  actionType: "none" | "open_link" | "open_tab" | "start_test" | "open_practice";
   actionUrl?: string;
   actionPayload?: Record<string, any>;
   sentBy?: string;
@@ -30,9 +30,28 @@ export async function sendBroadcastNotification(
   const id = `bcast_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const createdAt = new Date().toISOString();
 
+  // Normalize fallback: if English title/message is empty, duplicate Hindi; vice-versa
+  const hindiTitle = (input.hindiTitle || "").trim() || (input.title || "").trim();
+  const title = (input.title || "").trim() || hindiTitle;
+  const hindiMessage = (input.hindiMessage || "").trim() || (input.message || "").trim();
+  const message = (input.message || "").trim() || hindiMessage;
+
+  // Normalize actionUrl if open_link is selected
+  let actionUrl = input.actionUrl?.trim();
+  if (input.actionType === "open_link" && actionUrl) {
+    if (!actionUrl.startsWith("http://") && !actionUrl.startsWith("https://")) {
+      actionUrl = `https://${actionUrl}`;
+    }
+  }
+
   const record: BroadcastNotification = {
-    id,
     ...input,
+    id,
+    title,
+    hindiTitle,
+    message,
+    hindiMessage,
+    actionUrl,
     createdAt,
     isActive: true,
   };
