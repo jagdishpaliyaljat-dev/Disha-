@@ -5,15 +5,11 @@ import {
   CheckCircle2, 
   AlertCircle, 
   Loader2, 
-  Calendar, 
   Sparkles, 
   Trash2, 
   RefreshCw,
   Megaphone,
-  BookOpen,
-  Award,
   Target,
-  Flame,
   Globe,
   Radio,
   ExternalLink,
@@ -22,11 +18,8 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  Filter,
-  Check,
   Zap,
   RotateCcw,
-  Eye,
   Layers,
   ArrowUpRight
 } from "lucide-react";
@@ -34,6 +27,7 @@ import {
   sendBroadcastNotification, 
   fetchActiveBroadcasts, 
   deleteBroadcastNotification, 
+  normalizeAndValidateHttpUrl,
   BroadcastNotification 
 } from "../../utils/broadcastNotificationService";
 
@@ -48,6 +42,7 @@ interface PresetTemplate {
   targetExam: string;
   actionType: "none" | "open_link" | "open_tab" | "start_test" | "open_practice";
   actionUrl?: string;
+  actionPayload?: Record<string, any>;
 }
 
 const PRESET_TEMPLATES: PresetTemplate[] = [
@@ -61,6 +56,7 @@ const PRESET_TEMPLATES: PresetTemplate[] = [
     priority: "high",
     targetExam: "all",
     actionType: "open_tab",
+    actionPayload: { tab: "live_tests" },
   },
   {
     name: "📚 नया PYQ पेपर जुड़ा",
@@ -72,6 +68,7 @@ const PRESET_TEMPLATES: PresetTemplate[] = [
     priority: "normal",
     targetExam: "all",
     actionType: "open_practice",
+    actionPayload: { tab: "topics" },
   },
   {
     name: "📢 परीक्षा तिथि / एडमिट कार्ड",
@@ -94,6 +91,7 @@ const PRESET_TEMPLATES: PresetTemplate[] = [
     priority: "normal",
     targetExam: "all",
     actionType: "open_practice",
+    actionPayload: { tab: "topics" },
   },
   {
     name: "🏆 साप्ताहिक लीडरबोर्ड जारी",
@@ -105,6 +103,7 @@ const PRESET_TEMPLATES: PresetTemplate[] = [
     priority: "normal",
     targetExam: "all",
     actionType: "open_tab",
+    actionPayload: { tab: "live_tests" },
   },
   {
     name: "⚡ नया ऐप अपडेट उपलब्ध",
@@ -139,7 +138,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
   const [actionUrl, setActionUrl] = React.useState("");
 
   // Active focus tracking for Emoji bar
-  const [activeInputFocus, setActiveInputFocus] = React.useState<"title" | "message">("title");
+  const [activeInputFocus, setActiveInputFocus] = React.useState<"hindiTitle" | "hindiMessage" | "title" | "message">("hindiTitle");
 
   // Preview Mode: Android Lockscreen Push vs In-App Drawer Card
   const [previewMode, setPreviewMode] = React.useState<"system" | "inapp">("system");
@@ -156,6 +155,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
   const [historyCategoryFilter, setHistoryCategoryFilter] = React.useState<"all" | BroadcastNotification["category"]>("all");
 
   const composerFormRef = React.useRef<HTMLDivElement>(null);
+  const successTimerRef = React.useRef<any>(null);
 
   const loadBroadcasts = React.useCallback(async () => {
     setLoadingHistory(true);
@@ -171,6 +171,9 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
 
   React.useEffect(() => {
     loadBroadcasts();
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
   }, [loadBroadcasts]);
 
   // Apply quick preset
@@ -183,18 +186,20 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
     setPriority(preset.priority);
     setTargetExam(preset.targetExam);
     setActionType(preset.actionType);
-    if (preset.actionUrl) {
-      setActionUrl(preset.actionUrl);
-    }
+    setActionUrl(preset.actionUrl || "");
     setErrorMsg(null);
   };
 
   // Insert emoji at cursor / active input
   const insertEmoji = (emoji: string) => {
-    if (activeInputFocus === "title") {
+    if (activeInputFocus === "hindiTitle") {
       setHindiTitle((prev) => `${prev} ${emoji}`.trim());
-    } else {
+    } else if (activeInputFocus === "hindiMessage") {
       setHindiMessage((prev) => `${prev} ${emoji}`.trim());
+    } else if (activeInputFocus === "title") {
+      setTitle((prev) => `${prev} ${emoji}`.trim());
+    } else {
+      setMessage((prev) => `${prev} ${emoji}`.trim());
     }
   };
 
@@ -209,20 +214,34 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
   const handleReuseBroadcast = (item: BroadcastNotification) => {
     setHindiTitle(item.hindiTitle || item.title || "");
     setHindiMessage(item.hindiMessage || item.message || "");
-    setTitle(item.title || "");
-    setMessage(item.message || "");
+
+    // Only expand English translation if English is distinctly different from Hindi
+    const hasDistinctEnglish = Boolean(
+      (item.title && item.title !== item.hindiTitle) ||
+      (item.message && item.message !== item.hindiMessage)
+    );
+
+    if (hasDistinctEnglish) {
+      setTitle(item.title || "");
+      setMessage(item.message || "");
+      setShowEnglishTranslation(true);
+    } else {
+      setTitle("");
+      setMessage("");
+      setShowEnglishTranslation(false);
+    }
+
     setCategory(item.category || "exam");
     setPriority(item.priority || "normal");
     setTargetExam(item.targetExam || "all");
     setActionType(item.actionType || "none");
     setActionUrl(item.actionUrl || "");
-    if (item.title || item.message) {
-      setShowEnglishTranslation(true);
-    }
+    setErrorMsg(null);
 
     composerFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     setSuccessMsg("ब्रॉडकास्ट को सफलतापूर्वक कंपोज़र में लोड कर दिया गया है!");
-    setTimeout(() => setSuccessMsg(null), 3500);
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    successTimerRef.current = setTimeout(() => setSuccessMsg(null), 3500);
   };
 
   // Send Broadcast
@@ -237,6 +256,21 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
       return;
     }
 
+    // URL validation if external link action is chosen
+    let validatedUrl = actionUrl.trim();
+    if (actionType === "open_link") {
+      if (!validatedUrl) {
+        setErrorMsg("कृपया वेबसाइट या PDF का लिंक दर्ज करें।");
+        return;
+      }
+      const urlCheck = normalizeAndValidateHttpUrl(validatedUrl);
+      if (!urlCheck.valid) {
+        setErrorMsg(urlCheck.error || "कृपया मान्य HTTP/HTTPS URL दर्ज करें।");
+        return;
+      }
+      validatedUrl = urlCheck.normalized || validatedUrl;
+    }
+
     setIsSending(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -247,6 +281,13 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
       const finalHindiMessage = hindiMessage.trim() || message.trim();
       const finalMessage = message.trim() || finalHindiMessage;
 
+      let actionPayload: Record<string, any> | undefined = undefined;
+      if (actionType === "open_tab" || actionType === "start_test") {
+        actionPayload = { tab: "tests" };
+      } else if (actionType === "open_practice") {
+        actionPayload = { tab: "academic" };
+      }
+
       const result = await sendBroadcastNotification({
         title: finalTitle,
         hindiTitle: finalHindiTitle,
@@ -256,7 +297,8 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
         priority,
         targetExam,
         actionType,
-        actionUrl: actionType === "open_link" && actionUrl ? actionUrl.trim() : undefined,
+        actionUrl: actionType === "open_link" ? validatedUrl : undefined,
+        actionPayload,
         sentBy: "Disha Admin",
       });
 
@@ -267,9 +309,11 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
         setTitle("");
         setMessage("");
         setActionUrl("");
+        setActionType("none");
         setShowEnglishTranslation(false);
         await loadBroadcasts();
-        setTimeout(() => setSuccessMsg(null), 6000);
+        if (successTimerRef.current) clearTimeout(successTimerRef.current);
+        successTimerRef.current = setTimeout(() => setSuccessMsg(null), 6000);
       } else {
         setErrorMsg(result.error || "ब्रॉडकास्ट भेजने में समस्या आई।");
       }
@@ -281,25 +325,38 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
     }
   };
 
-  // Delete broadcast
+  // Delete broadcast with instant optimistic UI update
   const handleDelete = async (id: string) => {
     if (!window.confirm("क्या आप वाकई इस ब्रॉडकास्ट नोटिफिकेशन को स्थायी रूप से हटाना चाहते हैं?")) return;
-    await deleteBroadcastNotification(id);
-    await loadBroadcasts();
+
+    // Optimistically remove from state so counter updates with 0ms delay
+    const previous = broadcasts;
+    setBroadcasts((prev) => prev.filter((b) => b.id !== id));
+
+    const success = await deleteBroadcastNotification(id);
+    if (!success) {
+      // Rollback if deletion failed
+      setBroadcasts(previous);
+      setErrorMsg("क्लाउड से हटाने में समस्या आई। कृपया पुनः प्रयास करें।");
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+      successTimerRef.current = setTimeout(() => setErrorMsg(null), 4000);
+    }
   };
 
-  // Filtered broadcast history
+  // Filtered broadcast history with comprehensive search across all title and message fields
   const filteredBroadcasts = React.useMemo(() => {
     return broadcasts.filter((b) => {
       if (historyCategoryFilter !== "all" && b.category !== historyCategoryFilter) {
         return false;
       }
       if (historySearch.trim()) {
-        const query = historySearch.toLowerCase();
-        const t = (b.hindiTitle || b.title || "").toLowerCase();
-        const m = (b.hindiMessage || b.message || "").toLowerCase();
+        const query = historySearch.trim().toLowerCase();
+        const t1 = (b.hindiTitle || "").toLowerCase();
+        const t2 = (b.title || "").toLowerCase();
+        const m1 = (b.hindiMessage || "").toLowerCase();
+        const m2 = (b.message || "").toLowerCase();
         const e = (b.targetExam || "").toLowerCase();
-        return t.includes(query) || m.includes(query) || e.includes(query);
+        return t1.includes(query) || t2.includes(query) || m1.includes(query) || m2.includes(query) || e.includes(query);
       }
       return true;
     });
@@ -443,7 +500,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               <input
                 type="text"
                 value={hindiTitle}
-                onFocus={() => setActiveInputFocus("title")}
+                onFocus={() => setActiveInputFocus("hindiTitle")}
                 onChange={(e) => setHindiTitle(e.target.value)}
                 placeholder="उदा. 🔴 RAS Prelims महा-मॉक टेस्ट लाइव है"
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#FFF9EF]/60 dark:bg-[#171923] text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-[#800020] dark:focus:ring-[#F47B20] transition-all font-hindi"
@@ -464,7 +521,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               </div>
               <textarea
                 value={hindiMessage}
-                onFocus={() => setActiveInputFocus("message")}
+                onFocus={() => setActiveInputFocus("hindiMessage")}
                 onChange={(e) => setHindiMessage(e.target.value)}
                 placeholder="अभ्यर्थियों के लिए विस्तृत विवरण, जरूरी नियम या निर्देश लिखें..."
                 rows={3}
@@ -509,6 +566,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
                     <input
                       type="text"
                       value={title}
+                      onFocus={() => setActiveInputFocus("title")}
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder="e.g. RAS Prelims Mega Mock Test is Live"
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171923] text-xs font-medium text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-[#800020]"
@@ -521,6 +579,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
                     </label>
                     <textarea
                       value={message}
+                      onFocus={() => setActiveInputFocus("message")}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="Enter English description for bilingual students..."
                       rows={2}
@@ -604,7 +663,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
             </div>
 
             {/* Tap Action / Deep-Link Selector */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <ArrowUpRight className="w-3.5 h-3.5 text-[#800020] dark:text-[#F47B20]" />
@@ -646,13 +705,15 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
                     वेबसाइट या PDF का पूरा लिंक (URL):
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     value={actionUrl}
                     onChange={(e) => setActionUrl(e.target.value)}
-                    placeholder="https://rpsc.rajasthan.gov.in/news"
+                    placeholder="https://rpsc.rajasthan.gov.in या rpsc.rajasthan.gov.in"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171923] text-xs font-medium focus:outline-hidden"
-                    required
                   />
+                  <p className="text-[10px] text-slate-400">
+                    यदि https:// नहीं लिखा है तो सिस्टम स्वतः सुरक्षित https:// जोड़ देगा।
+                  </p>
                 </div>
               )}
             </div>
@@ -689,7 +750,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               </h3>
 
               {/* Mode Switcher */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-850 p-1 rounded-xl">
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setPreviewMode("system")}
@@ -846,7 +907,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               placeholder="शीर्षक, संदेश या परीक्षा द्वारा खोजें..."
               value={historySearch}
               onChange={(e) => setHistorySearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 text-xs text-slate-900 dark:text-white focus:outline-hidden font-hindi"
+              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-hidden font-hindi"
             />
           </div>
 
@@ -857,6 +918,7 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               { id: "exam", label: "परीक्षा" },
               { id: "streak", label: "स्ट्रीक" },
               { id: "update", label: "अपडेट" },
+              { id: "general", label: "सामान्य" },
             ].map((cat) => (
               <button
                 key={cat.id}
@@ -889,90 +951,99 @@ export const AdminNotificationBroadcastSection: React.FC = () => {
               कोई ब्रॉडकास्ट संदेश नहीं मिला
             </h4>
             <p className="text-[11px] text-slate-400">
-              {historySearch ? "खोजे गए शब्दों के अनुसार कोई परिणाम नहीं मिला।" : "अभी तक कोई ब्रॉडकास्ट जारी नहीं किया गया है। ऊपर दिए गए फॉर्म से नया संदेश भेजें।"}
+              {historySearch
+                ? "खोजे गए शब्दों के अनुसार कोई परिणाम नहीं मिला।"
+                : historyCategoryFilter !== "all"
+                ? `चयनित श्रेणी ('${historyCategoryFilter}') में कोई ब्रॉडकास्ट नहीं मिला।`
+                : "अभी तक कोई ब्रॉडकास्ट जारी नहीं किया गया है। ऊपर दिए गए फॉर्म से नया संदेश भेजें।"}
             </p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {filteredBroadcasts.map((b) => (
-              <div key={b.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 group hover:bg-slate-50/50 dark:hover:bg-slate-800/30 rounded-2xl px-3 transition-colors">
-                
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                      b.priority === "urgent" 
-                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                        : b.priority === "high"
-                        ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                        : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
-                    }`}>
-                      {b.category} • {b.priority}
-                    </span>
+            {filteredBroadcasts.map((b) => {
+              const urlCheck = b.actionUrl ? normalizeAndValidateHttpUrl(b.actionUrl) : null;
+              const safeUrl = urlCheck && urlCheck.valid ? urlCheck.normalized : null;
 
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9px] font-bold">
-                      लक्ष्य: {b.targetExam === "all" ? "सभी अभ्यर्थी" : b.targetExam}
-                    </span>
+              return (
+                <div key={b.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 group hover:bg-slate-50/50 dark:hover:bg-slate-800/30 rounded-2xl px-3 transition-colors">
+                  
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
+                        b.priority === "urgent" 
+                          ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                          : b.priority === "high"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                          : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                      }`}>
+                        {b.category} • {b.priority}
+                      </span>
 
-                    <span className="text-[10px] font-bold text-slate-400">
-                      {new Date(b.createdAt).toLocaleString("hi-IN", { dateStyle: "short", timeStyle: "short" })}
-                    </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9px] font-bold">
+                        लक्ष्य: {b.targetExam === "all" ? "सभी अभ्यर्थी" : b.targetExam}
+                      </span>
+
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {new Date(b.createdAt).toLocaleString("hi-IN", { dateStyle: "short", timeStyle: "short" })}
+                      </span>
+                    </div>
+
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white font-hindi">
+                      {b.hindiTitle || b.title}
+                    </h4>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 font-hindi leading-relaxed max-w-3xl">
+                      {b.hindiMessage || b.message}
+                    </p>
+
+                    {safeUrl && (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-mono"
+                      >
+                        <span>{safeUrl}</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    )}
                   </div>
 
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white font-hindi">
-                    {b.hindiTitle || b.title}
-                  </h4>
-
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 font-hindi leading-relaxed max-w-3xl">
-                    {b.hindiMessage || b.message}
-                  </p>
-
-                  {b.actionUrl && (
-                    <a
-                      href={b.actionUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 hover:underline font-mono"
+                  {/* Action Controls */}
+                  <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
+                    
+                    {/* Reuse / Load in Composer button */}
+                    <button
+                      type="button"
+                      onClick={() => handleReuseBroadcast(b)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-[#800020]/10 hover:text-[#800020] dark:hover:text-[#F47B20] text-slate-700 dark:text-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs"
+                      title="इस संदेश को वापस फॉर्म में लोड करें"
                     >
-                      <span>{b.actionUrl}</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  )}
-                </div>
+                      <RotateCcw className="w-3 h-3" />
+                      <span>पुनः उपयोग (Reuse)</span>
+                    </button>
 
-                {/* Action Controls */}
-                <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
-                  
-                  {/* Reuse / Load in Composer button */}
-                  <button
-                    type="button"
-                    onClick={() => handleReuseBroadcast(b)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-[#800020]/10 hover:text-[#800020] dark:hover:text-[#F47B20] text-slate-700 dark:text-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs"
-                    title="इस संदेश को वापस फॉर्म में लोड करें"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>पुनः उपयोग (Reuse)</span>
-                  </button>
+                    {/* Delivery Status Badge */}
+                    <span className="text-[10px] font-bold px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      <span>डिलीवर हुआ</span>
+                    </span>
 
-                  {/* Delivery Status Badge */}
-                  <span className="text-[10px] font-bold px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                    <span>डिलीवर हुआ</span>
-                  </span>
+                    {/* Delete button */}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(b.id)}
+                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
+                      title="क्लाउड से हटाएं"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
 
-                  {/* Delete button */}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(b.id)}
-                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
-                    title="क्लाउड से हटाएं"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  </div>
 
                 </div>
-
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

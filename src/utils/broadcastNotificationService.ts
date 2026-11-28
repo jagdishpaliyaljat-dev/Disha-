@@ -22,6 +22,33 @@ const LOCAL_BROADCASTS_KEY = "disha2020_admin_broadcasts_v2";
 const SEEN_BROADCAST_IDS_KEY = "disha2020_seen_broadcast_ids_v1";
 
 /**
+ * Normalizes and validates HTTP/HTTPS URLs.
+ * Prepend https:// if protocol is omitted. Rejects javascript:, data:, and invalid schemes to prevent XSS.
+ */
+export function normalizeAndValidateHttpUrl(raw?: string): { valid: boolean; normalized?: string; error?: string } {
+  if (!raw || !raw.trim()) {
+    return { valid: false, error: "कृपया वैध वेब URL दर्ज करें।" };
+  }
+  let trimmed = raw.trim();
+  // Auto-prepend https:// if missing scheme
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { valid: false, error: "केवल HTTP या HTTPS URL मान्य हैं।" };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return { valid: false, error: "कृपया मान्य डोमेन नाम (जैसे rpsc.rajasthan.gov.in) दर्ज करें।" };
+    }
+    return { valid: true, normalized: parsed.href };
+  } catch {
+    return { valid: false, error: "अमान्य URL प्रारूप दर्ज किया गया है।" };
+  }
+}
+
+/**
  * Send a new broadcast notification from Admin (persists to Supabase & local cache)
  */
 export async function sendBroadcastNotification(
@@ -36,11 +63,27 @@ export async function sendBroadcastNotification(
   const hindiMessage = (input.hindiMessage || "").trim() || (input.message || "").trim();
   const message = (input.message || "").trim() || hindiMessage;
 
-  // Normalize actionUrl if open_link is selected
-  let actionUrl = input.actionUrl?.trim();
-  if (input.actionType === "open_link" && actionUrl) {
-    if (!actionUrl.startsWith("http://") && !actionUrl.startsWith("https://")) {
-      actionUrl = `https://${actionUrl}`;
+  // Validate & normalize actionUrl if open_link is selected
+  let actionUrl: string | undefined = undefined;
+  if (input.actionType === "open_link") {
+    if (input.actionUrl) {
+      const urlCheck = normalizeAndValidateHttpUrl(input.actionUrl);
+      if (!urlCheck.valid) {
+        return { success: false, id: "", error: urlCheck.error };
+      }
+      actionUrl = urlCheck.normalized;
+    } else {
+      return { success: false, id: "", error: "वेबसाइट URL दर्ज करना आवश्यक है।" };
+    }
+  }
+
+  // Pre-fill actionPayload for tab navigation if not provided
+  let actionPayload = input.actionPayload;
+  if (!actionPayload) {
+    if (input.actionType === "open_tab" || input.actionType === "start_test") {
+      actionPayload = { tab: "live_tests" };
+    } else if (input.actionType === "open_practice") {
+      actionPayload = { tab: "topics" };
     }
   }
 
@@ -52,6 +95,7 @@ export async function sendBroadcastNotification(
     message,
     hindiMessage,
     actionUrl,
+    actionPayload,
     createdAt,
     isActive: true,
   };
@@ -88,10 +132,11 @@ export async function sendBroadcastNotification(
 
       if (error) {
         console.warn("[Broadcast] Supabase insert warning:", error.message);
-        return { success: true, id, error: error.message };
+        return { success: false, id, error: `क्लाउड सिंक विफल: ${error.message}` };
       }
     } catch (err: any) {
       console.warn("[Broadcast] Supabase network error:", err?.message);
+      return { success: false, id, error: `नेटवर्क त्रुटि: ${err?.message || "क्लाउड से संपर्क नहीं हो सका"}` };
     }
   }
 
@@ -112,22 +157,28 @@ export async function fetchActiveBroadcasts(): Promise<BroadcastNotification[]> 
         .limit(50);
 
       if (!error && Array.isArray(data)) {
-        const mapped: BroadcastNotification[] = data.map((row: any) => ({
-          id: row.id,
-          title: row.title,
-          hindiTitle: row.hindi_title || row.title,
-          message: row.message,
-          hindiMessage: row.hindi_message || row.message,
-          category: row.category || "general",
-          priority: row.priority || "normal",
-          targetExam: row.target_exam || "all",
-          actionType: row.action_type || "none",
-          actionUrl: row.action_url || undefined,
-          actionPayload: row.action_payload || undefined,
-          sentBy: row.sent_by,
-          createdAt: row.created_at,
-          isActive: row.is_active ?? true,
-        }));
+        const mapped: BroadcastNotification[] = data.map((row: any) => {
+          const hindiTitle = row.hindi_title || row.title || "";
+          const title = row.title || hindiTitle;
+          const hindiMessage = row.hindi_message || row.message || "";
+          const message = row.message || hindiMessage;
+          return {
+            id: row.id,
+            title,
+            hindiTitle,
+            message,
+            hindiMessage,
+            category: row.category || "general",
+            priority: row.priority || "normal",
+            targetExam: row.target_exam || "all",
+            actionType: row.action_type || "none",
+            actionUrl: row.action_url || undefined,
+            actionPayload: row.action_payload || undefined,
+            sentBy: row.sent_by || "Admin",
+            createdAt: row.created_at || new Date().toISOString(),
+            isActive: row.is_active ?? true,
+          };
+        });
 
         try {
           localStorage.setItem(LOCAL_BROADCASTS_KEY, JSON.stringify(mapped));
@@ -199,9 +250,15 @@ export function mergeBroadcastsIntoUserNotifications(
 
   const eligibleBroadcasts = broadcasts.filter((b) => {
     if (!b.isActive) return false;
-    // Target exam match: 'all' or matches student's target exam
+    // Target exam match: 'all' or matches student's target exam (fuzzy)
     if (b.targetExam && b.targetExam !== "all") {
-      if (userTargetExam && !userTargetExam.toLowerCase().includes(b.targetExam.toLowerCase())) {
+      if (userTargetExam) {
+        const u = userTargetExam.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const t = b.targetExam.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!u.includes(t) && !t.includes(u)) {
+          return false;
+        }
+      } else {
         return false;
       }
     }
@@ -216,18 +273,31 @@ export function mergeBroadcastsIntoUserNotifications(
     // If not in seenSet, mark as unread
     const isUnread = !seenSet.has(b.id);
 
+    // Resolve proper actionData based on actionType & payload
+    let resolvedActionData = b.actionUrl
+      ? { url: b.actionUrl }
+      : b.actionPayload;
+
+    if (!resolvedActionData) {
+      if (b.actionType === "open_tab" || b.actionType === "start_test") {
+        resolvedActionData = { tab: "live_tests" };
+      } else if (b.actionType === "open_practice") {
+        resolvedActionData = { tab: "topics" };
+      }
+    }
+
     return {
       id: b.id,
       title: b.title,
       hindiTitle: b.hindiTitle,
       message: b.message,
       hindiMessage: b.hindiMessage,
-      category: b.category as any,
-      priority: b.priority as any,
+      category: (b.category === "test" || b.category === "exam" ? "exam" : "study") as any,
+      priority: (b.priority === "urgent" ? "high" : b.priority === "high" ? "high" : "normal") as any,
       timestamp: b.createdAt,
       read: !isUnread,
       actionType: b.actionType !== "none" ? (b.actionType as any) : undefined,
-      actionData: b.actionUrl ? { url: b.actionUrl } : b.actionPayload,
+      actionData: resolvedActionData,
     };
   });
 

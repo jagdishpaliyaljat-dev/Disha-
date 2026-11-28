@@ -558,7 +558,7 @@ export interface AppNotification {
   timestamp: string; // ISO string
   read: boolean;
   priority?: "high" | "normal" | "low";
-  actionType?: "open_session" | "open_tab" | "open_full_exam" | "open_link" | "none";
+  actionType?: "open_session" | "open_tab" | "open_full_exam" | "open_link" | "open_practice" | "start_test" | "none";
   actionData?: {
     tab?: ActiveTab;
     source?: MCQSession["source"];

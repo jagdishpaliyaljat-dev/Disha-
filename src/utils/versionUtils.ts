@@ -4,7 +4,7 @@
 
 import { GlobalAppConfig } from './appConfigService';
 
-export const CURRENT_APP_VERSION = '1.0.75';
+export const CURRENT_APP_VERSION = '1.0.76';
 
 /**
  * Compares two semantic version strings (e.g. '1.0.52' vs '1.0.51').

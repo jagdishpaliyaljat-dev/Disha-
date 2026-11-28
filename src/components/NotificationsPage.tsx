@@ -177,6 +177,24 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
       return;
     }
 
+    if (notif.actionType === "open_practice") {
+      onNavigateTab("topics");
+      return;
+    }
+
+    if (notif.actionType === "start_test") {
+      onNavigateTab("live_tests");
+      return;
+    }
+
+    if (notif.actionType === "open_link" && notif.actionData?.url) {
+      const url = notif.actionData.url;
+      if (/^https?:\/\//i.test(url)) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+
     if (notif.actionType === "open_full_exam") {
       onOpenFullExam?.();
       return;
@@ -516,9 +534,13 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                           <span>
                             {item.actionType === "open_session"
                               ? "Start Practice"
-                              : item.actionType === "open_full_exam"
+                              : item.actionType === "open_full_exam" || item.actionType === "start_test"
                               ? "Take Mock Test"
-                              : "Open Topics"}
+                              : item.actionType === "open_practice"
+                              ? "Open Question Bank"
+                              : item.actionType === "open_link"
+                              ? "View Official Link"
+                              : "Open Details"}
                           </span>
                           <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                         </button>
