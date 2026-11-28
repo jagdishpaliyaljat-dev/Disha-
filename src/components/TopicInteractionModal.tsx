@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   X, Sparkles, BookOpen, Play, CheckCircle2, Award, FileText, 
-  Layers, ChevronRight, HelpCircle, Flame, ArrowRight 
+  Layers, ChevronRight, HelpCircle, Flame, ArrowRight, Timer, Target 
 } from "lucide-react";
 import { Topic, Chapter, Question } from "../types";
 import { getLocalMCQsByTopic } from "../utils/localDatabaseEngine";
@@ -12,7 +12,7 @@ interface TopicInteractionModalProps {
   topic: Topic | null;
   activeChapter: Chapter | null;
   onClose: () => void;
-  onStartPractice: () => void;
+  onStartPractice: (isTestMode?: boolean) => void;
 }
 
 export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
@@ -129,23 +129,51 @@ export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
               </p>
             </div>
 
-            {/* Action Buttons */}
-            <div className="space-y-2.5 pt-1">
-              <button
-                onClick={() => {
-                  onClose();
-                  onStartPractice();
-                }}
-                className="w-full py-3 px-5 sm:px-6 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] dark:bg-[#7045D8] dark:hover:bg-[#5B32BF] text-white font-semibold text-sm border border-[#A78BFA]/30 shadow-md shadow-[#7045D8]/15 flex items-center justify-center gap-2.5 transition-all duration-180 active:scale-95 cursor-pointer group"
-              >
-                <Play className="w-4 h-4 fill-white group-hover:scale-105 transition-transform" />
-                <span>Start Practice MCQs</span>
-                <ArrowRight className="w-4 h-4 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
-              </button>
+            {/* Action Buttons: 2 Distinct Modes (Practice vs Exam Test) */}
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* 1. Practice Mode (Instant Answers & Explanations) */}
+                <button
+                  onClick={() => {
+                    onClose();
+                    onStartPractice(false);
+                  }}
+                  className="w-full py-3 px-4 rounded-2xl bg-white dark:bg-[#241D48] hover:bg-slate-50 dark:hover:bg-[#2D2559] text-slate-900 dark:text-white font-bold text-xs sm:text-sm border-2 border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer text-center group"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="font-extrabold text-slate-900 dark:text-white">Practice Mode</span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                    तुरंत सही उत्तर व व्याख्या देखें
+                  </span>
+                </button>
+
+                {/* 2. Test Mode (Timed Exam with Final Score & Rank) */}
+                <button
+                  onClick={() => {
+                    onClose();
+                    onStartPractice(true);
+                  }}
+                  className="w-full py-3 px-4 rounded-2xl bg-[#7045D8] hover:bg-[#5B32BF] text-white font-bold text-xs sm:text-sm border border-purple-400/30 shadow-md shadow-[#7045D8]/20 flex flex-col items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer text-center group"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-white/20 text-white flex items-center justify-center">
+                      <Timer className="w-3.5 h-3.5 text-amber-300" />
+                    </div>
+                    <span className="font-extrabold text-white">Live Test Mode</span>
+                  </div>
+                  <span className="text-[10px] text-purple-100 font-medium">
+                    एग्जाम टाइमर + 1/3 नेगेटिव मार्किंग
+                  </span>
+                </button>
+              </div>
 
               <button
                 onClick={onClose}
-                className="w-full py-2.5 px-5 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/60 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-50 font-semibold text-xs border border-slate-200 dark:border-[#31275E] transition-all duration-180 active:scale-95 cursor-pointer"
+                className="w-full py-2 px-4 rounded-xl bg-slate-100/80 dark:bg-[#241D48]/60 hover:bg-slate-200/60 dark:hover:bg-[#31275E] text-slate-600 dark:text-slate-400 font-semibold text-xs border border-slate-200 dark:border-[#31275E] transition-all duration-150 active:scale-95 cursor-pointer text-center"
               >
                 Back to Chapters
               </button>

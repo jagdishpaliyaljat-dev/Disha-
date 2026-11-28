@@ -110,7 +110,7 @@ export const ChapterDetailView: React.FC<ChapterDetailViewProps> = ({
     });
   };
 
-  const handleStartTopic = async (topic: Topic) => {
+  const handleStartTopic = async (topic: Topic, isTestMode: boolean = false) => {
     let extraQs: Question[] = [];
 
     if (Array.isArray(topic.questions) && topic.questions.length > 0) {
@@ -168,12 +168,18 @@ export const ChapterDetailView: React.FC<ChapterDetailViewProps> = ({
 
     onStartSession({
       title: topic.title || topic.hindiTitle || "Topic Practice",
-      subtitle: topic.hindiTitle || chapter.title || "Chapter",
+      subtitle: isTestMode
+        ? `${topic.hindiTitle || chapter.title || "Chapter"} • Real Test Mode`
+        : (topic.hindiTitle || chapter.title || "Chapter"),
       questionIds: questionIds,
       extraQuestions: extraQs,
       source: "topic",
       topicId: topic.id,
       chapterId: chapter.id,
+      isTestMode: isTestMode,
+      negativeMarking: isTestMode ? 0.33 : 0,
+      marksPerQuestion: 1,
+      timeLimitMinutes: isTestMode ? Math.max(5, Math.ceil(extraQs.length * 0.8)) : undefined,
     });
   };
 
@@ -278,14 +284,14 @@ export const ChapterDetailView: React.FC<ChapterDetailViewProps> = ({
               setLocalTopicForModal(null);
             }
           }}
-          onStartPractice={() => {
+          onStartPractice={(isTestMode?: boolean) => {
             const t = selectedTopicForModal;
             if (onSelectTopic) {
               onSelectTopic(null);
             } else {
               setLocalTopicForModal(null);
             }
-            if (t) handleStartTopic(t);
+            if (t) handleStartTopic(t, Boolean(isTestMode));
           }}
         />
       )}

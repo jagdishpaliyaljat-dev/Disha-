@@ -559,7 +559,7 @@ function TopicDetailView({
   const isCompleteQ = (q: any): q is Question =>
     Boolean(q && (q.text || (q as any).question) && Array.isArray(q.options) && q.options.length >= 2);
 
-  const handleStartTopicMCQ = async () => {
+  const handleStartTopicMCQ = async (isTestMode: boolean = false) => {
     if (isFetching) return;
     setIsFetching(true);
     triggerHaptic("medium");
@@ -624,13 +624,19 @@ function TopicDetailView({
       const questionIds = extraQs.map((q) => q.id);
 
       onStartSession({
-        title: topic.title || topic.hindiTitle || "Topic Practice",
-        subtitle: `${activeChapter.title || "Chapter"} • Topic Practice`,
+        title: topic.title || topic.hindiTitle || (isTestMode ? "Topic Live Test" : "Topic Practice"),
+        subtitle: isTestMode 
+          ? `${activeChapter.title || "Chapter"} • Real Test Mode (1/3 Negative)`
+          : `${activeChapter.title || "Chapter"} • Topic Practice`,
         questionIds: questionIds,
         extraQuestions: extraQs,
         source: "topic",
         topicId: topic.id,
         chapterId: activeChapter.id,
+        isTestMode: isTestMode,
+        negativeMarking: isTestMode ? 0.33 : 0,
+        marksPerQuestion: 1,
+        timeLimitMinutes: isTestMode ? Math.max(5, Math.ceil(extraQs.length * 0.8)) : undefined,
       });
     } catch (e) {
       console.error("Failed to start topic MCQ session:", e);
@@ -846,27 +852,51 @@ function TopicDetailView({
             </div>
           </div>
 
-          {/* Primary Full Width Start Button */}
-          <button
-            onClick={handleStartTopicMCQ}
-            disabled={isFetching}
-            className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:from-[#6339CA] hover:to-[#4F29AC] text-white font-extrabold text-base shadow-lg shadow-purple-600/30 hover:shadow-purple-600/40 border border-white/20 flex items-center justify-center gap-3 transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-50"
-          >
-            {isFetching ? (
-              <>
-                <RefreshCw className="w-5 h-5 animate-spin text-amber-300" />
-                <span>Loading Test Session...</span>
-              </>
-            ) : (
-              <>
-                <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-                  <Play className="w-4 h-4 fill-white text-white translate-x-0.5" />
+          {/* Dual Action Buttons: Practice Mode vs Live Test Mode */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {/* 1. Practice Mode */}
+            <button
+              onClick={() => handleStartTopicMCQ(false)}
+              disabled={isFetching}
+              className="py-3.5 px-4 rounded-2xl bg-white dark:bg-[#241D48] hover:bg-slate-50 dark:hover:bg-[#2D2559] text-slate-900 dark:text-white font-bold text-sm border-2 border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-50 text-center"
+            >
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <BookOpen className="w-3.5 h-3.5" />
                 </div>
-                <span>Start Practice Test ({questionCount} Qs)</span>
-                <ChevronRight className="w-5 h-5 text-amber-300" />
-              </>
-            )}
-          </button>
+                <span className="font-extrabold text-slate-900 dark:text-white">Practice Mode</span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                तुरंत सही उत्तर व पूरी व्याख्या देखें
+              </span>
+            </button>
+
+            {/* 2. Live Test Mode */}
+            <button
+              onClick={() => handleStartTopicMCQ(true)}
+              disabled={isFetching}
+              className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:from-[#6339CA] hover:to-[#4F29AC] text-white font-bold text-sm shadow-md shadow-purple-600/25 border border-white/20 flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-50 text-center"
+            >
+              {isFetching ? (
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
+                  <span>Loading Test...</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-white/20 text-white flex items-center justify-center">
+                      <Target className="w-3.5 h-3.5 text-amber-300" />
+                    </div>
+                    <span className="font-extrabold text-white">Live Test Mode</span>
+                  </div>
+                  <span className="text-[11px] text-purple-100 font-medium">
+                    टाइमर + 1/3 नेगेटिव मार्किंग + रिजल्ट
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* KEY CONCEPTS & SUMMARY CARD */}
