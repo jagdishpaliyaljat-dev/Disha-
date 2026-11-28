@@ -135,6 +135,12 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
         n.id === id ? { ...n, read: true } : n
       );
       onUpdateNotifications(updated);
+
+      if (id.startsWith("direct_")) {
+        import("../utils/directNotificationService").then(({ markDirectNotificationAsRead }) => {
+          markDirectNotificationAsRead(id).catch(() => {});
+        });
+      }
     }
   };
 

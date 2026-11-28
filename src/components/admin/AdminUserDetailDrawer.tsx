@@ -15,6 +15,8 @@ import {
   Send,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
+import { addNotification } from "../../utils/notificationsStorage";
+import { loadUserProfile } from "../../utils/userProfileStorage";
 
 export interface SelectedActivityUser {
   user_id: string;
@@ -243,6 +245,28 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
       if (error) throw error;
       if (data) {
         setNotifications((prev) => [data as DirectNotificationItem, ...prev]);
+
+        // If target student is currently active on this device, immediately reflect in local notifications
+        try {
+          const currentProfile = loadUserProfile();
+          if (
+            currentProfile &&
+            (currentProfile.id === user.user_id ||
+              (currentProfile.email && currentProfile.email.toLowerCase() === user.user_email?.toLowerCase()))
+          ) {
+            addNotification({
+              id: `direct_${data.id}`,
+              title: data.title,
+              hindiTitle: data.title,
+              message: data.message,
+              hindiMessage: data.message,
+              category: (data.type === "reward" ? "study" : data.type === "warning" ? "exam" : "study") as any,
+              priority: (data.type === "warning" ? "urgent" : data.type === "reward" ? "high" : "normal") as any,
+              timestamp: data.created_at,
+              read: false,
+            });
+          }
+        } catch {}
       }
       setNotifTitle("");
       setNotifMessage("");
