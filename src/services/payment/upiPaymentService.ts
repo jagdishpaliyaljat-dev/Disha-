@@ -97,7 +97,18 @@ export async function submitStudentUpiPayment(params: {
 
 /** All admin payment actions go through a server-side, JWT-verified endpoint. */
 async function callAdminOrders(
-  action: "list" | "approve" | "reject" | "stats" | "test_gateway" | "grant_vip" | "revoke_vip",
+  action:
+    | "list"
+    | "approve"
+    | "reject"
+    | "stats"
+    | "test_gateway"
+    | "grant_vip"
+    | "revoke_vip"
+    | "list_webhook_events"
+    | "list_audit_logs"
+    | "reconcile_order"
+    | string,
   extra: Record<string, unknown> = {}
 ): Promise<{ success: boolean; error?: string; data?: any }> {
   if (!isSupabaseConfigured()) return { success: false, error: "Database not configured." };

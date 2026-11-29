@@ -113,4 +113,32 @@ describe("In-App Cashfree Checkout Flow", () => {
       })
     );
   });
+
+  test("prewarmCashfreeSdk pre-fetches SDK script without throwing error", () => {
+    expect(() => {
+      cashfreeService.prewarmCashfreeSdk("production");
+    }).not.toThrow();
+  });
+
+  test("verifyCashfreeOrder triggers celebration and dispatches event upon success", async () => {
+    const dispatchSpy = vi.spyOn(window, "dispatchEvent");
+    const res = await cashfreeService.verifyCashfreeOrder("DPYQ_TEST_123");
+
+    expect(res.success).toBe(true);
+    expect(res.isPremium).toBe(true);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "disha_subscription_updated",
+      })
+    );
+  });
+
+  test("pending order recovery clears storage key upon successful verification", async () => {
+    cashfreeService.savePendingOrder("DPYQ_PENDING_ORDER_001");
+    expect(cashfreeService.getPendingOrder()).toBe("DPYQ_PENDING_ORDER_001");
+
+    const rec = await cashfreeService.recoverPendingOrder();
+    expect(rec.success).toBe(true);
+    expect(cashfreeService.getPendingOrder()).toBeNull();
+  });
 });

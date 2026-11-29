@@ -924,9 +924,13 @@ export default function App() {
   }, []);
 
   // Check pending order on app resume from background (e.g. returning from UPI app)
+  // Also register appUrlOpen listener to handle disha2020://payment-callback deep links
   React.useEffect(() => {
-    let sub: any = null;
+    let stateSub: any = null;
+    let urlSub: any = null;
+
     import("@capacitor/app").then(({ App: CapApp }) => {
+      // 1. On App Resume
       CapApp.addListener("appStateChange", async (state) => {
         if (state.isActive) {
           const { recoverPendingOrder } = await import("./services/payment/cashfreeService");
@@ -935,11 +939,37 @@ export default function App() {
             addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
           }
         }
-      }).then((h) => { sub = h; }).catch(() => {});
+      }).then((h) => { stateSub = h; }).catch(() => {});
+
+      // 2. On App Deep Link (disha2020://payment-callback or disha2020://auth-callback)
+      CapApp.addListener("appUrlOpen", async (event) => {
+        try {
+          if (!event?.url) return;
+          console.log("[App DeepLink] Received URL:", event.url);
+          const parsed = new URL(event.url);
+          const orderId = parsed.searchParams.get("order_id");
+          const subscriptionId = parsed.searchParams.get("subscription_id");
+
+          if (orderId || subscriptionId) {
+            const { verifyCashfreeOrder, verifyCashfreeSubscription, clearPendingOrder } = await import("./services/payment/cashfreeService");
+            const res = subscriptionId
+              ? await verifyCashfreeSubscription(subscriptionId)
+              : await verifyCashfreeOrder(orderId || "");
+
+            if (res.success || res.isPremium) {
+              clearPendingOrder();
+              addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
+            }
+          }
+        } catch (err) {
+          console.warn("[App DeepLink] Error handling deep link payment callback:", err);
+        }
+      }).then((h) => { urlSub = h; }).catch(() => {});
     }).catch(() => {});
 
     return () => {
-      if (sub && typeof sub.remove === "function") sub.remove();
+      if (stateSub && typeof stateSub.remove === "function") stateSub.remove();
+      if (urlSub && typeof urlSub.remove === "function") urlSub.remove();
     };
   }, []);
 

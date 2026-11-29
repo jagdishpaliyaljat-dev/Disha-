@@ -176,7 +176,7 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
     }
 
     if (!userProfile?.isPremium) {
-      trackFeatureUsage("mock_tests", userProfile?.id || userProfile?.uid);
+      trackFeatureUsage("mock_tests", userProfile?.id || (userProfile as any)?.uid);
     }
 
     triggerHaptic("light");

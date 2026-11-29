@@ -32,6 +32,7 @@ import {
   verifyCashfreeOrder,
   verifyCashfreeSubscription,
   triggerSuccessCelebration,
+  prewarmCashfreeSdk,
 } from "../../services/payment/cashfreeService";
 import { usePremium } from "../../hooks/usePremium";
 import {
@@ -208,6 +209,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setLegalModal("none");
     setUtr("");
     setUpiOrderId("");
+    // Pre-warm Cashfree JS SDK in the background immediately so checkout opens without delay
+    prewarmCashfreeSdk();
     fetchPaymentGatewayConfigFromCloud().then(setGateway).catch(() => {});
   }, [isOpen, defaultSelectedId, premium.isPremium]);
 
@@ -291,8 +294,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     // Checkout window is now active (opened in Chrome Custom Tab or browser)
     setStatus("ready_to_pay");
     setMessage("पेमेंट विंडो खुली है। भुगतान पूरा करने के बाद यहाँ वापस आएं।");
-    // Fade the curtain away so the return to the plans sheet feels continuous.
-    window.setTimeout(() => setIsOpeningGateway(false), 420);
+    // Remove delay curtain quickly so the transition feels instant and seamless
+    window.setTimeout(() => setIsOpeningGateway(false), 80);
   };
 
   const handleActivationSuccess = () => {
@@ -822,7 +825,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                       onClick={async () => {
                         setIsOpeningGateway(true);
                         await openCashfreeCheckoutUrl(lastCheckoutUrl);
-                        window.setTimeout(() => setIsOpeningGateway(false), 420);
+                        window.setTimeout(() => setIsOpeningGateway(false), 80);
                       }}
                       className="w-full py-2.5 px-3 rounded-xl bg-purple-100/70 hover:bg-purple-200/80 border border-purple-200 text-purple-900 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-purple-200 font-bold text-[11px] flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >

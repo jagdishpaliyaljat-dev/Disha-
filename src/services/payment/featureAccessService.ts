@@ -210,7 +210,7 @@ export async function trackFeatureUsage(featureKey: string, userId?: string | nu
   // Also sync to cloud if authenticated
   if (isSupabaseConfigured() && userId) {
     try {
-      supabase.rpc("increment_feature_usage", { p_feature_key: featureKey }).catch(() => {});
+      Promise.resolve(supabase.rpc("increment_feature_usage", { p_feature_key: featureKey })).catch(() => {});
     } catch {}
   }
 

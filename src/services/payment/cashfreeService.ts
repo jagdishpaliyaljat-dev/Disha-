@@ -38,6 +38,7 @@ let cashfreeSdkPromise: Promise<any> | null = null;
 
 /**
  * Dynamically loads the official Cashfree JS SDK V3.
+ * Supports silent pre-warming so that checkout launches with zero latency.
  */
 export async function loadCashfreeSdk(mode: "production" | "sandbox" = "production"): Promise<any> {
   if (typeof window === "undefined") return null;
@@ -78,6 +79,17 @@ export async function loadCashfreeSdk(mode: "production" | "sandbox" = "producti
   });
 
   return cashfreeSdkPromise;
+}
+
+/**
+ * Pre-warm Cashfree SDK in advance (e.g. on modal open) so checkout opens instantaneously.
+ */
+export function prewarmCashfreeSdk(mode: "production" | "sandbox" = "production"): void {
+  try {
+    loadCashfreeSdk(mode).catch((err) => {
+      console.warn("[Cashfree] Pre-warm failed, will load on checkout:", err);
+    });
+  } catch {}
 }
 
 /**

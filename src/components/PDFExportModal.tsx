@@ -424,7 +424,7 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
     }
 
     if (!isVipOrAdmin) {
-      trackFeatureUsage("pdf_export", userProfile?.id || userProfile?.uid);
+      trackFeatureUsage("pdf_export", userProfile?.id || (userProfile as any)?.uid);
     }
 
     const startGeneration = async () => {

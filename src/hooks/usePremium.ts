@@ -33,7 +33,7 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
     lastChecked: Date.now(),
   });
 
-  const profileId = userProfile?.id || userProfile?.uid;
+  const profileId = userProfile?.id || (userProfile as any)?.uid;
   const isMounted = useRef(true);
 
   const calculateDaysLeft = (expiresAtStr: string | null): number => {

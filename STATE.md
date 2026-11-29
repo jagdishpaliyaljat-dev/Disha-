@@ -1,24 +1,27 @@
 # STATE
-Goal: Direct In-App Cashfree Payment Gateway Integration & Light Mode Support for Premium Upgrade Modal
-Last updated: 2026-11-29
+Goal: Make Cashfree Payment Gateway ultra-smooth, zero hang/unnecessary loading, instant VIP activation upon payment, and thoroughly tested end-to-end.
+Last updated: 2026-11-29 20:05 by Manager
 
 ## Plan
 | ID | Step | Owner | Status | Reviewer |
 |----|------|-------|--------|----------|
-| 1 | Direct In-App Cashfree checkout (`cashfree.checkout` with `_modal`) | Builder | VERIFIED | Tests & Build PASS |
-| 2 | Complete Light Mode & Dark Mode styling for PremiumUpgradeModal | Builder | VERIFIED | Visual Review & Code Pass |
-| 3 | Safe guards in `usePremium.ts` for real-time channels | Builder | VERIFIED | 45 Vitest tests PASS |
-| 4 | Version bump to v1.0.92 (code 76) & sync to Android Capacitor | Builder | VERIFIED | Built & Synced |
+| T-1 | [PLANNER] System audit & architecture refinement | Planner | DONE | Reviewer (Approved) |
+| T-2 | [BUILDER] SDK preloading & instant checkout optimization in `cashfreeService.ts` & `PremiumUpgradeModal.tsx` | Payments Agent | DONE | Reviewer (Approved) |
+| T-3 | [BUILDER] Deep link `appUrlOpen` payment-callback handler in `App.tsx` | Builder Agent | DONE | Reviewer (Approved) |
+| T-4 | [BUILDER] End-to-end payment test suite & automated verification | Builder Agent | DONE | Reviewer (Approved) |
+| T-5 | [SECURITY] Read-only security audit of payment endpoints & client verification | Security Agent | DONE | Reviewer (Approved) |
+| T-6 | [REVIEWER] Final skeptical validation & proof report | Reviewer Agent | DONE | Manager (Approved) |
 
 ## Decisions
-- Cashfree Web SDK V3 is loaded directly via `loadCashfreeSdk(mode)`. `cashfree.checkout({ paymentSessionId, redirectTarget: "_modal" })` displays the full payment interface as an in-app overlay with UPI intent trigger, matching the seamless native app UX without external 404 browser redirects.
-- Full dual theme (Tailwind `dark:` system) applied to `PremiumUpgradeModal.tsx`: supports clean light theme canvas with purple/gold accents alongside deep cosmic dark mode.
+- 2026-11-29: Pre-load Cashfree SDK when Paywall opens, removing loading latency when clicking "Get Full Access".
+- 2026-11-29: Register `App.addListener("appUrlOpen")` in `App.tsx` to handle `disha2020://payment-callback` directly from native UPI return.
+- 2026-11-29: Maintain strict server-side verification: VIP only activates via cryptographically verified orders/subscriptions in Supabase.
 
 ## Open questions for user
-- None.
+None currently.
 
 ## Issues / Blockers
-- None. All 45 tests pass. Build verified.
+None.
 
 ## Suggestions (out of scope)
-- None.
+None.

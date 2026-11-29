@@ -283,7 +283,7 @@ export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
 
     // Track usage if free user
     if (!profile?.isPremium) {
-      trackFeatureUsage("ai_tutor", profile?.id || profile?.uid);
+      trackFeatureUsage("ai_tutor", profile?.id || (profile as any)?.uid);
     }
 
     // Check if triggering Watch Rewarded Ad Action

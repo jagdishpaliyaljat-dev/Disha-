@@ -336,7 +336,7 @@ export const WrongTab: React.FC<WrongTabProps> = ({
     }
 
     if (!profile?.isPremium) {
-      trackFeatureUsage("mistake_bank", profile?.id || profile?.uid);
+      trackFeatureUsage("mistake_bank", profile?.id || (profile as any)?.uid);
     }
 
     triggerHaptic("light");
