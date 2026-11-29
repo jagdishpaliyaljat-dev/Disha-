@@ -235,6 +235,14 @@ export async function initiateCashfreePayment(
           onStatusUpdate?.("success", "VIP पास सक्रिय हो गया! 🎉");
           return { success: true, orderId, subscriptionId, isAutoPay };
         } else if (nativeResult?.error) {
+          const rawErr = typeof nativeResult.error === "string" ? nativeResult.error : JSON.stringify(nativeResult.error);
+          // Cashfree Production App Integrity Check: blocks sideloaded APKs (com.google.android.packageinstaller).
+          // Seamlessly fall back to Secure Custom Tab so payments never fail on direct APKs!
+          const isIntegrityCheck = /installer_package_not_approved|trusted\s*source|packageinstaller|feature_not_enabled/i.test(rawErr);
+          if (isIntegrityCheck) {
+            console.warn("[Cashfree] Sideloaded APK detected. Switching to Secure Checkout Custom Tab...", rawErr);
+            throw new Error("sideload_integrity_fallback");
+          }
           const errMsg = typeof nativeResult.error === "string" ? nativeResult.error : "पेमेंट पूरा नहीं हुआ।";
           onStatusUpdate?.("ready_to_pay", errMsg);
           return { success: false, error: errMsg };
@@ -255,6 +263,7 @@ export async function initiateCashfreePayment(
         ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
         : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
       try {
+        onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट पेज खोला जा रहा है...");
         let finishedListener: any = null;
         finishedListener = await Browser.addListener("browserFinished", async () => {
           try { finishedListener?.remove?.(); } catch (_) {}
