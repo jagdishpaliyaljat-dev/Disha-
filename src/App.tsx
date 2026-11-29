@@ -498,37 +498,45 @@ export default function App() {
 
     // Realtime listener for instant sync when Admin modifies feature access or premium plans
     let settingsChannel: any = null;
-    if (isSupabaseConfigured() && typeof (supabase as any)?.channel === "function") {
-      try {
-        settingsChannel = supabase
-          .channel(`app_live_config_${Date.now()}`)
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "app_settings" },
-            () => {
-              fetchPremiumConfigFromCloud().catch(() => {});
-              fetchMonetizationConfigFromCloud().catch(() => {});
+    let removeListener: (() => void) | null = null;
+
+    import("./lib/supabase").then(({ supabase: sb, isSupabaseConfigured: isConfigured }) => {
+      if (isConfigured() && typeof (sb as any)?.channel === "function") {
+        try {
+          settingsChannel = sb
+            .channel(`app_live_config_${Date.now()}`)
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "app_settings" },
+              () => {
+                fetchPremiumConfigFromCloud().catch(() => {});
+                fetchMonetizationConfigFromCloud().catch(() => {});
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "feature_access" },
+              () => {
+                fetchFeatureRulesFromCloud().catch(() => {});
+              }
+            )
+            .subscribe();
+
+          removeListener = () => {
+            if (settingsChannel && typeof (sb as any)?.removeChannel === "function") {
+              sb.removeChannel(settingsChannel);
             }
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "feature_access" },
-            () => {
-              fetchFeatureRulesFromCloud().catch(() => {});
-            }
-          )
-          .subscribe();
-      } catch (err) {
-        console.warn("[App] Realtime config sync channel error:", err);
+          };
+        } catch (err) {
+          console.warn("[App] Realtime config sync channel error:", err);
+        }
       }
-    }
+    }).catch(() => {});
 
     return () => {
       if (unsubscribeBroadcast) unsubscribeBroadcast();
       if (unsubscribeDirect) unsubscribeDirect();
-      if (settingsChannel && typeof (supabase as any)?.removeChannel === "function") {
-        supabase.removeChannel(settingsChannel);
-      }
+      if (removeListener) removeListener();
     };
   }, [syncAllNotifications, userProfile?.id, userProfile?.targetExam]);
 
