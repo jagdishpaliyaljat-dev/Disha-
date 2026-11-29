@@ -172,7 +172,7 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
           ...(session.extraQuestions || []),
           ...(session.liveTestDetails?.questions || []),
           ...(session.pyqDetails?.questions || []),
-        ].map((q, idx) => q.id || `q_${idx}`);
+        ].map((q, idx) => q.id || `embedded_q_${idx}`);
     const uniqueIds = Array.from(new Set(allIds));
     const shouldShuffle = Boolean(session.shuffleQuestions ?? settings.shuffleQuestions ?? false);
     return shouldShuffle ? shuffleArray(uniqueIds) : uniqueIds;
@@ -760,31 +760,33 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
     return Array.from(deduped.values());
   }, [allSessionQuestionIds, effectiveQuestionsMap, questionsMap]);
 
-  // Active ordered questions (guaranteed 1-to-1 mapped with activeQuestionIds, immune to async loading shift)
+  // Active ordered questions (guaranteed fully valid, non-blank questions)
   const questions: Question[] = useMemo(() => {
     const isFullQ = (q: any): boolean =>
       Boolean(q && (q.text || (q as any).question) && Array.isArray(q.options) && q.options.length >= 2);
 
-    const list = activeQuestionIds.map((id) => {
+    const list: Question[] = [];
+    activeQuestionIds.forEach((id) => {
       const q = effectiveQuestionsMap[id] || questionsMap[id] || QUESTIONS_MAP[id];
       if (isFullQ(q)) {
-        return { ...q, id: q.id || id };
+        list.push({ ...q, id: q.id || id });
       }
-      return {
-        id,
-        text: (q as any)?.text || "Loading question...",
-        options: Array.isArray(q?.options) && q.options.length >= 2 ? q.options : ["(A)", "(B)", "(C)", "(D)"],
-        correctIndex: q?.correctIndex ?? 0,
-        explanation: q?.explanation || "",
-      } as Question;
     });
 
-    if (list.length === 0 && session.extraQuestions && session.extraQuestions.length > 0) {
-      return session.extraQuestions
+    if (list.length > 0) {
+      return list;
+    }
+
+    if (session.extraQuestions && session.extraQuestions.length > 0) {
+      const validExtras = session.extraQuestions
         .filter(isFullQ)
         .map((q, idx) => ({ ...q, id: q.id || `extra_q_${idx}` }));
+      if (validExtras.length > 0) {
+        return validExtras;
+      }
     }
-    return list;
+
+    return [];
   }, [activeQuestionIds, effectiveQuestionsMap, questionsMap, session.extraQuestions]);
 
   // Trigger Framer-Motion Confetti celebration when a student completes a full MCQ session with 100% accuracy
@@ -839,13 +841,30 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
   const examDisplay = (currentQuestion as any)?.exam || (currentQuestion as any)?.examName || "";
   const yearDisplay = (currentQuestion as any)?.year || (currentQuestion as any)?.examYear;
 
-  // Auto-scroll to top when question index changes
+  // Auto-scroll to top when question index changes (both Practice & Live Test containers)
   useEffect(() => {
     const scrollEl = document.getElementById("mcq-content-scroll");
     if (scrollEl) {
-      scrollEl.scrollTo({ top: 0, behavior: "smooth" });
+      scrollEl.scrollTop = 0;
+    }
+    const testScrollEl = document.getElementById("mcq-test-content-scroll");
+    if (testScrollEl) {
+      testScrollEl.scrollTop = 0;
     }
   }, [currentIndex]);
+
+  // In Practice Mode: auto-scroll to explanation smoothly after submitting an answer
+  useEffect(() => {
+    if (isSubmitted && !isTestMode) {
+      const timer = setTimeout(() => {
+        const scrollEl = document.getElementById("mcq-content-scroll");
+        if (scrollEl) {
+          scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: "smooth" });
+        }
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [isSubmitted, isTestMode]);
 
   // Options letter labels (Supports RPSC 5-option standard)
   const optionLabels = ["A", "B", "C", "D", "E"];
@@ -2836,6 +2855,29 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
     );
   }
 
+  // Empty questions fallback screen
+  if (!currentQuestion || questions.length === 0) {
+    return (
+      <div className="fixed inset-0 z-[100] bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4">
+          <AlertCircle className="w-8 h-8" />
+        </div>
+        <h3 className="text-lg font-black text-slate-900 dark:text-white mb-2">
+          No Questions Available in This Session
+        </h3>
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm mb-6">
+          Please select another chapter or topic, or contact an administrator.
+        </p>
+        <button
+          onClick={onClose}
+          className="px-6 py-2.5 rounded-xl bg-[#7045D8] text-white font-bold text-sm shadow-md active:scale-95 transition-transform cursor-pointer"
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
+
   // Active Live Exam / PYQ Test View
   if (isLiveOrPYQTest) {
     return (
@@ -2890,28 +2932,6 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
           topicName={session.topicName}
         />
       </>
-    );
-  }
-
-  if (!currentQuestion || questions.length === 0) {
-    return (
-      <div className="fixed inset-0 z-[100] bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4">
-          <AlertCircle className="w-8 h-8" />
-        </div>
-        <h3 className="text-lg font-black text-slate-900 dark:text-white mb-2">
-          No Questions Available in This Session
-        </h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm mb-6">
-          Please select another chapter or topic, or contact an administrator.
-        </p>
-        <button
-          onClick={onClose}
-          className="px-6 py-2.5 rounded-xl bg-[#7045D8] text-white font-bold text-sm shadow-md active:scale-95 transition-transform cursor-pointer"
-        >
-          Go Back
-        </button>
-      </div>
     );
   }
 
@@ -3119,13 +3139,13 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
           />
         </div>
 
-        {/* Question Canvas */}
+        {/* Question Canvas with smooth scrolling & ample bottom clearance above action footer */}
         <div 
           id="mcq-content-scroll"
           ref={scrollRef}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-4 pt-4 pb-24 space-y-4"
+          className="flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-4 pt-4 pb-36 sm:pb-44 space-y-4 touch-pan-y [overflow-scrolling:touch]"
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-3 py-1 rounded-lg bg-[#7045D8] text-white text-[11px] font-black font-mono tabular-nums uppercase tracking-widest shadow-2xs">
@@ -3751,14 +3771,17 @@ function RedesignedLiveAndPYQTestView({
   const timeLimitMinutes = session.timeLimitMinutes || (isLive ? 120 : 180);
   const totalLimitSecs = timeLimitMinutes * 60;
   const remainingSecs = Math.max(0, totalLimitSecs - elapsedSeconds);
-  const isTimeUrgent = remainingSecs <= 300; // < 5 mins left
+  const isTimeUrgent = totalLimitSecs > 0 && remainingSecs <= 300; // < 5 mins left
 
   const formatCountdown = (secs: number) => {
     const safeSecs = Math.max(0, Math.floor(Number(secs) || 0));
     const h = Math.floor(safeSecs / 3600);
     const m = Math.floor((safeSecs % 3600) / 60);
     const s = safeSecs % 60;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    if (h > 0) {
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
   const hasAutoSubmittedRef = useRef(false);
@@ -4026,11 +4049,12 @@ function RedesignedLiveAndPYQTestView({
         />
       </div>
 
-      {/* 3. QUESTION CANVAS & CBT SPLIT-SCREEN LAYOUT */}
+      {/* 3. QUESTION CANVAS & CBT SPLIT-SCREEN LAYOUT with smooth scrolling & ample bottom clearance */}
       <main 
+        id="mcq-test-content-scroll"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="flex-1 overflow-y-auto overscroll-contain bg-[#F8FAFC] dark:bg-[#130E26] px-3 sm:px-4 py-4 sm:py-5"
+        className="flex-1 overflow-y-auto overscroll-contain bg-[#F8FAFC] dark:bg-[#130E26] px-3 sm:px-4 py-4 pb-36 sm:pb-44 touch-pan-y [overflow-scrolling:touch]"
       >
         <div className="max-w-3xl lg:max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
           {/* Left Column: Question Text & Options */}
