@@ -9,9 +9,19 @@ import {
   Search, Stethoscope, BarChart3, Sun, Moon, Layers, HardDrive, Wrench,
   CreditCard, Wallet
 } from "lucide-react";
-import { Subject, Chapter, UserQuestionsStore, UserProfile } from "../types";
+import { Subject, Chapter, Topic, UserQuestionsStore, UserProfile } from "../types";
 import { ConfirmDialog } from "./admin/ConfirmDialog";
-import { deleteSubject, deleteChapter, saveUserQuestionsStore, loadUserQuestionsStore, editQuestionInStore } from "../utils/questionsStorage";
+import {
+  deleteSubject,
+  deleteChapter,
+  deleteTopic,
+  editSubject,
+  editChapter,
+  editTopic,
+  saveUserQuestionsStore,
+  loadUserQuestionsStore,
+  editQuestionInStore,
+} from "../utils/questionsStorage";
 import { AdminSectionLoader } from "./admin/AdminSkeletonLoaders";
 import type { SyncProgressState } from "./admin/SyncProgressModal";
 import { clearUserProfile } from "../utils/userProfileStorage";
