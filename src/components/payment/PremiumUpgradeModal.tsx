@@ -11,6 +11,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import { UserProfile } from "../../types";
 import { supabase } from "../../lib/supabase";
 import { triggerHaptic, playClickSound } from "../../utils/audioFeedback";
@@ -285,6 +287,39 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       triggerHaptic("warning");
     }
   };
+
+  // Auto-verify when app resumes from background (e.g. returning from PhonePe/GPay)
+  useEffect(() => {
+    if (!isOpen || !Capacitor.isNativePlatform()) return;
+
+    let sub: any = null;
+    let isSubscribed = true;
+
+    try {
+      CapacitorApp.addListener("appStateChange", (state) => {
+        if (!isSubscribed) return;
+        if (state.isActive && (cashfreeOrderId || cashfreeSubscriptionId)) {
+          console.log("[Cashfree] App resumed, auto-verifying payment...");
+          handleVerifyPayment();
+        }
+      }).then((handle) => {
+        if (isSubscribed) {
+          sub = handle;
+        } else {
+          handle.remove();
+        }
+      });
+    } catch (e) {
+      console.warn("[Cashfree] Failed to register appStateChange listener:", e);
+    }
+
+    return () => {
+      isSubscribed = false;
+      if (sub && typeof sub.remove === "function") {
+        sub.remove();
+      }
+    };
+  }, [isOpen, cashfreeOrderId, cashfreeSubscriptionId]);
 
   // Restore Purchases
   const handleRestore = async () => {

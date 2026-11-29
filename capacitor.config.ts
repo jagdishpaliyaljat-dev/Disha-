@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     allowNavigation: [
       '*.cashfree.com',
+      'cashfree.com',
       'disha-2020.vercel.app',
       'disha2020.in',
       'www.disha2020.in'
