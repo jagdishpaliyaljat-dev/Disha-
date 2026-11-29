@@ -419,6 +419,7 @@ Deno.serve(async (req: Request) => {
           planId,
           planName: plan.name,
           environment: cashfreeEnv,
+          appId: cashfreeAppId,
         }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
       );
@@ -488,9 +489,15 @@ Deno.serve(async (req: Request) => {
         orderId,
         paymentSessionId: cfData.payment_session_id,
         amount: plan.amount,
+        currency: "INR",
         planId,
         planName: plan.name,
         environment: cashfreeEnv,
+        // Public app id only (no secret) — needed by native Capacitor SDK
+        appId: cashfreeAppId,
+        customerName: customer.customer_name,
+        customerEmail: customer.customer_email,
+        customerPhone: customer.customer_phone,
       }),
       { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
     );

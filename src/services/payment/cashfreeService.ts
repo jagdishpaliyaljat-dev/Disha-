@@ -2,6 +2,7 @@ import { supabase } from "../../lib/supabase";
 import confetti from "canvas-confetti";
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
+import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
 
 import {
   buildCashfreeReturnUrl,
@@ -189,54 +190,91 @@ export async function initiateCashfreePayment(
         : "आधिकारिक Cashfree पेमेंट पेज खोला जा रहा है..."
     );
 
-    // 2. Launch official Cashfree checkout page.
-    // Native app: open the hosted-checkout bridge on the configured public HTTPS
-    // domain via Chrome Custom Tabs. No localhost/capacitor origin ever reaches
-    // Cashfree, so the "https://localhost/ is not enabled" error cannot occur.
+    // 2. Launch Cashfree checkout.
+    // Native Android/iOS: use the native Capacitor SDK (in-app WebView, no Chrome Custom Tab).
+    // Web: use the official JS SDK or hosted checkout fallback.
     if (Capacitor.isNativePlatform()) {
+      // ── NATIVE IN-APP CASHFREE CHECKOUT (100% In-App Sheet) ─────────────────
+      try {
+        const cfEnv = mode === "sandbox" ? "SANDBOX" : "PRODUCTION";
+        onStatusUpdate?.("ready_to_pay", "Cashfree पेमेंट स्क्रीन खुल रही है...");
+
+        let nativeResult: any = null;
+
+        if (isAutoPay) {
+          nativeResult = await CFPaymentGateway.doSubscriptionPayment({
+            session: {
+              environment: cfEnv,
+              subscription_id: subscriptionId,
+              subscription_session_id: subscriptionSessionId,
+            },
+            theme: {
+              navigationBarBackgroundColor: "#6A3FD3",
+              navigationBarTextColor: "#FFFFFF",
+            },
+          } as any);
+        } else {
+          nativeResult = await CFPaymentGateway.doWebCheckoutPayment({
+            session: {
+              environment: cfEnv,
+              orderID: orderId,
+              payment_session_id: paymentSessionId,
+            },
+            theme: {
+              navigationBarBackgroundColor: "#6A3FD3",
+              navigationBarTextColor: "#FFFFFF",
+            },
+          } as any);
+        }
+
+        console.log("[Cashfree Native Result]", nativeResult);
+
+        // Native flow completed inside the app
+        onStatusUpdate?.("verifying", "पेमेंट सत्यापन किया जा रहा है...");
+        if (await verifyAfterCheckout()) {
+          onStatusUpdate?.("success", "VIP पास सक्रिय हो गया! 🎉");
+          return { success: true, orderId, subscriptionId, isAutoPay };
+        } else if (nativeResult?.error) {
+          const errMsg = typeof nativeResult.error === "string" ? nativeResult.error : "पेमेंट पूरा नहीं हुआ।";
+          onStatusUpdate?.("ready_to_pay", errMsg);
+          return { success: false, error: errMsg };
+        } else {
+          onStatusUpdate?.(
+            "ready_to_pay",
+            "पेमेंट पूरा होने पर नीचे 'भुगतान सत्यापित करें' दबाएं।"
+          );
+          return { success: true, orderId, subscriptionId, isAutoPay };
+        }
+      } catch (nativeErr: any) {
+        console.warn("[Cashfree] Native in-app SDK error, falling back to Custom Tab:", nativeErr?.message || nativeErr);
+        // Fall through to Chrome Custom Tab fallback below
+      }
+
+      // ── FALLBACK: Chrome Custom Tab (if native SDK failed) ───────────────────
       const checkoutBridgeUrl = isAutoPay
         ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
         : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
       try {
-        // Automatically verify as soon as the user returns from the payment window.
         let finishedListener: any = null;
         finishedListener = await Browser.addListener("browserFinished", async () => {
-          try {
-            finishedListener?.remove?.();
-          } catch (_) {}
+          try { finishedListener?.remove?.(); } catch (_) {}
           onStatusUpdate?.("verifying", "पेमेंट सत्यापन किया जा रहा है...");
           try {
             if (await verifyAfterCheckout()) {
               onStatusUpdate?.("success", "VIP पास सक्रिय हो गया!");
             } else {
-              onStatusUpdate?.(
-                "ready_to_pay",
-                "पेमेंट विंडो बंद हो गई है। यदि आपने भुगतान कर दिया है तो नीचे 'भुगतान सत्यापित करें' दबाएं।"
-              );
+              onStatusUpdate?.("ready_to_pay", "पेमेंट विंडो बंद हो गई। 'भुगतान सत्यापित करें' दबाएं।");
             }
           } catch (_) {
-            onStatusUpdate?.(
-              "ready_to_pay",
-              "पेमेंट सत्यापन में देरी हुई। कृपया नीचे 'भुगतान सत्यापित करें' दबाएं।"
-            );
+            onStatusUpdate?.("ready_to_pay", "पेमेंट सत्यापन में देरी। 'भुगतान सत्यापित करें' दबाएं।");
           }
         });
-
-        await Browser.open({
-          url: checkoutBridgeUrl,
-          windowName: "_blank",
-          presentationStyle: "popover",
-        });
-
+        await Browser.open({ url: checkoutBridgeUrl, windowName: "_blank", presentationStyle: "popover" });
         return { success: true, orderId, subscriptionId, isAutoPay };
-      } catch (nativeBrowserErr) {
-        console.warn("[Cashfree] Native Browser open error, opening system browser:", nativeBrowserErr);
-        if (typeof window !== "undefined") {
-          window.open(checkoutBridgeUrl, "_system");
-          return { success: true, orderId, subscriptionId, isAutoPay };
-        }
+      } catch (_) {
+        window?.open?.(checkoutBridgeUrl, "_system");
+        return { success: true, orderId, subscriptionId, isAutoPay };
       }
-      return { success: true, orderId, subscriptionId, isAutoPay };
     }
 
     // Web (configured public domain): use the official SDK. AutoPay mandates
