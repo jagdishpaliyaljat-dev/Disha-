@@ -50,6 +50,7 @@ import { AppSettingsModal } from "./AppSettingsModal";
 import { PlayStoreReviewPromptModal } from "./PlayStoreReviewPromptModal";
 import { AppLogo } from "./AppLogo";
 import { UserAvatar } from "./ui/UserAvatar";
+import { isVipProgramEnabled } from "../services/payment/premiumConfigService";
 
 interface ProfileTabProps {
   user?: UserProfile | null;
@@ -89,6 +90,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   onResetProgress,
   onNavigateTab,
   onLogout,
+  onOpenPremium,
 }) => {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState("");
@@ -134,6 +136,31 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         ? activeProfile.name
         : (activeProfile?.email?.split("@")[0] || "Aspirant"));
   const isAdmin = isUserAdmin(activeProfile);
+
+  // Master VIP switch is admin-controlled; refresh when the config changes.
+  const [vipEnabled, setVipEnabled] = useState<boolean>(() => isVipProgramEnabled());
+  useEffect(() => {
+    const sync = () => setVipEnabled(isVipProgramEnabled());
+    sync();
+    window.addEventListener("disha_monetization_updated", sync);
+    window.addEventListener("disha_premium_config_updated", sync);
+    return () => {
+      window.removeEventListener("disha_monetization_updated", sync);
+      window.removeEventListener("disha_premium_config_updated", sync);
+    };
+  }, []);
+
+  const isVipActive = Boolean(
+    activeProfile?.isPremium &&
+      (!activeProfile?.premiumUntil || new Date(activeProfile.premiumUntil).getTime() > Date.now())
+  );
+  const vipValidTill = activeProfile?.premiumUntil
+    ? new Date(activeProfile.premiumUntil).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : null;
 
   // Computed Metrics
   const progressValues = useMemo(() => Object.values(progressStore), [progressStore]);
@@ -394,6 +421,47 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </div>
           )}
         </section>
+
+        {/* VIP PASS ENTRY (only when the admin has switched monetization ON) */}
+        {vipEnabled && isAuthenticated && (
+          <section
+            className={`relative overflow-hidden p-3.5 rounded-2xl border shadow-xs flex items-center justify-between gap-3 ${
+              isVipActive
+                ? "bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-300/40 text-white"
+                : "bg-gradient-to-r from-amber-500 via-orange-500 to-[#7045D8] border-amber-300/40 text-white"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <Crown size={18} className="text-amber-200" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                  {isVipActive ? "VIP सक्रिय है" : "VIP पास"}
+                  {isVipActive && <CheckCircle2 size={13} className="text-emerald-100" />}
+                </h3>
+                <p className="text-[11px] text-white/85 truncate">
+                  {isVipActive
+                    ? vipValidTill
+                      ? `आपका पास ${vipValidTill} तक मान्य है`
+                      : "सभी प्रीमियम फीचर्स अनलॉक हैं"
+                    : "लाइव टेस्ट, AI ट्यूटर और विश्लेषण अनलॉक करें"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("medium");
+                onOpenPremium?.();
+              }}
+              className="px-3 py-1.5 bg-white text-[#7045D8] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
+            >
+              <span>{isVipActive ? "विवरण" : "अपग्रेड करें"}</span>
+              <ChevronRight size={13} />
+            </button>
+          </section>
+        )}
 
         {/* ADMIN PORTAL QUICK ACCESS (IF ADMIN) */}
         {isAdmin && (

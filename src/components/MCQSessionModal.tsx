@@ -225,6 +225,12 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
   // ASO Booster: Auto trigger 5-star Play Store review prompt on high score completion
   useEffect(() => {
     if (isCompleted) {
+      // Google AdMob: Check frequency & trigger Interstitial if eligible
+      const isPro = Boolean(userProfile?.isPremium);
+      import('../utils/admobService').then(({ recordQuizCompletionAndMaybeShowAd }) => {
+        recordQuizCompletionAndMaybeShowAd(isPro).catch(() => {});
+      });
+
       const totalAttempted = Object.keys(sessionResults).length;
       const totalCorrect = Object.values(sessionResults).filter((r) => r.isCorrect).length;
       const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;

@@ -21,8 +21,8 @@ export type PremiumPlan = AdminPremiumPlan;
  * Returns currently active plans dynamically configured from Admin Panel / Supabase
  */
 export function getPremiumPlansList(): PremiumPlan[] {
-  const active = getActivePremiumPlans();
-  return active.length > 0 ? active : DEFAULT_PREMIUM_PLANS;
+  // Never expose plans while the master VIP switch is OFF — the app is free.
+  return getActivePremiumPlans();
 }
 
 export const PREMIUM_PLANS: PremiumPlan[] = getPremiumPlansList();

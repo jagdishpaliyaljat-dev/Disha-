@@ -146,12 +146,26 @@ Deno.serve(async (req: Request) => {
     let cashfreeSecret = Deno.env.get("CASHFREE_SECRET_KEY") || "";
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
+    // Always read the DB row: it carries the admin's gateway ON/OFF switch even
+    // when the credentials themselves come from Edge Function secrets.
+    const { data: gwRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+
+    if (gwRow?.value?.cashfree?.enabled === false) {
+      return new Response(JSON.stringify({ error: "Cashfree payments are currently disabled by the admin." }), {
+        status: 403,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+
+    if (gwRow?.value?.cashfree?.environment) {
+      cashfreeEnv = String(gwRow.value.cashfree.environment).toUpperCase();
+    }
+
     if (!cashfreeAppId || !cashfreeSecret) {
-      const { data: gwRow } = await supabaseAdmin
-        .from("app_settings")
-        .select("value")
-        .eq("key", "payment_gateway_config")
-        .maybeSingle();
       cashfreeAppId = (gwRow?.value?.cashfree?.appId || "").trim();
       cashfreeSecret = (gwRow?.value?.cashfree?.secretKey || "").trim();
       if (gwRow?.value?.cashfree?.environment) {
@@ -167,18 +181,31 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ---- 3. Body: only planId and returnUrl are accepted. Identity comes from JWT. ----
+    // ---- 3. Master VIP switch (admin panel). OFF => no payment may start. ----
+    const { data: monetizationRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "monetization_config")
+      .maybeSingle();
+
+    if (monetizationRow?.value?.vip_enabled !== true) {
+      return new Response(JSON.stringify({ error: "VIP program is currently turned off. The app is free right now." }), {
+        status: 403,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+
+    // ---- 4. Body: only planId and returnUrl are accepted. Identity comes from JWT. ----
     const body = await req.json().catch(() => ({}));
     const planId = typeof body?.planId === "string" ? body.planId.trim() : "";
-    if (!Object.prototype.hasOwnProperty.call(PLANS, planId)) {
+    if (!/^[A-Za-z0-9_-]{2,64}$/.test(planId)) {
       return new Response(JSON.stringify({ error: "Invalid subscription plan." }), {
         status: 400,
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
 
-    // ---- 4. Authoritative price from DB config; never from the browser ----
-    let plan = PLANS[planId];
+    // ---- 5. Authoritative plan + price from the admin panel; never from the browser ----
     const { data: configRow } = await supabaseAdmin
       .from("app_settings")
       .select("value")
@@ -187,8 +214,38 @@ Deno.serve(async (req: Request) => {
 
     const configuredPlans: any[] = Array.isArray(configRow?.value) ? configRow.value : [];
     const configuredPlan = configuredPlans.find((p: any) => p.id === planId);
-    if (configuredPlan && typeof configuredPlan.amount === "number" && configuredPlan.amount > 0 && configuredPlan.amount < 1000000) {
-      plan = { name: configuredPlan.name || configuredPlan.hindiName || plan.name, amount: Number(configuredPlan.amount), days: plan.days };
+    const fallbackPlan = PLANS[planId];
+
+    if (!configuredPlan && !fallbackPlan) {
+      return new Response(JSON.stringify({ error: "This plan is no longer available." }), {
+        status: 400,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    if (configuredPlan && configuredPlan.enabled === false) {
+      return new Response(JSON.stringify({ error: "This plan is currently disabled." }), {
+        status: 403,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+
+    const configuredAmount = Number(configuredPlan?.amount);
+    const hasValidConfiguredAmount =
+      Number.isFinite(configuredAmount) && configuredAmount > 0 && configuredAmount < 1000000;
+
+    const plan = {
+      name: configuredPlan?.name || configuredPlan?.hindiName || fallbackPlan?.name || "Disha VIP Pass",
+      amount: hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0),
+      days: Number(configuredPlan?.durationDays) > 0
+        ? Number(configuredPlan.durationDays)
+        : (fallbackPlan?.days || 30),
+    };
+
+    if (!(plan.amount > 0)) {
+      return new Response(JSON.stringify({ error: "This plan has no valid price." }), {
+        status: 400,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
     }
 
     const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
@@ -208,12 +265,19 @@ Deno.serve(async (req: Request) => {
     // ======================================================================
     // AUTOPAY BRANCH: create a Cashfree SUBSCRIPTION (UPI mandate), not an order
     // ======================================================================
-    if (Object.prototype.hasOwnProperty.call(AUTOPAY_PLANS, planId)) {
-      const autopay = AUTOPAY_PLANS[planId];
+    const isAutoPayPlan =
+      configuredPlan?.isAutoPay === true ||
+      Object.prototype.hasOwnProperty.call(AUTOPAY_PLANS, planId);
+
+    if (isAutoPayPlan) {
+      const autopay = {
+        trialDays: plan.days,
+        recurringPlanId: configuredPlan?.recurringPlanId || AUTOPAY_PLANS[planId]?.recurringPlanId || "monthly",
+      };
       const recurringPlan = configuredPlans.find((p: any) => p.id === autopay.recurringPlanId);
-      const recurringAmount = typeof recurringPlan?.amount === "number" && recurringPlan.amount > 0
+      const recurringAmount = Number(recurringPlan?.amount) > 0
         ? Number(recurringPlan.amount)
-        : PLANS[autopay.recurringPlanId].amount;
+        : (PLANS[autopay.recurringPlanId]?.amount || plan.amount);
 
       const subscriptionId = makeId("DTSUB");          // merchant-generated id
       const orderId = subscriptionId;                 // 1:1 with the mandate order

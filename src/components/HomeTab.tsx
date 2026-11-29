@@ -16,6 +16,7 @@ import {
 } from "../types";
 import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
 import { useAppFeatures } from "../utils/featureControlService";
+import { isVipProgramEnabled } from "../services/payment/premiumConfigService";
 import {
   CHAPTERS_DATA,
   ALL_QUESTIONS,
@@ -205,6 +206,25 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const isAdmin = isUserAdmin(currentUserProfile);
   const { features, isEnabled } = useAppFeatures();
 
+  // Master VIP switch is admin-controlled; hide all upsell UI while it is OFF.
+  const [vipEnabled, setVipEnabled] = useState<boolean>(() => isVipProgramEnabled());
+  useEffect(() => {
+    const sync = () => setVipEnabled(isVipProgramEnabled());
+    sync();
+    window.addEventListener("disha_monetization_updated", sync);
+    window.addEventListener("disha_premium_config_updated", sync);
+    return () => {
+      window.removeEventListener("disha_monetization_updated", sync);
+      window.removeEventListener("disha_premium_config_updated", sync);
+    };
+  }, []);
+
+  const isVipActive = Boolean(
+    currentUserProfile?.isPremium &&
+      (!currentUserProfile?.premiumUntil ||
+        new Date(currentUserProfile.premiumUntil).getTime() > Date.now())
+  );
+
   return (
     <div
       className="flex flex-col w-full min-h-full bg-[#F8FAFC] dark:bg-[#130E26] text-slate-900 dark:text-slate-50"
@@ -298,6 +318,33 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
         {/* 2. PROMINENT BANNER CAROUSEL */}
         <BannerSlides banners={activeBanners} onNavigateTab={onNavigateTab} />
+
+        {/* VIP PASS STRIP — rendered only when the admin has enabled monetization */}
+        {vipEnabled && isAuthenticated && !isVipActive && onOpenPremium && (
+          <button
+            type="button"
+            onClick={() => onOpenPremium()}
+            className="w-full text-left relative overflow-hidden rounded-2xl p-3 sm:p-3.5 bg-gradient-to-r from-[#7045D8] via-[#6D3FD0] to-amber-500 text-white border border-[#A78BFA]/30 shadow-xs flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <Crown size={18} className="text-amber-200" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-black tracking-tight text-white">
+                  VIP पास से सब कुछ अनलॉक करें
+                </h2>
+                <p className="text-[11px] text-white/85 truncate">
+                  लाइव मॉक टेस्ट, AI ट्यूटर, राज्यस्तरीय रैंक और विश्लेषण
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#7045D8] text-xs font-black shadow-xs">
+              देखें
+              <ChevronRight size={13} />
+            </span>
+          </button>
+        )}
 
         {/* 3. TOP SUMMARY & QUICK 2x2 ACTION MATRIX (Responsive 1-col mobile, 12-col desktop) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">

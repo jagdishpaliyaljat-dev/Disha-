@@ -454,6 +454,16 @@ export default function App() {
           console.warn("[App] Realtime direct notif setup error:", err);
         }
       }
+
+      // Google AdMob SDK initialization & cloud config sync
+      try {
+        const { initializeAdMob, fetchAdMobConfigFromCloud } = await import("./utils/admobService");
+        const isPro = Boolean(userProfile?.isPremium);
+        await initializeAdMob(isPro);
+        await fetchAdMobConfigFromCloud();
+      } catch (err) {
+        console.warn("[App] AdMob background init error:", err);
+      }
     })();
 
     return () => {
@@ -716,6 +726,27 @@ export default function App() {
   const [premiumFeatureTrigger, setPremiumFeatureTrigger] = React.useState<"ai_tutor" | "mock_tests" | "profile" | "general" | "pdf_export" | "live_battle" | "mistake_bank" | "state_merit_rank">("general");
   const [viewCount, setViewCount] = React.useState<number>(1240);
 
+  // Google AdMob Banner Lifecycle Control
+  React.useEffect(() => {
+    const isPro = Boolean(userProfile?.isPremium);
+    const shouldShowBanner =
+      activeTab === 'home' &&
+      !activeSession &&
+      !isFullExamOpen &&
+      !isLiveBattleOpen &&
+      !isCustomTestOpen;
+
+    if (shouldShowBanner) {
+      import('./utils/admobService').then(({ showBannerAd }) => {
+        showBannerAd(isPro).catch(() => {});
+      });
+    } else {
+      import('./utils/admobService').then(({ hideBannerAd }) => {
+        hideBannerAd().catch(() => {});
+      });
+    }
+  }, [activeTab, activeSession, isFullExamOpen, isLiveBattleOpen, isCustomTestOpen, userProfile?.isPremium]);
+
   // Check for direct battle invite link (?battle=CODE or ?room=CODE)
   React.useEffect(() => {
     try {
@@ -947,6 +978,10 @@ export default function App() {
 
   // In-app session close that cleans up URL and selected topic state
   const handleCloseSession = React.useCallback(() => {
+    const isPro = Boolean(userProfile?.isPremium);
+    import('./utils/admobService').then(({ recordQuizCompletionAndMaybeShowAd }) => {
+      recordQuizCompletionAndMaybeShowAd(isPro).catch(() => {});
+    });
     setActiveSession(null);
     setSelectedTopicId(null);
 

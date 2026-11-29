@@ -97,7 +97,7 @@ export async function submitStudentUpiPayment(params: {
 
 /** All admin payment actions go through a server-side, JWT-verified endpoint. */
 async function callAdminOrders(
-  action: "list" | "approve" | "reject",
+  action: "list" | "approve" | "reject" | "stats" | "test_gateway" | "grant_vip" | "revoke_vip",
   extra: Record<string, unknown> = {}
 ): Promise<{ success: boolean; error?: string; data?: any }> {
   if (!isSupabaseConfigured()) return { success: false, error: "Database not configured." };
@@ -138,8 +138,73 @@ export async function approveStudentOrder(
  */
 export async function rejectStudentOrder(
   orderId: string,
-  _notes?: string
+  notes?: string
 ): Promise<{ success: boolean; error?: string }> {
-  const result = await callAdminOrders("reject", { orderId });
+  const result = await callAdminOrders("reject", { orderId, notes });
   return { success: result.success, error: result.error };
+}
+
+export type AdminOrderFilter = "all" | "pending" | "paid" | "failed";
+
+/** Admin: fetch orders with a status filter (all / pending / paid / failed). */
+export async function fetchAdminOrders(
+  status: AdminOrderFilter = "pending",
+  limit: number = 100
+): Promise<StudentOrderRecord[]> {
+  const result = await callAdminOrders("list", { status, limit });
+  return result.success ? ((result.data?.orders as StudentOrderRecord[]) || []) : [];
+}
+
+export interface OrderRevenueStats {
+  totalOrders: number;
+  paidOrders: number;
+  pendingOrders: number;
+  failedOrders: number;
+  totalRevenue: number;
+  revenue30d: number;
+  revenueToday: number;
+}
+
+/** Admin: revenue + order counters computed server-side. */
+export async function fetchOrderStats(): Promise<OrderRevenueStats | null> {
+  const result = await callAdminOrders("stats");
+  return result.success ? (result.data?.stats as OrderRevenueStats) : null;
+}
+
+/** Admin: verify the saved Cashfree credentials against the live API. */
+export async function testCashfreeConnection(): Promise<{
+  success: boolean;
+  environment?: string;
+  error?: string;
+}> {
+  const result = await callAdminOrders("test_gateway");
+  return {
+    success: result.success && result.data?.success !== false,
+    environment: result.data?.environment,
+    error: result.error || result.data?.error,
+  };
+}
+
+/** Admin: manually grant a VIP pass (comp / offline payment). */
+export async function grantVipAccess(params: {
+  userId?: string;
+  email?: string;
+  planId: string;
+  days: number;
+}): Promise<{ success: boolean; expiresAt?: string; error?: string }> {
+  const result = await callAdminOrders("grant_vip", params);
+  return {
+    success: result.success && result.data?.success !== false,
+    expiresAt: result.data?.expiresAt,
+    error: result.error || result.data?.error,
+  };
+}
+
+/** Admin: immediately revoke VIP access for a student. */
+export async function revokeVipAccess(params: {
+  userId?: string;
+  email?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const result = await callAdminOrders("revoke_vip", params);
+  return { success: result.success && result.data?.success !== false, error: result.error || result.data?.error };
 }

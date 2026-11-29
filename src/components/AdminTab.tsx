@@ -6,7 +6,8 @@ import {
   Trophy, ChevronDown, Trash2, Building2,
   FileCode, Archive, LogOut, Timer, FileSpreadsheet, Home, Bot, Swords, ShieldAlert,
   ArchiveRestore, FileCheck, CalendarClock,
-  Search, Stethoscope, BarChart3, Sun, Moon, Layers, HardDrive, Wrench
+  Search, Stethoscope, BarChart3, Sun, Moon, Layers, HardDrive, Wrench,
+  CreditCard, Wallet
 } from "lucide-react";
 import { Subject, Chapter, UserQuestionsStore, UserProfile } from "../types";
 import { ConfirmDialog } from "./admin/ConfirmDialog";
@@ -61,6 +62,7 @@ const AIApiManagementSection = adminSafeLazy<any>(() => import("./admin/AIApiMan
 const ExportDataWidget = adminSafeLazy<any>(() => import("./admin/ExportDataWidget"), "ExportDataWidget");
 const BackupRestoreSection = adminSafeLazy<any>(() => import("./admin/BackupRestoreSection"), "BackupRestoreSection");
 const AdminFeatureControlSection = adminSafeLazy<any>(() => import("./admin/AdminFeatureControlSection"), "AdminFeatureControlSection");
+const AdminAdMobControlSection = adminSafeLazy<any>(() => import("./admin/AdminAdMobControlSection"), "AdminAdMobControlSection");
 const AdminPDFControlSection = adminSafeLazy<any>(() => import("./admin/AdminPDFControlSection"), "AdminPDFControlSection");
 const SyncProgressModal = adminSafeLazy<any>(() => import("./admin/SyncProgressModal"), "SyncProgressModal");
 const SyncConfirmationModal = adminSafeLazy<any>(() => import("./admin/SyncConfirmationModal"), "SyncConfirmationModal");
@@ -78,6 +80,7 @@ const OutdatedQuestionArchiver = adminSafeLazy<any>(() => import("./admin/Outdat
 const LeaderboardManagerSection = adminSafeLazy<any>(() => import("./admin/LeaderboardManagerSection"), "LeaderboardManagerSection");
 const AppConfigMaintenanceSection = adminSafeLazy<any>(() => import("./admin/AppConfigMaintenanceSection"), "AppConfigMaintenanceSection");
 const SubjectTopicAccuracyHeatmap = adminSafeLazy<any>(() => import("./admin/SubjectTopicAccuracyHeatmap"), "SubjectTopicAccuracyHeatmap");
+const AdminPremiumPlansSection = adminSafeLazy<any>(() => import("./admin/AdminPremiumPlansSection"), "AdminPremiumPlansSection");
 
 interface AdminTabProps {
   userProfile: UserProfile | null;
@@ -110,6 +113,7 @@ export type AdminPillar =
   | "academic"
   | "tests"
   | "editorial"
+  | "revenue"
   | "ai"
   | "system";
 
@@ -182,6 +186,13 @@ function resolvePillarAndSubTab(input: string | null): { pillar: AdminPillar; su
     case "settings":
     case "features":
       return { pillar: "system", subTab: "features" };
+    case "revenue":
+    case "vip":
+    case "premium":
+    case "payments":
+    case "payment":
+    case "orders":
+      return { pillar: "revenue" };
     case "academic":
     case "editorial":
     case "system":
@@ -243,7 +254,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
   );
   const [dbToolView, setDbToolView] = React.useState<"overview" | "explorer" | "sync">("overview");
   const [staffOrLeaderboard, setStaffOrLeaderboard] = React.useState<"staff" | "leaderboard">("staff");
-  const [featureOrConfig, setFeatureOrConfig] = React.useState<"features" | "pdf" | "config">("features");
+  const [featureOrConfig, setFeatureOrConfig] = React.useState<"features" | "ads" | "pdf" | "config">("features");
 
   // Layout & Theme State
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
@@ -550,6 +561,14 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
       title: "Editorial & Learners",
       subtitle: "Articles CMS, app banners, students, doubt desk & broadcasts",
       icon: Users,
+      category: "Exams & Community"
+    },
+    {
+      id: "revenue",
+      shortTitle: "Revenue",
+      title: "VIP & Payments",
+      subtitle: "Cashfree gateway, plans, UPI orders, revenue & manual VIP grants",
+      icon: CreditCard,
       category: "Exams & Community"
     },
     {
@@ -1502,6 +1521,17 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             )}
 
             {/* ============================================================== */}
+            {/* PILLAR: VIP & PAYMENTS (CASHFREE COMMAND CENTER)               */}
+            {/* ============================================================== */}
+            {activePillar === "revenue" && (
+              <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Payments Command Center..." />}>
+                <AdminPremiumPlansSection
+                  adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                />
+              </React.Suspense>
+            )}
+
+            {/* ============================================================== */}
             {/* PILLAR 6: CLOUD & SYSTEM SETTINGS                              */}
             {/* ============================================================== */}
             {activePillar === "system" && (
@@ -1590,7 +1620,17 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                               : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
                           }`}
                         >
-                          Feature Toggles &amp; Ads
+                          Feature Toggles
+                        </button>
+                        <button
+                          onClick={() => setFeatureOrConfig("ads")}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            featureOrConfig === "ads"
+                              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          Google AdMob Ads
                         </button>
                         <button
                           onClick={() => setFeatureOrConfig("pdf")}
@@ -1616,6 +1656,9 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
 
                       {featureOrConfig === "features" && (
                         <AdminFeatureControlSection adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"} />
+                      )}
+                      {featureOrConfig === "ads" && (
+                        <AdminAdMobControlSection adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"} />
                       )}
                       {featureOrConfig === "pdf" && (
                         <AdminPDFControlSection adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"} />
@@ -1873,12 +1916,12 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
           <button
             onClick={() => setIsSidebarOpen(true)}
             className={`flex-1 flex flex-col items-center justify-center py-1 rounded-xl transition-all cursor-pointer min-h-[48px] ${
-              activePillar === "ai" || activePillar === "system"
+              activePillar === "ai" || activePillar === "system" || activePillar === "revenue"
                 ? "text-[#7045D8] dark:text-[#A78BFA] font-extrabold"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-semibold"
             }`}
           >
-            <div className={`px-3 py-1 rounded-full transition-colors ${activePillar === "ai" || activePillar === "system" ? "bg-[#7045D8]/12 dark:bg-[#7045D8]/25" : ""}`}>
+            <div className={`px-3 py-1 rounded-full transition-colors ${activePillar === "ai" || activePillar === "system" || activePillar === "revenue" ? "bg-[#7045D8]/12 dark:bg-[#7045D8]/25" : ""}`}>
               <Menu className="w-4.5 h-4.5" />
             </div>
             <span className="text-[10px] tracking-tight mt-0.5">More</span>

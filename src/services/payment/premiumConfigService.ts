@@ -7,7 +7,10 @@ export interface AdminPremiumPlan {
   hindiName: string;
   amount: number;
   originalAmount: number;
+  /** Human readable duration shown to students. */
   duration: string;
+  /** Machine duration used by the activation RPC and Cashfree order creation. */
+  durationDays?: number;
   tag?: string;
   isPopular?: boolean;
   isAutoPay?: boolean;
@@ -47,6 +50,7 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     amount: 1,
     originalAmount: 49,
     duration: "7 दिन (1 हफ़्ता)",
+    durationDays: 7,
     tag: "⚡ ₹1 स्पेशल ट्रायल",
     isAutoPay: true,
     enabled: true,
@@ -64,6 +68,7 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     amount: 49,
     originalAmount: 99,
     duration: "30 दिन",
+    durationDays: 30,
     tag: "स्टार्टर",
     enabled: true,
     features: [
@@ -80,6 +85,7 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     amount: 149,
     originalAmount: 499,
     duration: "365 दिन (1 साल)",
+    durationDays: 365,
     tag: "🔥 सबसे लोकप्रिय",
     isPopular: true,
     enabled: true,
@@ -98,6 +104,7 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     amount: 249,
     originalAmount: 999,
     duration: "आजीवन (Lifetime)",
+    durationDays: 3650,
     tag: "💎 बेस्ट वैल्यू",
     enabled: true,
     features: [
@@ -165,9 +172,119 @@ export const DEFAULT_PAYWALL_RULES: PaywallRules = {
 
 const STORAGE_KEY_PLANS = "disha_premium_plans_config_v1";
 const STORAGE_KEY_PAYWALL = "disha_paywall_rules_config_v1";
+const STORAGE_KEY_MONETIZATION = "disha_monetization_config_v1";
 
 let inMemoryPlans: AdminPremiumPlan[] = [...DEFAULT_PREMIUM_PLANS];
 let inMemoryPaywallRules: PaywallRules = { ...DEFAULT_PAYWALL_RULES };
+
+/**
+ * Master monetization switch. Default OFF: the app stays 100% free until an
+ * admin explicitly enables the VIP program from the admin panel.
+ */
+export interface MonetizationConfig {
+  vip_enabled: boolean;
+  /** Optional note shown to students on the upgrade screen. */
+  announcement?: string;
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
+  vip_enabled: false,
+  announcement: "",
+};
+
+let inMemoryMonetization: MonetizationConfig = { ...DEFAULT_MONETIZATION_CONFIG };
+let vipProgramEnabled = false;
+
+/** True only when an admin has switched the VIP program ON. */
+export function isVipProgramEnabled(): boolean {
+  return vipProgramEnabled;
+}
+
+export function getLocalMonetizationConfig(): MonetizationConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_MONETIZATION_CONFIG };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_MONETIZATION);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        const merged = { ...DEFAULT_MONETIZATION_CONFIG, ...parsed, vip_enabled: parsed.vip_enabled === true };
+        inMemoryMonetization = merged;
+        vipProgramEnabled = merged.vip_enabled;
+        return merged;
+      }
+    }
+  } catch (e) {
+    console.warn("[premiumConfig] Failed to read monetization config:", e);
+  }
+  return { ...inMemoryMonetization };
+}
+
+export async function fetchMonetizationConfigFromCloud(): Promise<MonetizationConfig> {
+  if (!isSupabaseConfigured()) return getLocalMonetizationConfig();
+  try {
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", "monetization_config")
+      .maybeSingle();
+
+    if (!error && data?.value) {
+      const merged: MonetizationConfig = {
+        ...DEFAULT_MONETIZATION_CONFIG,
+        ...data.value,
+        vip_enabled: data.value.vip_enabled === true,
+      };
+      inMemoryMonetization = merged;
+      vipProgramEnabled = merged.vip_enabled;
+      if (typeof window !== "undefined") {
+        localStorage.setItem(STORAGE_KEY_MONETIZATION, JSON.stringify(merged));
+        window.dispatchEvent(new CustomEvent("disha_monetization_updated", { detail: merged }));
+      }
+      return merged;
+    }
+  } catch (err) {
+    console.warn("[premiumConfig] Monetization load note:", err);
+  }
+  return getLocalMonetizationConfig();
+}
+
+export async function saveMonetizationConfigToCloud(
+  config: MonetizationConfig,
+  adminEmail: string = "admin"
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const valueToSave: MonetizationConfig = {
+      ...config,
+      vip_enabled: config.vip_enabled === true,
+      updated_at: new Date().toISOString(),
+      updated_by: adminEmail,
+    };
+
+    inMemoryMonetization = valueToSave;
+    vipProgramEnabled = valueToSave.vip_enabled;
+    if (typeof window !== "undefined") {
+      localStorage.setItem(STORAGE_KEY_MONETIZATION, JSON.stringify(valueToSave));
+      window.dispatchEvent(new CustomEvent("disha_monetization_updated", { detail: valueToSave }));
+    }
+
+    if (!isSupabaseConfigured()) return { success: true };
+
+    const { error } = await supabase.from("app_settings").upsert({
+      key: "monetization_config",
+      value: valueToSave,
+      description: "Master VIP / payment program switch controlled by the admin panel",
+      updated_at: new Date().toISOString(),
+      updated_by: adminEmail,
+    }, { onConflict: "key" });
+
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save monetization config" };
+  }
+}
 
 /**
  * Get synchronously cached plans
@@ -190,11 +307,20 @@ export function getLocalPremiumPlans(): AdminPremiumPlan[] {
 }
 
 /**
- * Get active plans enabled for users.
- * Empty array returned since app is 100% free and subscription plans are removed.
+ * Get plans that students may actually buy right now.
+ * Returns [] while the master VIP switch is OFF, so the app stays free.
  */
 export function getActivePremiumPlans(): AdminPremiumPlan[] {
-  return [];
+  if (!vipProgramEnabled) return [];
+  return getLocalPremiumPlans().filter((plan) => plan.enabled !== false && Number(plan.amount) > 0);
+}
+
+/** Premium check that also respects an expiry date stored on the profile. */
+function hasActivePremium(userProfile?: UserProfile | null): boolean {
+  if (!userProfile?.isPremium) return false;
+  if (!userProfile.premiumUntil) return true;
+  const until = new Date(userProfile.premiumUntil).getTime();
+  return Number.isFinite(until) ? until > Date.now() : true;
 }
 
 /**
@@ -219,17 +345,40 @@ export function getLocalPaywallRules(): PaywallRules {
 }
 
 /**
- * Check if a specific feature is restricted by paywall for this user.
- * 100% FREE FOR ALL: Always returns false so all features, tests, AI Tutor,
- * and state rank are permanently unlocked for every student.
+ * Check if a feature is locked for this user.
+ * - Master VIP switch OFF  -> nothing is locked (app is 100% free).
+ * - Active VIP subscription -> nothing is locked.
+ * - Otherwise the admin-configured paywall rule decides.
  */
 export function isFeatureVipLocked(
-  _featureKey: keyof PaywallRules | string,
-  _userProfile?: UserProfile | null,
-  _context?: { dailyAttemptsCount?: number; testIndex?: number }
+  featureKey: keyof PaywallRules | string,
+  userProfile?: UserProfile | null,
+  context?: { dailyAttemptsCount?: number; testIndex?: number }
 ): boolean {
-  // Free Education Initiative: All features unlocked forever
-  return false;
+  if (!vipProgramEnabled) return false;
+  if (hasActivePremium(userProfile)) return false;
+
+  const rules = getLocalPaywallRules();
+  const rule: PaywallRuleItem | undefined = rules[featureKey];
+  if (!rule) return false;
+
+  if (rule.mode === "free") return false;
+  if (rule.mode === "vip_only") return true;
+
+  if (rule.mode === "limited_free") {
+    if (featureKey === "ai_tutor") {
+      const limit = Number(rule.freeDailyLimit ?? 0);
+      if (!Number.isFinite(limit) || limit <= 0) return false;
+      return Number(context?.dailyAttemptsCount ?? 0) >= limit;
+    }
+    if (featureKey === "mock_tests") {
+      const limit = Number(rule.freeDemoTestsCount ?? 0);
+      if (!Number.isFinite(limit) || limit <= 0) return false;
+      return Number(context?.testIndex ?? 0) >= limit;
+    }
+  }
+
+  return rule.isVipOnly === true;
 }
 
 /**
@@ -250,7 +399,7 @@ export async function fetchPremiumConfigFromCloud(): Promise<{
     const { data, error } = await supabase
       .from("app_settings")
       .select("key, value")
-      .in("key", ["premium_plans_config", "paywall_rules"]);
+      .in("key", ["premium_plans_config", "paywall_rules", "monetization_config"]);
 
     if (error) {
       console.warn("[premiumConfig] Failed to fetch settings:", error.message);
@@ -276,6 +425,18 @@ export async function fetchPremiumConfigFromCloud(): Promise<{
         inMemoryPaywallRules = loadedRules;
         if (typeof window !== "undefined") {
           localStorage.setItem(STORAGE_KEY_PAYWALL, JSON.stringify(loadedRules));
+        }
+      }
+      if (row.key === "monetization_config" && row.value && typeof row.value === "object") {
+        const merged: MonetizationConfig = {
+          ...DEFAULT_MONETIZATION_CONFIG,
+          ...row.value,
+          vip_enabled: row.value.vip_enabled === true,
+        };
+        inMemoryMonetization = merged;
+        vipProgramEnabled = merged.vip_enabled;
+        if (typeof window !== "undefined") {
+          localStorage.setItem(STORAGE_KEY_MONETIZATION, JSON.stringify(merged));
         }
       }
     }
@@ -587,6 +748,9 @@ export async function savePaymentGatewayConfigToCloud(
 
 // Auto-fetch on module load in browser
 if (typeof window !== "undefined") {
+  // Hydrate the master switch synchronously so the first render is not free-mode
+  // for an admin who already turned VIP ON.
+  getLocalMonetizationConfig();
   setTimeout(() => {
     fetchPremiumConfigFromCloud().catch(() => {});
     fetchPaymentGatewayConfigFromCloud().catch(() => {});

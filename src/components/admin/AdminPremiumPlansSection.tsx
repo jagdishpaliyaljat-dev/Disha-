@@ -30,15 +30,27 @@ import {
   XCircle,
   ExternalLink,
   RefreshCw,
+  Power,
+  Search,
+  UserCheck,
+  UserX,
+  Wallet,
+  CalendarDays,
+  PlugZap,
+  Copy,
 } from "lucide-react";
 import {
   AdminPremiumPlan,
   PaywallRules,
   PaymentGatewayConfig,
+  MonetizationConfig,
   DEFAULT_PREMIUM_PLANS,
   DEFAULT_PAYWALL_RULES,
   DEFAULT_GATEWAY_CONFIG,
+  DEFAULT_MONETIZATION_CONFIG,
   fetchPremiumConfigFromCloud,
+  fetchMonetizationConfigFromCloud,
+  saveMonetizationConfigToCloud,
   savePremiumPlansToCloud,
   savePaywallRulesToCloud,
   fetchGatewayConfigForAdmin,
@@ -46,12 +58,19 @@ import {
   getLocalPremiumPlans,
   getLocalPaywallRules,
   getLocalPaymentGatewayConfig,
+  getLocalMonetizationConfig,
 } from "../../services/payment/premiumConfigService";
 import {
   StudentOrderRecord,
-  fetchPendingOrders,
+  OrderRevenueStats,
+  AdminOrderFilter,
+  fetchAdminOrders,
+  fetchOrderStats,
   approveStudentOrder,
   rejectStudentOrder,
+  testCashfreeConnection,
+  grantVipAccess,
+  revokeVipAccess,
 } from "../../services/payment/upiPaymentService";
 import { triggerHaptic, playClickSound } from "../../utils/audioFeedback";
 
@@ -68,13 +87,21 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   const [plans, setPlans] = useState<AdminPremiumPlan[]>(() => getLocalPremiumPlans());
   const [rules, setRules] = useState<PaywallRules>(() => getLocalPaywallRules());
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig>(() => getLocalPaymentGatewayConfig());
+  const [monetization, setMonetization] = useState<MonetizationConfig>(() => getLocalMonetizationConfig());
   const [pendingOrders, setPendingOrders] = useState<StudentOrderRecord[]>([]);
+  const [orderFilter, setOrderFilter] = useState<AdminOrderFilter>("pending");
+  const [orderStats, setOrderStats] = useState<OrderRevenueStats | null>(null);
+  const [orderSearch, setOrderSearch] = useState("");
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isTogglingVip, setIsTogglingVip] = useState(false);
+  const [isTestingGateway, setIsTestingGateway] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [editingPlanIndex, setEditingPlanIndex] = useState<number | null>(null);
   const [newFeatureText, setNewFeatureText] = useState("");
+  const [grantForm, setGrantForm] = useState({ identifier: "", planId: "monthly", days: 30 });
+  const [isGrantingVip, setIsGrantingVip] = useState(false);
 
   const showToast = (text: string, type: "success" | "error" = "success") => {
     setToast({ text, type });
@@ -85,11 +112,12 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   useEffect(() => {
     let mounted = true;
     setIsLoading(true);
-    fetchPremiumConfigFromCloud()
-      .then((res) => {
+    Promise.all([fetchPremiumConfigFromCloud(), fetchMonetizationConfigFromCloud()])
+      .then(([res, mon]) => {
         if (mounted) {
           setPlans(res.plans);
           setRules(res.paywallRules);
+          setMonetization(mon);
         }
       })
       .finally(() => {
@@ -132,14 +160,17 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
     }
   };
 
-  // Load gateway config and pending orders
+  // Load gateway config, orders (filtered) and revenue stats
   const loadGatewayAndOrders = async () => {
     try {
-      const gw = await fetchGatewayConfigForAdmin();
+      const [gw, ords, stats] = await Promise.all([
+        fetchGatewayConfigForAdmin(),
+        fetchAdminOrders(orderFilter, 100),
+        fetchOrderStats(),
+      ]);
       setGatewayConfig(gw);
-      setIsLoadingOrders(true);
-      const ords = await fetchPendingOrders();
       setPendingOrders(ords);
+      setOrderStats(stats);
     } catch (e) {
       console.warn("Orders/GW load note:", e);
     } finally {
@@ -149,9 +180,10 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
 
   useEffect(() => {
     if (activeTab === "gateway" || activeTab === "orders") {
+      setIsLoadingOrders(true);
       loadGatewayAndOrders();
     }
-  }, [activeTab]);
+  }, [activeTab, orderFilter]);
 
   // Save Gateway & UPI Settings
   const handleSaveGatewayConfig = async () => {
@@ -167,6 +199,125 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
       triggerHaptic("warning");
       showToast(`सेव करने में त्रुटि: ${res.error}`, "error");
     }
+  };
+
+  // Master VIP program switch
+  const handleToggleVipProgram = async () => {
+    triggerHaptic("medium");
+    playClickSound();
+    const next = !monetization.vip_enabled;
+    if (next && !window.confirm("VIP प्रोग्राम चालू करें? छात्रों को प्लान्स दिखेंगे और लॉक्ड फीचर्स पर पेवॉल लागू होगा।")) {
+      return;
+    }
+    if (!next && !window.confirm("VIP प्रोग्राम बंद करें? ऐप तुरंत 100% फ्री हो जाएगा और नए पेमेंट रुक जाएंगे।")) {
+      return;
+    }
+    setIsTogglingVip(true);
+    const res = await saveMonetizationConfigToCloud(
+      { ...monetization, vip_enabled: next },
+      adminEmail
+    );
+    setIsTogglingVip(false);
+    if (res.success) {
+      setMonetization((prev) => ({ ...prev, vip_enabled: next }));
+      triggerHaptic("success");
+      showToast(next ? "VIP प्रोग्राम चालू हो गया — प्लान्स लाइव हैं!" : "VIP प्रोग्राम बंद — ऐप अब 100% फ्री है।", "success");
+    } else {
+      triggerHaptic("warning");
+      showToast(`सेव करने में त्रुटि: ${res.error}`, "error");
+    }
+  };
+
+  // Verify saved Cashfree credentials against the live API
+  const handleTestGateway = async () => {
+    triggerHaptic("light");
+    setIsTestingGateway(true);
+    const res = await testCashfreeConnection();
+    setIsTestingGateway(false);
+    if (res.success) {
+      triggerHaptic("success");
+      showToast(`Cashfree क्रेडेंशियल्स सही हैं (${res.environment || "PRODUCTION"}).`, "success");
+    } else {
+      triggerHaptic("warning");
+      showToast(res.error || "Cashfree कनेक्शन विफल रहा।", "error");
+    }
+  };
+
+  // Manual VIP grant / revoke
+  const handleGrantVip = async () => {
+    const identifier = grantForm.identifier.trim();
+    if (!identifier) {
+      showToast("छात्र का ईमेल या User ID दर्ज करें।", "error");
+      return;
+    }
+    triggerHaptic("medium");
+    setIsGrantingVip(true);
+    const isEmail = identifier.includes("@");
+    const res = await grantVipAccess({
+      email: isEmail ? identifier : undefined,
+      userId: isEmail ? undefined : identifier,
+      planId: grantForm.planId,
+      days: grantForm.days,
+    });
+    setIsGrantingVip(false);
+    if (res.success) {
+      triggerHaptic("success");
+      showToast(`VIP सक्रिय हो गया${res.expiresAt ? ` — ${new Date(res.expiresAt).toLocaleDateString("hi-IN")} तक` : ""}.`, "success");
+      setGrantForm((prev) => ({ ...prev, identifier: "" }));
+      loadGatewayAndOrders();
+    } else {
+      triggerHaptic("warning");
+      showToast(res.error || "VIP ग्रांट नहीं हो सका।", "error");
+    }
+  };
+
+  const handleRevokeVip = async () => {
+    const identifier = grantForm.identifier.trim();
+    if (!identifier) {
+      showToast("छात्र का ईमेल या User ID दर्ज करें।", "error");
+      return;
+    }
+    if (!window.confirm("इस छात्र का VIP एक्सेस तुरंत हटाना है?")) return;
+    triggerHaptic("warning");
+    setIsGrantingVip(true);
+    const isEmail = identifier.includes("@");
+    const res = await revokeVipAccess({
+      email: isEmail ? identifier : undefined,
+      userId: isEmail ? undefined : identifier,
+    });
+    setIsGrantingVip(false);
+    if (res.success) {
+      showToast("VIP एक्सेस हटा दिया गया।", "success");
+      loadGatewayAndOrders();
+    } else {
+      showToast(res.error || "VIP रिवोक नहीं हो सका।", "error");
+    }
+  };
+
+  // Add a brand-new plan (full admin control)
+  const handleAddPlan = () => {
+    const id = `plan_${Date.now().toString(36)}`;
+    setPlans((prev) => [
+      ...prev,
+      {
+        id,
+        name: "New Plan",
+        hindiName: "नया प्लान",
+        amount: 99,
+        originalAmount: 199,
+        duration: "30 दिन",
+        durationDays: 30,
+        enabled: true,
+        features: ["सभी VIP फीचर्स अनलॉक"],
+      },
+    ]);
+    showToast("नया प्लान जोड़ा गया — नाम, कीमत और अवधि सेट करके सेव करें।", "success");
+  };
+
+  const handleDeletePlan = (index: number) => {
+    const plan = plans[index];
+    if (!window.confirm(`प्लान "${plan.name}" हटाना है?`)) return;
+    setPlans((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Approve student UPI payment
@@ -249,6 +400,18 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
     });
   };
 
+  const visibleOrders = pendingOrders.filter((order) => {
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(order.order_id || "").toLowerCase().includes(q) ||
+      String(order.user_email || "").toLowerCase().includes(q) ||
+      String(order.user_name || "").toLowerCase().includes(q) ||
+      String(order.utr_number || "").toLowerCase().includes(q) ||
+      String(order.plan_id || "").toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6 select-none">
       {/* Toast Notification */}
@@ -330,7 +493,63 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
         </div>
       </div>
 
-      {/* 2. Top Summary Metrics */}
+      {/* 2. MASTER VIP PROGRAM SWITCH */}
+      <div
+        className={`p-5 rounded-3xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          monetization.vip_enabled
+            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800"
+            : "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700"
+        }`}
+      >
+        <div className="flex items-center gap-3.5">
+          <div
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+              monetization.vip_enabled
+                ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30"
+                : "bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            <Power className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                VIP प्रोग्राम मास्टर स्विच
+              </h3>
+              <span
+                className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                  monetization.vip_enabled
+                    ? "bg-emerald-500 text-white"
+                    : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {monetization.vip_enabled ? "LIVE • पेमेंट चालू" : "OFF • ऐप 100% फ्री"}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              {monetization.vip_enabled
+                ? "छात्रों को प्लान्स दिख रहे हैं और पेवॉल नियम लागू हैं। बंद करने पर सब कुछ तुरंत फ्री हो जाएगा।"
+                : "अभी कोई पेवॉल या पेमेंट नहीं है। चालू करने पर ही प्लान्स और Cashfree चेकआउट लाइव होंगे।"}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleVipProgram}
+          disabled={isTogglingVip}
+          className={`px-5 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shrink-0 active:scale-95 transition-all cursor-pointer disabled:opacity-50 ${
+            monetization.vip_enabled
+              ? "bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30"
+              : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30"
+          }`}
+        >
+          {isTogglingVip ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
+          <span>{monetization.vip_enabled ? "VIP बंद करें (फ्री मोड)" : "VIP चालू करें"}</span>
+        </button>
+      </div>
+
+      {/* 3. Top Summary Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E2330] border border-slate-200 dark:border-slate-800 shadow-xs">
           <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">सक्रिय प्लान्स (Active Plans)</p>
@@ -342,11 +561,18 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
 
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E2330] border border-slate-200 dark:border-slate-800 shadow-xs">
           <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">पेमेंट गेटवे स्थिति</p>
-          <p className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {gatewayConfig.upi?.enabled ? "UPI QR सक्रिय" : "केवल PG"}
+          <p
+            className={`text-lg sm:text-xl font-black mt-1 ${
+              monetization.vip_enabled
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-slate-500 dark:text-slate-400"
+            }`}
+          >
+            {monetization.vip_enabled ? "VIP LIVE" : "फ्री मोड"}
           </p>
           <span className="text-[10px] text-slate-500 font-bold">
-            {gatewayConfig.cashfree?.enabled ? "Cashfree ON" : "Cashfree OFF"}
+            {gatewayConfig.cashfree?.enabled ? "Cashfree ON" : "Cashfree OFF"} •{" "}
+            {gatewayConfig.upi?.enabled ? "UPI QR ON" : "UPI QR OFF"}
           </span>
         </div>
 
@@ -359,11 +585,14 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E2330] border border-slate-200 dark:border-slate-800 shadow-xs">
-          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">सुरक्षित क्लाउड सिंक</p>
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">कुल राजस्व (Paid)</p>
           <p className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            Supabase Live
+            ₹{(orderStats?.totalRevenue ?? 0).toLocaleString("en-IN")}
           </p>
-          <span className="text-[10px] text-slate-500 font-bold">0ms स्थानीय कैश</span>
+          <span className="text-[10px] text-slate-500 font-bold">
+            आज ₹{(orderStats?.revenueToday ?? 0).toLocaleString("en-IN")} • 30 दिन ₹
+            {(orderStats?.revenue30d ?? 0).toLocaleString("en-IN")}
+          </span>
         </div>
       </div>
 
@@ -823,6 +1052,21 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
       {/* 5. TAB 2: PRICING & PLANS CONFIGURATION */}
       {activeTab === "plans" && (
         <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-indigo-800 dark:text-indigo-300">
+              💡 <strong>पूरा कंट्रोल:</strong> प्लान जोड़ें/हटाएं, कीमत, MRP, अवधि (दिन) और फीचर्स बदलें। यहां सेव करते ही
+              Cashfree चेकआउट और VIP एक्टिवेशन दोनों इसी कीमत व अवधि का उपयोग करेंगे।
+            </p>
+            <button
+              type="button"
+              onClick={handleAddPlan}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>नया प्लान जोड़ें</span>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {plans.map((plan, index) => {
               const isEditing = editingPlanIndex === index;
@@ -841,15 +1085,25 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
                     <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
                       Tier {index + 1} • {plan.id}
                     </span>
-                    <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-600 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={plan.enabled !== false}
-                        onChange={(e) => handleUpdatePlan(index, { enabled: e.target.checked })}
-                        className="rounded text-[#7045D8] focus:ring-[#7045D8]"
-                      />
-                      <span>{plan.enabled !== false ? "सक्रिय (Active)" : "निष्क्रिय (Hidden)"}</span>
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={plan.enabled !== false}
+                          onChange={(e) => handleUpdatePlan(index, { enabled: e.target.checked })}
+                          className="rounded text-[#7045D8] focus:ring-[#7045D8]"
+                        />
+                        <span>{plan.enabled !== false ? "सक्रिय" : "छिपा"}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePlan(index)}
+                        title="प्लान हटाएं"
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Plan Details Form */}
@@ -893,10 +1147,10 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                          वैधता (Duration):
+                          वैधता (Text):
                         </label>
                         <input
                           type="text"
@@ -907,14 +1161,31 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
                       </div>
                       <div>
                         <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                          टैग (Badge Tag):
+                          दिन (Days):
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={36500}
+                          value={plan.durationDays ?? 30}
+                          onChange={(e) =>
+                            handleUpdatePlan(index, {
+                              durationDays: Math.max(1, Math.min(36500, parseInt(e.target.value) || 30)),
+                            })
+                          }
+                          className="w-full px-3 py-1.5 rounded-xl text-xs font-black border border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-800 dark:text-indigo-300"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                          टैग:
                         </label>
                         <input
                           type="text"
                           value={plan.tag || ""}
                           onChange={(e) => handleUpdatePlan(index, { tag: e.target.value })}
                           className="w-full px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300"
-                          placeholder="e.g. 🔥 सबसे लोकप्रिय"
+                          placeholder="🔥 लोकप्रिय"
                         />
                       </div>
                     </div>
@@ -1173,12 +1444,22 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             </div>
           </div>
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleTestGateway}
+              disabled={isTestingGateway || isSaving}
+              className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              {isTestingGateway ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlugZap className="w-4 h-4" />}
+              <span>Cashfree कनेक्शन टेस्ट करें</span>
+            </button>
+
             <button
               type="button"
               onClick={handleSaveGatewayConfig}
               disabled={isSaving}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 active:scale-95 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/30 cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 active:scale-95 text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 cursor-pointer disabled:opacity-50"
             >
               {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>गेटवे व UPI सेटिंग्स सेव करें</span>
@@ -1187,13 +1468,180 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
         </div>
       )}
 
-      {/* 6. TAB 4: STUDENT PAYMENTS APPROVAL (ORDERS) */}
+      {/* 6. TAB 4: PAYMENTS, ORDERS & REVENUE */}
       {activeTab === "orders" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs flex-1">
-              📋 <strong>सत्यापन डैशबोर्ड:</strong> यहां वे सभी विद्यार्थी दिखेंगे जिन्होंने UPI QR कोड से भुगतान करके 12 अंकों का UTR नंबर सबमिट किया है। आप UTR देखकर 1-क्लिक में उनका VIP पास एक्टिवेट कर सकते हैं।
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs">
+            📋 <strong>पेमेंट कमांड सेंटर:</strong> सभी Cashfree व UPI ऑर्डर्स यहां देखें। UTR मिलान करके 1-क्लिक VIP एक्टिवेट करें, या किसी भी छात्र को मैन्युअली VIP ग्रांट/रिवोक करें।
+          </div>
+
+          {/* Revenue stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">कुल राजस्व</p>
+              <p className="text-xl font-black text-emerald-800 dark:text-emerald-300 mt-1">
+                ₹{(orderStats?.totalRevenue ?? 0).toLocaleString("en-IN")}
+              </p>
+              <span className="text-[10px] text-emerald-700/70 dark:text-emerald-400/70 font-bold">
+                {orderStats?.paidOrders ?? 0} सफल पेमेंट
+              </span>
             </div>
+            <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/20">
+              <p className="text-[11px] font-bold text-teal-700 dark:text-teal-400">आज की कमाई</p>
+              <p className="text-xl font-black text-teal-800 dark:text-teal-300 mt-1">
+                ₹{(orderStats?.revenueToday ?? 0).toLocaleString("en-IN")}
+              </p>
+              <span className="text-[10px] text-teal-700/70 dark:text-teal-400/70 font-bold">
+                30 दिन: ₹{(orderStats?.revenue30d ?? 0).toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+              <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">लंबित सत्यापन</p>
+              <p className="text-xl font-black text-amber-800 dark:text-amber-300 mt-1">
+                {orderStats?.pendingOrders ?? pendingOrders.length}
+              </p>
+              <span className="text-[10px] text-amber-700/70 dark:text-amber-400/70 font-bold">UTR जांच बाकी</span>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20">
+              <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400">विफल / अस्वीकृत</p>
+              <p className="text-xl font-black text-rose-800 dark:text-rose-300 mt-1">
+                {orderStats?.failedOrders ?? 0}
+              </p>
+              <span className="text-[10px] text-rose-700/70 dark:text-rose-400/70 font-bold">कुल {orderStats?.totalOrders ?? 0} ऑर्डर</span>
+            </div>
+          </div>
+
+          {/* Manual VIP grant / revoke */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#1E2330] border border-[#7045D8]/30 shadow-sm space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center">
+                <UserCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">मैन्युअल VIP ग्रांट / रिवोक</h3>
+                <p className="text-[11px] text-slate-500">
+                  ऑफलाइन पेमेंट, कॉम्प पास या सपोर्ट केस के लिए — छात्र के ईमेल या User ID से सीधे एक्सेस दें।
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input
+                type="text"
+                value={grantForm.identifier}
+                onChange={(e) => setGrantForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                placeholder="student@email.com या User ID"
+                className="sm:col-span-2 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+              <select
+                value={grantForm.planId}
+                onChange={(e) => {
+                  const plan = plans.find((p) => p.id === e.target.value);
+                  setGrantForm((prev) => ({
+                    ...prev,
+                    planId: e.target.value,
+                    days: plan?.durationDays || prev.days,
+                  }));
+                }}
+                className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white"
+              >
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.durationDays ?? 30}d)
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={36500}
+                  value={grantForm.days}
+                  onChange={(e) =>
+                    setGrantForm((prev) => ({
+                      ...prev,
+                      days: Math.max(1, Math.min(36500, parseInt(e.target.value) || 30)),
+                    }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl text-xs font-black border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white"
+                  title="दिन"
+                />
+                <span className="text-[11px] font-bold text-slate-500 shrink-0">दिन</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleGrantVip}
+                disabled={isGrantingVip}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+              >
+                {isGrantingVip ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+                <span>VIP दें</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRevokeVip}
+                disabled={isGrantingVip}
+                className="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-black flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+              >
+                <UserX className="w-4 h-4" />
+                <span>VIP हटाएं</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-x-auto no-scrollbar">
+              {[
+                { id: "pending", label: "लंबित" },
+                { id: "paid", label: "सफल" },
+                { id: "failed", label: "विफल" },
+                { id: "all", label: "सभी" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setOrderFilter(f.id as AdminOrderFilter);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer ${
+                    orderFilter === f.id
+                      ? "bg-[#7045D8] text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="ईमेल, नाम, UTR या Order ID खोजें..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoadingOrders(true);
+                loadGatewayAndOrders();
+              }}
+              disabled={isLoadingOrders}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOrders ? "animate-spin" : ""}`} />
+              <span>रिफ्रेश</span>
+            </button>
           </div>
 
           {isLoadingOrders ? (
@@ -1201,16 +1649,14 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
               <Loader2 className="w-8 h-8 animate-spin mx-auto text-[#7045D8]" />
               <p className="text-xs font-bold mt-2">पेमेंट्स लोड हो रहे हैं...</p>
             </div>
-          ) : pendingOrders.length === 0 ? (
+          ) : visibleOrders.length === 0 ? (
             <div className="p-12 rounded-3xl bg-white dark:bg-[#1E2330] border border-slate-200 dark:border-slate-800 text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h4 className="text-base font-black text-slate-900 dark:text-white">
-                कोई भी लंबित पेमेंट नहीं है!
-              </h4>
+              <h4 className="text-base font-black text-slate-900 dark:text-white">इस फ़िल्टर में कोई ऑर्डर नहीं है</h4>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                सभी विद्यार्थियों के ऑर्डर्स सत्यापित व सक्रिय हैं। नए UTR आने पर वे यहां स्वतः दिखाई देंगे।
+                नए भुगतान आने पर वे यहां स्वतः दिखाई देंगे। दूसरा फ़िल्टर चुनकर सभी ऑर्डर्स देख सकते हैं।
               </p>
             </div>
           ) : (
@@ -1221,60 +1667,81 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
                     <tr>
                       <th className="p-3.5">विद्यार्थी (Student)</th>
                       <th className="p-3.5">प्लान (Plan)</th>
-                      <th className="p-3.5">राशि (Amount)</th>
+                      <th className="p-3.5">राशि</th>
                       <th className="p-3.5">UTR / Ref No.</th>
-                      <th className="p-3.5">तारीख व समय</th>
-                      <th className="p-3.5 text-right">कार्रवाई (Action)</th>
+                      <th className="p-3.5">स्थिति</th>
+                      <th className="p-3.5">तारीख</th>
+                      <th className="p-3.5 text-right">कार्रवाई</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {pendingOrders.map((order) => (
-                      <tr key={order.order_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                        <td className="p-3.5">
-                          <strong className="block text-slate-900 dark:text-white">
-                            {order.user_name || "विद्यार्थी"}
-                          </strong>
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            {order.user_email || order.user_id.slice(0, 8)}
-                          </span>
-                        </td>
-                        <td className="p-3.5">
-                          <span className="px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] font-black uppercase text-[10px]">
-                            {order.plan_id}
-                          </span>
-                        </td>
-                        <td className="p-3.5 font-mono font-black text-emerald-600 dark:text-emerald-400">
-                          ₹{order.amount}
-                        </td>
-                        <td className="p-3.5 font-mono font-black text-slate-900 dark:text-white select-all">
-                          <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                            {order.utr_number || "—"}
-                          </span>
-                        </td>
-                        <td className="p-3.5 text-slate-500 text-[11px]">
-                          {order.created_at ? new Date(order.created_at).toLocaleString("hi-IN") : "—"}
-                        </td>
-                        <td className="p-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleApproveOrder(order)}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm active:scale-95"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>स्वीकृत करें</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRejectOrder(order.order_id)}
-                              className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs cursor-pointer"
-                            >
-                              खारिज
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {visibleOrders.map((order) => {
+                      const isPending = order.status === "PENDING" || order.status === "PENDING_VERIFICATION";
+                      const statusStyles =
+                        order.status === "PAID"
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : isPending
+                          ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400";
+                      return (
+                        <tr key={order.order_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                          <td className="p-3.5">
+                            <strong className="block text-slate-900 dark:text-white">
+                              {order.user_name || "विद्यार्थी"}
+                            </strong>
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              {order.user_email || order.user_id.slice(0, 8)}
+                            </span>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] font-black uppercase text-[10px]">
+                              {order.plan_id}
+                            </span>
+                          </td>
+                          <td className="p-3.5 font-mono font-black text-emerald-600 dark:text-emerald-400">
+                            ₹{order.amount}
+                          </td>
+                          <td className="p-3.5 font-mono font-black text-slate-900 dark:text-white select-all">
+                            <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                              {order.utr_number || order.cf_payment_id || "—"}
+                            </span>
+                          </td>
+                          <td className="p-3.5">
+                            <span className={`px-2 py-1 rounded-lg font-black text-[10px] uppercase ${statusStyles}`}>
+                              {order.status}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-slate-500 text-[11px]">
+                            {order.created_at ? new Date(order.created_at).toLocaleString("hi-IN") : "—"}
+                          </td>
+                          <td className="p-3.5 text-right">
+                            {isPending ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveOrder(order)}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm active:scale-95"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>स्वीकृत</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRejectOrder(order.order_id)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs cursor-pointer"
+                                >
+                                  खारिज
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 font-bold">
+                                {order.status === "PAID" ? "पूर्ण" : "—"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -14,6 +14,7 @@ import {
   Key, 
   Loader2, 
   Crown,
+  Video,
 } from "lucide-react";
 import { DishaAIIcon } from "./DishaAIIcon";
 import { Question, Chapter, Subject, ProgressStore, PerformanceStore, MCQSession } from "../types";
@@ -51,6 +52,7 @@ interface DishaAITutorModalProps {
 }
 
 const QUICK_SUGGESTIONS = [
+  { label: "🎬 Watch Ad (+5 Free AI Doubts)", prompt: "ACTION_WATCH_AD_REWARD", isSpecialAction: true },
   { label: "AI Weakness Postmortem & Study Plan", prompt: "ACTION_WEAKNESS_POSTMORTEM", isSpecialAction: true },
   { label: "30-Day Ideal Study Plan", prompt: "My Rajasthan competitive exam is in 30 days. Please create an ideal daily study schedule and timetable for me." },
   { label: "Trick to Memorize UNESCO 6 Hill Forts", prompt: "Explain the memory trick and key details for Rajasthan's 6 UNESCO World Heritage hill forts." },
@@ -253,6 +255,36 @@ export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
   const handleSendMessage = async (textToSend?: string) => {
     const rawQuery = (textToSend || inputText).trim();
     if (!rawQuery || isLoading) return;
+
+    // Check if triggering Watch Rewarded Ad Action
+    if (rawQuery === "ACTION_WATCH_AD_REWARD") {
+      triggerHaptic("medium");
+      try {
+        const { triggerRewardedAd, loadAdMobConfig } = await import("../utils/admobService");
+        const profile = loadUserProfile();
+        const isPro = Boolean(profile?.isPremium);
+        const cfg = loadAdMobConfig();
+        if (!cfg.enabled || !cfg.rewarded.enabled) {
+          showAppToast("Rewarded video ads are currently disabled by admin.", "info", "AdMob");
+          return;
+        }
+        await triggerRewardedAd((amount) => {
+          showAppToast(`🎉 +${amount} Free AI Doubts credited!`, "success", "Reward Unlocked");
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai_${Date.now()}`,
+              role: "assistant",
+              content: `🎁 **बधाई हो!** आपने वीडियो विज्ञापन देखकर **+${amount} फ्री AI डाउट्स** अनलॉक कर लिए हैं। अब आप अपने सवाल पूछ सकते हैं!`,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+        }, isPro);
+      } catch (err) {
+        console.warn("Rewarded ad trigger failed:", err);
+      }
+      return;
+    }
 
     // Check if triggering AI Weakness Postmortem Action
     if (rawQuery === "ACTION_WEAKNESS_POSTMORTEM" || rawQuery.includes("पोस्टमॉर्टम") || rawQuery.includes("weakness postmortem")) {
@@ -464,6 +496,24 @@ ${stepsMarkdown}
               className="p-1.5 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={async () => {
+                triggerHaptic("light");
+                try {
+                  const { triggerRewardedAd } = await import("../utils/admobService");
+                  const profile = loadUserProfile();
+                  const isPro = Boolean(profile?.isPremium);
+                  await triggerRewardedAd((amount) => {
+                    showAppToast(`🎉 +${amount} Free AI Doubts credited!`, "success", "Reward Unlocked");
+                  }, isPro);
+                } catch {}
+              }}
+              title="Watch Video Ad for Free Doubts"
+              className="px-2 py-1 rounded-xl text-amber-300 hover:text-amber-200 hover:bg-white/15 transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold border border-amber-300/30"
+            >
+              <Video className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">+Doubts</span>
             </button>
             <button
               onClick={() => {

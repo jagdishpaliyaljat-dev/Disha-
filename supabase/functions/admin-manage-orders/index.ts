@@ -87,33 +87,219 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "");
 
-    // ---- LIST pending orders ----
+    // ---- Gateway credentials (env first, DB fallback) ----
+    const { data: gwRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+
+    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || gwRow?.value?.cashfree?.appId || "").trim();
+    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || gwRow?.value?.cashfree?.secretKey || "").trim();
+    const cashfreeEnv = String(
+      gwRow?.value?.cashfree?.environment || Deno.env.get("CASHFREE_ENV") || "PRODUCTION"
+    ).toUpperCase();
+    const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
+      ? "https://sandbox.cashfree.com/pg"
+      : "https://api.cashfree.com/pg";
+
+    const json = (payload: unknown, status = 200) =>
+      new Response(JSON.stringify(payload), {
+        status,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+
+    // ---- LIST orders (filterable) ----
     if (action === "list") {
-      const { data, error } = await supabaseAdmin
+      const filter = String(body?.status || "pending").toLowerCase();
+      const requestedLimit = Number(body?.limit);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 100;
+
+      let query = supabaseAdmin
         .from("orders")
-        .select("order_id, user_id, amount, plan_id, payment_method, status, created_at")
-        .in("status", ["PENDING", "PENDING_VERIFICATION"])
+        .select("order_id, user_id, user_email, user_name, amount, plan_id, payment_method, status, utr_number, admin_notes, cf_payment_id, created_at, paid_at")
         .order("created_at", { ascending: false })
-        .limit(50);
+        .limit(limit);
+
+      if (filter === "pending") {
+        query = query.in("status", ["PENDING", "PENDING_VERIFICATION"]);
+      } else if (filter === "paid") {
+        query = query.eq("status", "PAID");
+      } else if (filter === "failed") {
+        query = query.in("status", ["FAILED", "REJECTED"]);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error("[admin-manage-orders] List failed:", error.message);
-        return new Response(JSON.stringify({ error: "Could not load orders" }), {
-          status: 500,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
+        return json({ error: "Could not load orders" }, 500);
       }
-      return new Response(JSON.stringify({ success: true, orders: data || [] }), {
-        status: 200,
-        headers: { ...cors, "Content-Type": "application/json" },
+
+      // Fill missing student identity from profiles.
+      const orders = data || [];
+      const missingIds = Array.from(new Set(
+        orders.filter((o: any) => !o.user_email || !o.user_name).map((o: any) => o.user_id)
+      ));
+      if (missingIds.length > 0) {
+        const { data: profiles } = await supabaseAdmin
+          .from("profiles")
+          .select("id, email, display_name")
+          .in("id", missingIds);
+        const map = new Map((profiles || []).map((p: any) => [p.id, p]));
+        for (const order of orders as any[]) {
+          const p: any = map.get(order.user_id);
+          if (p) {
+            order.user_email = order.user_email || p.email || null;
+            order.user_name = order.user_name || p.display_name || null;
+          }
+        }
+      }
+
+      return json({ success: true, orders });
+    }
+
+    // ---- REVENUE STATS ----
+    if (action === "stats") {
+      const { data, error } = await supabaseAdmin
+        .from("orders")
+        .select("amount, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(10000);
+
+      if (error) {
+        console.error("[admin-manage-orders] Stats failed:", error.message);
+        return json({ error: "Could not load revenue stats" }, 500);
+      }
+
+      const rows = data || [];
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const stats = {
+        totalOrders: rows.length,
+        paidOrders: 0,
+        pendingOrders: 0,
+        failedOrders: 0,
+        totalRevenue: 0,
+        revenue30d: 0,
+        revenueToday: 0,
+      };
+
+      for (const row of rows as any[]) {
+        const amount = Number(row.amount) || 0;
+        const created = new Date(row.created_at).getTime();
+        if (row.status === "PAID") {
+          stats.paidOrders += 1;
+          stats.totalRevenue += amount;
+          if (Number.isFinite(created)) {
+            if (now - created <= 30 * dayMs) stats.revenue30d += amount;
+            if (new Date(created).toDateString() === new Date(now).toDateString()) stats.revenueToday += amount;
+          }
+        } else if (row.status === "PENDING" || row.status === "PENDING_VERIFICATION") {
+          stats.pendingOrders += 1;
+        } else if (row.status === "FAILED" || row.status === "REJECTED") {
+          stats.failedOrders += 1;
+        }
+      }
+
+      stats.totalRevenue = Math.round(stats.totalRevenue * 100) / 100;
+      stats.revenue30d = Math.round(stats.revenue30d * 100) / 100;
+      stats.revenueToday = Math.round(stats.revenueToday * 100) / 100;
+
+      return json({ success: true, stats });
+    }
+
+    // ---- TEST GATEWAY CREDENTIALS ----
+    if (action === "test_gateway") {
+      if (!cashfreeAppId || !cashfreeSecret) {
+        return json({ success: false, error: "Cashfree App ID / Secret Key is not configured." }, 400);
+      }
+      const response = await fetch(`${baseUrl}/orders?limit=1`, {
+        method: "GET",
+        headers: {
+          "x-api-version": "2023-08-01",
+          "x-client-id": cashfreeAppId,
+          "x-client-secret": cashfreeSecret,
+        },
       });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return json({
+          success: false,
+          error: payload?.message || `Cashfree rejected the credentials (HTTP ${response.status}).`,
+          environment: cashfreeEnv,
+        }, 200);
+      }
+      return json({ success: true, environment: cashfreeEnv });
+    }
+
+    // ---- MANUAL VIP GRANT / REVOKE (full admin control) ----
+    if (action === "grant_vip" || action === "revoke_vip") {
+      const userId = String(body?.userId || "").trim();
+      const email = String(body?.email || "").trim().toLowerCase();
+      const planId = String(body?.planId || "monthly").trim();
+      const requestedDays = Number(body?.days);
+      const days = Number.isFinite(requestedDays) ? Math.min(Math.max(requestedDays, 1), 36500) : 30;
+
+      let targetId = userId;
+      if (!targetId && email) {
+        const { data: profile } = await supabaseAdmin
+          .from("profiles")
+          .select("id")
+          .ilike("email", email)
+          .maybeSingle();
+        targetId = profile?.id || "";
+      }
+      if (!targetId) {
+        return json({ success: false, error: "Student not found. Enter a valid user ID or email." }, 404);
+      }
+
+      if (action === "revoke_vip") {
+        const { error: revokeErr } = await supabaseAdmin
+          .from("profiles")
+          .update({ is_premium: false, premium_plan: null, premium_until: null, updated_at: new Date().toISOString() })
+          .eq("id", targetId);
+        if (revokeErr) {
+          console.error("[admin-manage-orders] Revoke failed:", revokeErr.message);
+          return json({ success: false, error: "Could not revoke VIP access." }, 500);
+        }
+        await supabaseAdmin
+          .from("user_subscriptions")
+          .update({ status: "expired", updated_at: new Date().toISOString() })
+          .eq("user_id", targetId)
+          .eq("status", "active");
+        return json({ success: true, userId: targetId, isPremium: false });
+      }
+
+      const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      const { error: grantErr } = await supabaseAdmin
+        .from("profiles")
+        .update({
+          is_premium: true,
+          premium_plan: planId,
+          premium_until: expiresAt,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", targetId);
+      if (grantErr) {
+        console.error("[admin-manage-orders] Grant failed:", grantErr.message);
+        return json({ success: false, error: "Could not grant VIP access." }, 500);
+      }
+
+      await supabaseAdmin.from("user_subscriptions").insert({
+        user_id: targetId,
+        plan_id: planId,
+        order_id: null,
+        status: "active",
+        starts_at: new Date().toISOString(),
+        expires_at: expiresAt,
+      });
+
+      return json({ success: true, userId: targetId, isPremium: true, planId, expiresAt });
     }
 
     if (action !== "approve" && action !== "reject") {
-      return new Response(JSON.stringify({ error: "Invalid action" }), {
-        status: 400,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
+      return json({ error: "Invalid action" }, 400);
     }
 
     const orderId = String(body?.orderId || "");
