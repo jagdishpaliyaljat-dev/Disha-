@@ -2,6 +2,7 @@ import { supabase } from "../../lib/supabase";
 import confetti from "canvas-confetti";
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
+import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
 
 import {
   buildCashfreeReturnUrl,
@@ -254,10 +255,52 @@ export async function initiateCashfreePayment(
         : "सुरक्षित इन-ऐप पेमेंट विंडो खुल रही है..."
     );
 
-    // 2. Launch Cashfree in-app checkout directly using Cashfree Web SDK V3.
-    // cashfree.checkout({ paymentSessionId, redirectTarget: "_modal" }) opens the
-    // Cashfree PG modal seamlessly right inside the app (no redirect / no external browser).
+    // 2. Launch Cashfree native Android checkout or in-app Web SDK modal.
     try {
+      // 2A. On native Android: Use official Cashfree native Android Capacitor plugin!
+      // This uses CFPaymentGatewayService directly with native activities, avoiding all
+      // "https://localhost/ is not enabled or approved" domain whitelisting errors.
+      if (Capacitor.isNativePlatform() && CFPaymentGateway) {
+        const envString = mode === "sandbox" ? "SANDBOX" : "PRODUCTION";
+        const themeConfig = {
+          navigationBarBackgroundColor: "#7045D8",
+          navigationBarTextColor: "#FFFFFF",
+        };
+
+        if (isAutoPay && subscriptionSessionId) {
+          onStatusUpdate?.("ready_to_pay", "सुरक्षित UPI AutoPay विंडो खुल रही है...");
+          const res = await CFPaymentGateway.doSubscriptionPayment({
+            session: {
+              environment: envString,
+              subscription_id: subscriptionId,
+              subscription_session_id: subscriptionSessionId,
+            },
+            theme: themeConfig,
+          } as any);
+
+          if (res?.error) {
+            console.warn("[Cashfree Native] Subscription error/cancel:", res.error);
+          }
+          return { success: true, orderId, subscriptionId, isAutoPay };
+        } else if (paymentSessionId) {
+          onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट विंडो खुल रही है...");
+          const res = await CFPaymentGateway.doWebCheckoutPayment({
+            session: {
+              environment: envString,
+              orderID: orderId,
+              payment_session_id: paymentSessionId,
+            },
+            theme: themeConfig,
+          } as any);
+
+          if (res?.error) {
+            console.warn("[Cashfree Native] Checkout error/cancel:", res.error);
+          }
+          return { success: true, orderId, isAutoPay };
+        }
+      }
+
+      // 2B. On Web browser: Load Cashfree JS SDK V3 modal
       const cashfree = await loadCashfreeSdk(mode).catch((err) => {
         console.warn("[Cashfree] Failed to load Cashfree SDK script:", err);
         return null;
@@ -283,7 +326,7 @@ export async function initiateCashfreePayment(
         }
       }
 
-      // Fallback: If SDK failed to load (e.g. offline / CDN blocked), use hosted checkout or browser
+      // 2C. Fallback: Hosted checkout bridge on verified public domain
       const fallbackUrl = isAutoPay
         ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
         : getDirectCashfreeCheckoutUrl(paymentSessionId, mode);

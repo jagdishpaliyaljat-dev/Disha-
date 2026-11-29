@@ -2,10 +2,20 @@
 import { describe, test, expect, beforeEach, vi } from "vitest";
 import * as cashfreeService from "../src/services/payment/cashfreeService";
 import { Capacitor } from "@capacitor/core";
+import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
 
 // Mock canvas-confetti
 vi.mock("canvas-confetti", () => ({
   default: vi.fn(),
+}));
+
+// Mock native Cashfree Capacitor plugin
+vi.mock("capacitor-plugin-cashfree-pg", () => ({
+  CFPaymentGateway: {
+    doWebCheckoutPayment: vi.fn().mockResolvedValue({ orderID: "DPYQ_TEST_123" }),
+    doSubscriptionPayment: vi.fn().mockResolvedValue({ orderID: "DPYQ_AUTOPAY_123" }),
+    doUPIPayment: vi.fn().mockResolvedValue({ orderID: "DPYQ_TEST_123" }),
+  },
 }));
 
 // Mock Supabase
@@ -46,16 +56,8 @@ describe("In-App Cashfree Checkout Flow", () => {
     vi.clearAllMocks();
   });
 
-  test("initiateCashfreePayment launches Cashfree JS SDK in-app modal on native platform", async () => {
+  test("initiateCashfreePayment launches native Cashfree Android plugin on native platform", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
-
-    const mockCheckout = vi.fn().mockReturnValue(
-      Promise.resolve({ paymentDetails: { paymentMessage: "Payment finished" } })
-    );
-
-    window.Cashfree = vi.fn().mockImplementation(() => ({
-      checkout: mockCheckout,
-    }));
 
     const statusUpdates: string[] = [];
     const res = await cashfreeService.initiateCashfreePayment(
@@ -68,22 +70,19 @@ describe("In-App Cashfree Checkout Flow", () => {
 
     expect(res.success).toBe(true);
     expect(res.orderId).toBe("DPYQ_TEST_123");
-    expect(mockCheckout).toHaveBeenCalledWith(
+    expect(CFPaymentGateway.doWebCheckoutPayment).toHaveBeenCalledWith(
       expect.objectContaining({
-        paymentSessionId: "session_test_456",
-        redirectTarget: "_modal",
+        session: expect.objectContaining({
+          payment_session_id: "session_test_456",
+          orderID: "DPYQ_TEST_123",
+          environment: "PRODUCTION",
+        }),
       })
     );
   });
 
-  test("initiateCashfreePayment launches in-app subscriptionsCheckout for AutoPay on native platform", async () => {
+  test("initiateCashfreePayment launches native doSubscriptionPayment for AutoPay on native platform", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
-
-    const mockSubsCheckout = vi.fn().mockReturnValue(Promise.resolve({ redirect: true }));
-
-    window.Cashfree = vi.fn().mockImplementation(() => ({
-      subscriptionsCheckout: mockSubsCheckout,
-    }));
 
     // Mock create-cashfree-order returning an AutoPay plan
     const { supabase } = await import("../src/lib/supabase");
@@ -106,10 +105,13 @@ describe("In-App Cashfree Checkout Flow", () => {
 
     expect(res.success).toBe(true);
     expect(res.orderId).toBe("DPYQ_AUTOPAY_123");
-    expect(mockSubsCheckout).toHaveBeenCalledWith(
+    expect(CFPaymentGateway.doSubscriptionPayment).toHaveBeenCalledWith(
       expect.objectContaining({
-        subsSessionId: "sub_sess_789",
-        redirectTarget: "_modal",
+        session: expect.objectContaining({
+          subscription_id: "sub_123",
+          subscription_session_id: "sub_sess_789",
+          environment: "PRODUCTION",
+        }),
       })
     );
   });
