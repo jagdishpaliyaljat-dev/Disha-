@@ -192,7 +192,7 @@
           var checkCount = 0;
           var interval = setInterval(function() {
             checkCount++;
-            if (window.Cashfree || checkCount > 15) {
+            if (window.Cashfree || checkCount > 30) {
               clearInterval(interval);
               launchCheckout();
             }

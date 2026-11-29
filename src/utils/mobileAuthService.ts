@@ -409,8 +409,7 @@ export const registerMobileDeepLinkListener = (
 
         const isPaymentCallback =
           incomingUrl.includes('payment-callback') ||
-          incomingUrl.includes('order_id=') ||
-          incomingUrl.includes('subscription_id=');
+          incomingUrl.includes('payment-return.html');
 
         const isAuthUrl =
           !incomingUrl.includes('payment-callback') &&
@@ -463,7 +462,10 @@ export const checkLaunchUrlForAuth = async (
     const launchUrl = await CapacitorApp.getLaunchUrl();
     if (launchUrl?.url) {
       console.info('[MobileAuth] App launched with URL:', launchUrl.url);
-      if (launchUrl.url.includes('order_id=') || launchUrl.url.includes('subscription_id=')) {
+      if (
+        launchUrl.url.includes('payment-callback') ||
+        launchUrl.url.includes('payment-return.html')
+      ) {
         const orderMatch = launchUrl.url.match(/order_id=([^&]+)/);
         const subMatch = launchUrl.url.match(/subscription_id=([^&]+)/);
         const orderId = orderMatch ? decodeURIComponent(orderMatch[1]) : null;

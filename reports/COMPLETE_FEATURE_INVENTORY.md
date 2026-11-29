@@ -47,7 +47,7 @@ The Student App delivers Rajasthan civil service and competitive exam preparatio
 | S21 | **Gamification: Achievements & Badges** | **Unused** | None (Unmounted) | `src/data/engagement.ts` | None | Defines `ACHIEVEMENTS` (First Step, Century Maker, Consistency, Precision Master), `DAILY_GOALS`, and `MOTIVATIONAL_QUOTES`. Code exists but is never imported or rendered in any tab. |
 | S22 | **PWA Automatic Install Prompt Hook** | **Unused** | None (Unmounted) | `src/hooks/usePWAInstall.ts` | `beforeinstallprompt` event | Hook designed to manage PWA installation prompt banners. Unimported in `src/`. App relies on standard browser banner. |
 | S23 | **Modal State Orchestration Hook** | **Unused** | None (Unmounted) | `src/hooks/useModalState.ts` | None | Dedicated hook for managing modal open/close states. Unused; `App.tsx` instead maintains 20 disparate `useState` booleans. |
-| S24 | **Monetization & Payment UI** | **Obsolete** | Dead code | `public/assets/payment-logos/` (5 SVGs) | `firestore.rules` (`paymentSubmissions`, etc.) | Leftover assets from abandoned Cashfree payment prototype. DISHA 20-20 is 100% free; no payment UI exists. |
+| S24 | **Monetization & Payment UI (Cashfree + UPI)** | **Working** *(added after this inventory)* | Premium upgrade CTA → `PremiumUpgradeModal` | `src/components/payment/PremiumUpgradeModal.tsx`, `src/services/payment/cashfreeService.ts`, `src/services/payment/upiPaymentService.ts`, `public/checkout.html` | Supabase Edge Functions (`create-cashfree-order`, `verify-cashfree-order`, `cashfree-webhook`, `cashfree-subscription`, `admin-manage-orders`) + `app_settings` | **Historical note:** this 15 Nov 2026 inventory called payment an abandoned prototype and the app "100% free" — that is no longer true. Cashfree one-time orders (₹10 monthly / ₹149 yearly / ₹249 lifetime), ₹1/7-day UPI AutoPay trial and manual UPI QR + UTR approval are implemented; VIP unlock is server-verified only. See `docs/PAYMENT_GATEWAY_AUDIT_REPORT.md` for live status. |
 
 ---
 
@@ -106,7 +106,12 @@ Total Features Cataloged: 60
   └── Obsolete (Legacy Prototype):      2  (3.3%)
 ```
 
+> **Historical snapshot:** the counts above describe the 15 Nov 2026 audit.
+> S24 (payment) was classified "Obsolete" then, but payments have since been
+> implemented as a live Cashfree + UPI system on Supabase — see the updated S24
+> row and `docs/PAYMENT_GATEWAY_AUDIT_REPORT.md`.
+
 ### Critical Findings:
 1. **Zero Broken Core User Workflows:** All 20 student features and 31 core administrative features mount and operate without unhandled exceptions.
 2. **High Duplication in Ingestion and Observability:** Question ingestion is split across 5 separate modalities (10,500+ LOC combined), and system health monitoring is split across 8 fragmented sub-widgets (1,400+ LOC combined).
-3. **Ghost Modules:** `engagement.ts` (gamification), `SitemapManagerModal.tsx`, `UTMLinkBuilder.tsx`, `useModalState.ts`, and payment assets represent dead weight that can be cleanly pruned or activated.
+3. **Ghost Modules:** `engagement.ts` (gamification), `SitemapManagerModal.tsx`, `UTMLinkBuilder.tsx`, `useModalState.ts`, and (historically) legacy payment assets represent dead weight that can be cleanly pruned or activated. Payment is no longer a prototype — see the updated S24 row for the live Cashfree + UPI system.

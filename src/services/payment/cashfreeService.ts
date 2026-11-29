@@ -113,6 +113,22 @@ export function openCashfreeHostedCheckout(paymentSessionId: string, mode: "prod
   form.submit();
 }
 
+export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
+  if (!url) return;
+  try {
+    await Browser.open({
+      url,
+      windowName: "_blank",
+      presentationStyle: "popover",
+    });
+  } catch (err) {
+    console.warn("[Cashfree] openCashfreeCheckoutUrl fallback to window.open:", err);
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank");
+    }
+  }
+}
+
 /**
  * Initiates complete Cashfree checkout flow:
  * 1. Calls Edge function to create order & get paymentSessionId
@@ -129,6 +145,7 @@ export async function initiateCashfreePayment(
   subscriptionId?: string;
   isAutoPay?: boolean;
   isPremium?: boolean;
+  checkoutUrl?: string;
   error?: string;
 }> {
   try {
@@ -190,7 +207,7 @@ export async function initiateCashfreePayment(
     );
 
     // 2. Launch Cashfree checkout.
-    // Native Android/iOS: use Chrome Custom Tab for fast, 100% reliable in-app checkout.
+    // Native Android/iOS: open in Chrome Custom Tab / secure browser sheet.
     // This bypasses Cashfree closed-source SDK's sideloaded packageinstaller block,
     // ensuring identical, flawless payment experience as the website on all Android devices!
     if (Capacitor.isNativePlatform()) {
@@ -198,35 +215,28 @@ export async function initiateCashfreePayment(
         ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
         : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
 
-      try {
-        onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट पेज खोला जा रहा है...");
-        let finishedListener: any = null;
-        finishedListener = await Browser.addListener("browserFinished", async () => {
-          try { finishedListener?.remove?.(); } catch (_) {}
-          onStatusUpdate?.("verifying", "पेमेंट सत्यापन किया जा रहा है...");
-          try {
-            if (await verifyAfterCheckout()) {
-              onStatusUpdate?.("success", "VIP पास सक्रिय हो गया! 🎉");
-            } else {
-              onStatusUpdate?.("ready_to_pay", "पेमेंट विंडो बंद हो गई। 'भुगतान सत्यापित करें' दबाएं।");
-            }
-          } catch (_) {
-            onStatusUpdate?.("ready_to_pay", "पेमेंट सत्यापन में देरी। 'भुगतान सत्यापित करें' दबाएं।");
-          }
-        });
+      onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट पेज खोला जा रहा है...");
 
+      try {
         await Browser.open({
           url: checkoutBridgeUrl,
           windowName: "_blank",
           presentationStyle: "popover",
         });
-
-        return { success: true, orderId, subscriptionId, isAutoPay };
       } catch (browserErr) {
         console.warn("[Cashfree] Browser.open error, opening via system browser:", browserErr);
-        window?.open?.(checkoutBridgeUrl, "_system");
-        return { success: true, orderId, subscriptionId, isAutoPay };
+        if (typeof window !== "undefined") {
+          window.open(checkoutBridgeUrl, "_blank");
+        }
       }
+
+      return {
+        success: true,
+        orderId,
+        subscriptionId,
+        isAutoPay,
+        checkoutUrl: checkoutBridgeUrl,
+      };
     }
 
     // Web (configured public domain): use the official SDK. AutoPay mandates

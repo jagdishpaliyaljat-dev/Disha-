@@ -172,16 +172,16 @@
 
 ---
 
-### TD-12: Abandoned Payment System Residue
+### TD-12: Legacy Firestore Payment Residue (live payments now on Supabase)
 - **Category:** Schema & Asset Hygiene
 - **Severity:** **MEDIUM**
 - **Affected Files:**
   - `public/assets/payment-logos/` (5 SVGs)
   - `firestore.rules` (6 payment rules: `paymentSubmissions`, `payment_orders`, `payment_events`, `premiumPlans`, `subscriptions`, `user_subscriptions`)
   - `src/server/backupEngine.ts` (3 collection backup entries)
-- **Root Cause:** An earlier phase prototyped Cashfree payment integration before the decision was solidified to keep DISHA 20-20 100% free and open.
-- **Blast Radius:** Misleading artifacts in security rules and public assets.
-- **Remediation Strategy:** Delete payment SVGs, remove payment rules from `firestore.rules`, remove payment collections from `backupEngine.ts`.
+- **Root Cause:** Historical note (register dated 15 Nov 2026): an earlier phase prototyped Cashfree payments in Firestore. That prototype was abandoned, but payments are **no longer abandoned** — the current system uses Supabase/Postgres with Cashfree one-time orders plus UPI AutoPay (₹1/7-day trial, ₹10 monthly recurring) and manual UPI QR + UTR approval. Only the old Firestore rules/backup entries and logo SVGs are residue.
+- **Blast Radius:** Misleading artifacts in security rules and public assets; these must not be confused with the live Supabase payment tables/functions.
+- **Remediation Strategy:** Delete the legacy payment SVGs, remove the 6 legacy payment rules from `firestore.rules`, remove the legacy payment collections from `backupEngine.ts`; keep all Supabase payment code/tables. See `docs/PAYMENT_GATEWAY_AUDIT_REPORT.md` for live status.
 - **Estimated Effort:** 1 hour
 
 ---

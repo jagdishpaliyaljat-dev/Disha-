@@ -23,6 +23,7 @@ import {
 } from "../../services/payment/premiumConfigService";
 import {
   initiateCashfreePayment,
+  openCashfreeCheckoutUrl,
   verifyCashfreeOrder,
   verifyCashfreeSubscription,
   triggerSuccessCelebration,
@@ -114,6 +115,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   const [cashfreeOrderId, setCashfreeOrderId] = useState("");
   const [cashfreeSubscriptionId, setCashfreeSubscriptionId] = useState("");
   const [cashfreeIsAutoPay, setCashfreeIsAutoPay] = useState(false);
+  const [lastCheckoutUrl, setLastCheckoutUrl] = useState("");
   const [isRestoring, setIsRestoring] = useState(false);
 
   // Secondary UPI QR modal state
@@ -248,6 +250,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     }
 
     if (res.orderId) setCashfreeOrderId(res.orderId);
+    if (res.checkoutUrl) setLastCheckoutUrl(res.checkoutUrl);
     setCashfreeSubscriptionId(res.subscriptionId || "");
     setCashfreeIsAutoPay(Boolean(res.isAutoPay));
     setStatus("ready_to_pay");
@@ -568,27 +571,74 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
           {/* Prominent Full-Width Subscription CTA Button */}
           <div className="w-full z-10 mt-auto">
-            <button
-              type="button"
-              onClick={handlePrimaryAction}
-              disabled={isBusy}
-              className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {isBusy ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>कृपया प्रतीक्षा करें...</span>
-                </>
-              ) : status === "ready_to_pay" &&
-                (cashfreeOrderId || cashfreeSubscriptionId) ? (
-                <>
-                  <RefreshCw className="w-4 h-4 text-white" />
-                  <span>भुगतान सत्यापित करें (Verify)</span>
-                </>
-              ) : (
-                <span>Get Full Access</span>
-              )}
-            </button>
+            {status === "ready_to_pay" && (cashfreeOrderId || cashfreeSubscriptionId) ? (
+              <div className="flex flex-col gap-2 w-full">
+                {lastCheckoutUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("medium");
+                      playClickSound();
+                      openCashfreeCheckoutUrl(lastCheckoutUrl);
+                    }}
+                    className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-emerald-500 via-teal-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_20px_rgba(16,185,129,0.35)] border border-emerald-300/30 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <ExternalLink className="w-4 h-4 text-white" />
+                    <span>पेमेंट पेज खोलें (Open Payment Page)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleVerifyPayment}
+                  disabled={isBusy}
+                  className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <span>सत्यापित हो रहा है...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4 text-white" />
+                      <span>भुगतान सत्यापित करें (Verify)</span>
+                    </>
+                  )}
+                </button>
+                <div className="text-center mt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("idle");
+                      setCashfreeOrderId("");
+                      setCashfreeSubscriptionId("");
+                      setLastCheckoutUrl("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    className="text-[11px] text-purple-300/60 hover:text-purple-200 transition-colors cursor-pointer"
+                  >
+                    अन्य प्लान चुनें या दोबारा प्रयास करें
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePrimaryAction}
+                disabled={isBusy}
+                className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isBusy ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>कृपया प्रतीक्षा करें...</span>
+                  </>
+                ) : (
+                  <span>Get Full Access</span>
+                )}
+              </button>
+            )}
 
             {/* Optional subtle UPI QR option for students without card/app */}
             {gateway?.upi?.enabled && (

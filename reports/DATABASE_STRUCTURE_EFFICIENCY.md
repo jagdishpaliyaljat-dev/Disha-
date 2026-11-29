@@ -14,7 +14,7 @@ DISHA 20-20 relies on a hybrid persistence model: **Google Cloud Firestore** as 
 This audit evaluates the database layer across 4 critical vectors:
 1. **Firestore Collection & Schema Hygiene:** Blueprint declaration vs actual collections in `firestore.rules`.
 2. **Schema Drift & Field Redundancy:** Divergent property naming across question entities (`table` vs `tableData`, `matchTable` vs `matchData`).
-3. **Ghost Collections & Legacy Residue:** Dead payment schemas and duplicated camelCase/snake_case collection names.
+3. **Ghost Collections & Legacy Residue:** Legacy Firestore payment schemas (live payments now use Supabase) and duplicated camelCase/snake_case collection names.
 4. **Client-Side Caching & Read/Write Amplification:** Efficacy of IndexedDB V5 and `studentWriteBuffer.ts` in preventing quota depletion.
 
 ---
@@ -42,9 +42,16 @@ In several evolutionary phases, collections were re-implemented with differing c
 
 ---
 
-## 2. Ghost Collection Residue: Abandoned Payment System
+## 2. Legacy Firestore Payment Residue vs. Current Supabase Payments
 
-In earlier prototyping phases, a commercial Cashfree payment gateway was explored before DISHA 20-20 committed to being 100% free and open-source. The payment logic was removed from the frontend UI, but **6 distinct payment collection rules and backup entries remain in the repository**:
+> **Historical note (audit dated 15 Nov 2026):** this section originally
+> described payment as abandoned and the app as 100% free. That is no longer
+> accurate: Cashfree one-time orders, UPI AutoPay and manual UPI QR/UTR approval
+> are now implemented on **Supabase/Postgres** (`orders`,
+> `cashfree_subscriptions`, `cashfree_subscription_charges` plus Edge Functions),
+> not in Firestore. See `docs/PAYMENT_GATEWAY_AUDIT_REPORT.md` for live status.
+
+In earlier prototyping phases, a Cashfree gateway was explored in Firestore before payments moved to Supabase. The old Firestore payment collections are no longer used by the frontend, but **6 distinct legacy payment collection rules and backup entries remain in the repository**:
 
 ```
 Ghost Collections in firestore.rules & backupEngine.ts:
@@ -57,9 +64,9 @@ Ghost Collections in firestore.rules & backupEngine.ts:
 ```
 
 ### Finding:
-- Zero components in `src/` create or query these collections.
+- Zero components in `src/` create or query **these legacy Firestore collections**; live payment data lives in Supabase tables (`orders`, `cashfree_subscriptions`, `cashfree_subscription_charges`).
 - However, `firestore.rules` actively compiles and validates these 6 blocks (over 120 lines of rules), and `src/server/backupEngine.ts` still attempts to query and back them up on scheduled jobs, causing empty read requests.
-- **Recommendation:** Prune all 6 payment rule blocks from `firestore.rules` and remove them from `backupEngine.ts`.
+- **Recommendation:** Prune all 6 **legacy Firestore** payment rule blocks from `firestore.rules` and remove them from `backupEngine.ts`. Do **not** remove the live Supabase payment tables/functions.
 
 ---
 
