@@ -1,8 +1,8 @@
 import http from 'http';
 
 process.env.VERCEL = '1';
-process.env.CASHFREE_CLIENT_ID = 'TEST10609385025f1ca8f79f4c3a77bd58390601';
-process.env.CASHFREE_CLIENT_SECRET = 'cfsk_ma_test_90e3ab7b8b2e1bf3c88fd36f2bca5c16_021966a3';
+process.env.CASHFREE_CLIENT_ID = process.env.CASHFREE_CLIENT_ID || '';
+process.env.CASHFREE_CLIENT_SECRET = process.env.CASHFREE_CLIENT_SECRET || '';
 process.env.CASHFREE_ENV = 'sandbox';
 
 interface TestResult {

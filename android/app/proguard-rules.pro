@@ -5,12 +5,29 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# ==============================================================================
+# Cashfree Android SDK & Capacitor Plugin ProGuard Rules
+# ==============================================================================
+-keep class com.cashfree.** { *; }
+-dontwarn com.cashfree.**
+
+-keep class com.ionicframework.capacitor.cashfree.** { *; }
+-dontwarn com.ionicframework.capacitor.cashfree.**
+
+# Keep Capacitor Plugin classes and methods for JavaScript-Java reflection bridge
+-keep class * extends com.getcapacitor.Plugin {
+    public <methods>;
+}
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod public *;
+}
+
+# Android Netbanking & UPI deep link callbacks
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class androidx.browser.customtabs.** { *; }
+-dontwarn androidx.browser.customtabs.**
+
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

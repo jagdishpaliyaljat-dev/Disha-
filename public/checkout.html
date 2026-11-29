@@ -137,64 +137,47 @@
         }
 
         function launchCheckout() {
-          if (window.Cashfree) {
-            try {
-              var cashfree = window.Cashfree({ mode: mode });
-              // Mandates MUST use the subscription session, not a payment session.
-              if (isAutoPay && typeof cashfree.subscriptionsCheckout === "function") {
-                cashfree.subscriptionsCheckout({
-                  subsSessionId: sessionId,
-                  redirectTarget: "_self"
-                });
-                return;
-              }
-              if (!isAutoPay && typeof cashfree.checkout === "function") {
-                cashfree.checkout({
-                  paymentSessionId: sessionId,
-                  redirectTarget: "_self"
-                });
-                return;
-              }
-            } catch (sdkErr) {
-              console.warn("Cashfree checkout error:", sdkErr);
+          if (!window.Cashfree) {
+            return false;
+          }
+          try {
+            var cashfree = window.Cashfree({ mode: mode });
+            if (isAutoPay && typeof cashfree.subscriptionsCheckout === "function") {
+              cashfree.subscriptionsCheckout({
+                subsSessionId: sessionId,
+                redirectTarget: "_self"
+              });
+              return true;
             }
+            if (!isAutoPay && typeof cashfree.checkout === "function") {
+              cashfree.checkout({
+                paymentSessionId: sessionId,
+                redirectTarget: "_self"
+              });
+              return true;
+            }
+          } catch (sdkErr) {
+            console.error("Cashfree checkout error:", sdkErr);
+            fail("पेमेंट लोड नहीं हो सका", "कृपया नीचे दिए बटन से दोबारा प्रयास करें या UPI QR विकल्प चुनें।");
+            var fb = document.getElementById("fallback-action");
+            if (fb) fb.style.display = "block";
+            return true;
           }
-
-          if (!isAutoPay) {
-            // One-time orders have a safe direct POST fallback.
-            var form = document.createElement("form");
-            form.method = "POST";
-            form.action = mode === "sandbox" || mode === "test"
-              ? "https://sandbox.cashfree.com/pg/view/sessions/checkout"
-              : "https://api.cashfree.com/pg/view/sessions/checkout";
-            form.target = "_self";
-            var inp = document.createElement("input");
-            inp.type = "hidden";
-            inp.name = "payment_session_id";
-            inp.value = sessionId;
-            form.appendChild(inp);
-            document.body.appendChild(form);
-            form.submit();
-            return;
-          }
-
-          // Subscription sessions have NO direct-POST fallback. Offer a retry.
-          var fb = document.getElementById("fallback-action");
-          if (fb) fb.style.display = "block";
-          var note = document.getElementById("checkout-note");
-          if (note) note.textContent = "AutoPay पेज लोड नहीं हो सका। नीचे दिए बटन से दोबारा प्रयास करें।";
+          return false;
         }
 
-        // Wait for SDK script to load if not already ready
-        if (window.Cashfree) {
-          launchCheckout();
-        } else {
+        // Wait for SDK script to load and launch checkout
+        if (!launchCheckout()) {
           var checkCount = 0;
           var interval = setInterval(function() {
             checkCount++;
-            if (window.Cashfree || checkCount > 30) {
+            if (launchCheckout() || checkCount > 50) {
               clearInterval(interval);
-              launchCheckout();
+              if (!window.Cashfree && checkCount > 50) {
+                fail("इंटरनेट धीमा है", "कैशफ्री गेटवे लोड होने में समय लग रहा है। कृपया पेज रीलोड करें।");
+                var fb = document.getElementById("fallback-action");
+                if (fb) fb.style.display = "block";
+              }
             }
           }, 100);
         }

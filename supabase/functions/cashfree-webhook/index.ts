@@ -89,6 +89,43 @@ function json(body: unknown, status: number, cors: Record<string, string>): Resp
   });
 }
 
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Stable fingerprint: same logical event always maps to the same key. */
+async function eventFingerprint(eventType: string, orderId: string, paymentId: string, rawBody: string): Promise<string> {
+  const basis = paymentId
+    ? eventType + "|" + orderId + "|" + paymentId
+    : eventType + "|" + orderId + "|" + (await sha256Hex(rawBody));
+  return sha256Hex(basis);
+}
+
+/** Claim an event. Duplicate fingerprints return isNew=false; real errors are surfaced. */
+async function claimEvent(db: any, fingerprint: string, eventType: string, orderId: string, paymentId: string, payload: unknown): Promise<{ isNew: boolean; error?: string }> {
+  const { error } = await db.from("cashfree_webhook_events").insert({
+    event_fingerprint: fingerprint,
+    event_type: eventType || null,
+    order_id: orderId || null,
+    payment_id: paymentId || null,
+    payload: payload as any,
+    processing_status: "RECEIVED",
+  });
+  if (!error) return { isNew: true };
+  if (String((error as any).code) === "23505") return { isNew: false }; // unique violation = duplicate
+  return { isNew: false, error: error.message };
+}
+
+async function finishEvent(db: any, fingerprint: string, status: string, error?: string | null): Promise<void> {
+  if (!fingerprint) return;
+  await db.from("cashfree_webhook_events").update({
+    processing_status: status,
+    processing_error: error ? String(error).slice(0, 2000) : null,
+    processed_at: new Date().toISOString(),
+  }).eq("event_fingerprint", fingerprint);
+}
+
 function baseUrlFor(cashfreeEnv: string): string {
   return cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
     ? "https://sandbox.cashfree.com/pg"
@@ -98,7 +135,7 @@ function baseUrlFor(cashfreeEnv: string): string {
 function orderHeaders(appId: string, secret: string): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "x-api-version": "2023-08-01",
+    "x-api-version": "2025-01-01",
     "x-client-id": appId,
     "x-client-secret": secret,
   };
@@ -320,31 +357,19 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Method not allowed" }, 405, cors);
   }
 
+  let webhookFingerprint = "";
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
-    // ---- 1. Secret (env first, service-role DB fallback) ----
-    let cashfreeSecret = Deno.env.get("CASHFREE_SECRET_KEY") || "";
+    // ---- 1. Secret (strictly from Deno.env) ----
+    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
+    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
-    let cashfreeAppId = Deno.env.get("CASHFREE_APP_ID") || "";
 
     if (!cashfreeSecret) {
-      const { data: gwRow } = await supabaseAdmin
-        .from("app_settings")
-        .select("value")
-        .eq("key", "payment_gateway_config")
-        .maybeSingle();
-      cashfreeSecret = (gwRow?.value?.cashfree?.secretKey || "").trim();
-      cashfreeAppId = (gwRow?.value?.cashfree?.appId || "").trim();
-      if (gwRow?.value?.cashfree?.environment) {
-        cashfreeEnv = String(gwRow.value.cashfree.environment).toUpperCase();
-      }
-    }
-
-    if (!cashfreeSecret) {
-      console.error("[Cashfree Webhook] Secret not configured");
+      console.error("[Cashfree Webhook] CASHFREE_SECRET_KEY not configured in Supabase secrets");
       return json({ error: "Webhook secret not configured" }, 500, cors);
     }
 
@@ -372,12 +397,40 @@ Deno.serve(async (req: Request) => {
     const eventType = String(payload.type || payload.event || "").toUpperCase();
     console.log("[Cashfree Webhook] event:", eventType);
 
+    // ---- Idempotency ledger: claim this logical event before any state change ----
+    const evtOrderId = String(payload.data?.order?.order_id || payload.orderId || payload.order_id || "");
+    const evtPaymentId = payload.data?.payment?.cf_payment_id != null
+      ? String(payload.data.payment.cf_payment_id)
+      : String(payload.paymentId || "");
+    webhookFingerprint = await eventFingerprint(eventType, evtOrderId, evtPaymentId, rawBody);
+    const claim = await claimEvent(supabaseAdmin, webhookFingerprint, eventType, evtOrderId, evtPaymentId, payload);
+    if (claim.error) {
+      console.error("[Cashfree Webhook] event ledger failed:", claim.error);
+      return json({ error: "Event ledger unavailable" }, 500, cors);
+    }
+    if (!claim.isNew) {
+      console.log("[Cashfree Webhook] duplicate event skipped:", webhookFingerprint.slice(0, 16));
+      return json({ status: "duplicate" }, 200, cors);
+    }
+
+    // Every processing return is routed through done() so the ledger is finalised.
+    const done = async (body: unknown, status: number, c: Record<string, string>): Promise<Response> => {
+      const failed = status >= 500 || status === 409;
+      await finishEvent(supabaseAdmin, webhookFingerprint, failed ? "ERROR" : "PROCESSED", failed ? "HTTP " + status : null);
+      return json(body, status, c);
+    };
+    const doneResponse = async (response: Response): Promise<Response> => {
+      const failed = response.status >= 500 || response.status === 409;
+      await finishEvent(supabaseAdmin, webhookFingerprint, failed ? "ERROR" : "PROCESSED", failed ? "HTTP " + response.status : null);
+      return response;
+    };
+
     // ---- 3. Subscription lifecycle events ----
     if (eventType.startsWith("SUBSCRIPTION_")) {
       const response = await handleSubscriptionEvent(
         payload, eventType, supabaseAdmin, cashfreeAppId, cashfreeSecret, cashfreeEnv, cors
       );
-      if (response) return response;
+      if (response) return await doneResponse(response);
     }
 
     // ---- 4. Ordinary one-time payment events ----
@@ -389,12 +442,35 @@ Deno.serve(async (req: Request) => {
       || String(payload.data?.payment?.payment_status || payload.txStatus || "").toUpperCase() === "SUCCESS"
       || String(payload.data?.order?.order_status || "").toUpperCase() === "PAID";
 
+    const isFailed = [
+      "PAYMENT_FAILED_WEBHOOK", "PAYMENT.FAILED", "PAYMENT_FAILED",
+      "ORDER.FAILED", "ORDER_FAILED"
+    ].includes(eventType) || String(payload.data?.payment?.payment_status || "").toUpperCase() === "FAILED";
+
+    const isUserDropped = [
+      "PAYMENT_USER_DROPPED_WEBHOOK", "PAYMENT.USER_DROPPED", "PAYMENT_USER_DROPPED"
+    ].includes(eventType) || String(payload.data?.payment?.payment_status || "").toUpperCase() === "USER_DROPPED";
+
+    if (isFailed || isUserDropped) {
+      if (typeof orderId === "string" && /^[A-Za-z0-9_-]{4,80}$/.test(orderId)) {
+        await supabaseAdmin
+          .from("orders")
+          .update({
+            status: isUserDropped ? "USER_DROPPED" : "FAILED",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("order_id", orderId)
+          .in("status", ["PENDING", "PENDING_VERIFICATION"]);
+      }
+      return await done({ status: isUserDropped ? "user_dropped" : "failed", orderId }, 200, cors);
+    }
+
     if (!isSuccess) {
-      return json({ status: "ignored" }, 200, cors);
+      return await done({ status: "ignored" }, 200, cors);
     }
 
     if (typeof orderId !== "string" || !/^[A-Za-z0-9_-]{4,80}$/.test(orderId)) {
-      return json({ error: "Invalid order reference" }, 400, cors);
+      return await done({ error: "Invalid order reference" }, 400, cors);
     }
 
     // Trust ONLY the stored order; never payload userId/planId.
@@ -406,7 +482,7 @@ Deno.serve(async (req: Request) => {
 
     if (orderErr || !dbOrder?.user_id) {
       console.error("[Cashfree Webhook] No stored order for:", orderId);
-      return json({ error: "Order not found" }, 500, cors);
+      return await done({ error: "Order not found" }, 500, cors);
     }
 
     const cfResponse = await fetch(`${baseUrlFor(cashfreeEnv)}/orders/${encodeURIComponent(orderId)}`, {
@@ -417,13 +493,13 @@ Deno.serve(async (req: Request) => {
 
     if (!cfResponse.ok || cfOrder.order_status !== "PAID") {
       console.error("[Cashfree Webhook] Gateway does not confirm PAID status for:", orderId);
-      return json({ error: "Payment not confirmed by gateway" }, 409, cors);
+      return await done({ error: "Payment not confirmed by gateway" }, 409, cors);
     }
 
     const paidAmount = Number(cfOrder.order_amount);
     if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(dbOrder.amount)) > 1) {
       console.error("[Cashfree Webhook] Amount mismatch for:", orderId);
-      return json({ error: "Amount mismatch" }, 409, cors);
+      return await done({ error: "Amount mismatch" }, 409, cors);
     }
 
     const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
@@ -439,13 +515,16 @@ Deno.serve(async (req: Request) => {
 
     if (rpcErr) {
       console.error("[Cashfree Webhook] Activation failed for:", orderId, rpcErr.message);
-      return json({ error: "Activation failed" }, 500, cors);
+      return await done({ error: "Activation failed" }, 500, cors);
     }
 
     console.log("[Cashfree Webhook] Activated order:", orderId);
-    return json({ status: "ok" }, 200, cors);
+    return await done({ status: "ok" }, 200, cors);
   } catch (err: any) {
     console.error("[Cashfree Webhook] Error:", err?.message || err);
+    if (webhookFingerprint) {
+      try { await finishEvent(createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""), webhookFingerprint, "ERROR", err?.message || String(err)); } catch {}
+    }
     return json({ error: "Internal server error" }, 500, cors);
   }
 });

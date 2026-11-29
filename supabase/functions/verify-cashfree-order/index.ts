@@ -100,27 +100,30 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ---- 3. Gateway credentials ----
-    let cashfreeAppId = Deno.env.get("CASHFREE_APP_ID") || "";
-    let cashfreeSecret = Deno.env.get("CASHFREE_SECRET_KEY") || "";
+    // ---- 3. Gateway credentials (strictly from Deno.env) ----
+    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
     if (!cashfreeAppId || !cashfreeSecret) {
-      const { data: gwRow } = await supabaseAdmin
-        .from("app_settings")
-        .select("value")
-        .eq("key", "payment_gateway_config")
-        .maybeSingle();
-      cashfreeAppId = (gwRow?.value?.cashfree?.appId || "").trim();
-      cashfreeSecret = (gwRow?.value?.cashfree?.secretKey || "").trim();
-      if (gwRow?.value?.cashfree?.environment) {
-        cashfreeEnv = String(gwRow.value.cashfree.environment).toUpperCase();
-      }
+      console.error("[verify-cashfree-order] CASHFREE_APP_ID or CASHFREE_SECRET_KEY is missing from Supabase secrets.");
+      return new Response(JSON.stringify({ error: "Payment gateway credentials are not configured on server." }), {
+        status: 500,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
     }
 
-    if (!cashfreeAppId || !cashfreeSecret) {
-      console.error("[verify-cashfree-order] Gateway credentials not configured");
-      return new Response(JSON.stringify({ error: "Payment gateway is not configured." }), {
+    // Safety Guard: Prevent accidental mix of TEST/SANDBOX app ID with PRODUCTION environment
+    const isTestKey = cashfreeAppId.startsWith("TEST") || cashfreeSecret.startsWith("cfsk_ma_test");
+    const isProdEnv = cashfreeEnv === "PRODUCTION";
+    if (isProdEnv && isTestKey) {
+      return new Response(JSON.stringify({ error: "Gateway environment mismatch: Test credentials in PRODUCTION mode." }), {
+        status: 500,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    if (!isProdEnv && !isTestKey && cashfreeSecret.startsWith("cfsk_ma_prod")) {
+      return new Response(JSON.stringify({ error: "Gateway environment mismatch: Live credentials in SANDBOX mode." }), {
         status: 500,
         headers: { ...cors, "Content-Type": "application/json" },
       });
@@ -134,7 +137,7 @@ Deno.serve(async (req: Request) => {
     const cfResponse = await fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}`, {
       method: "GET",
       headers: {
-        "x-api-version": "2023-08-01",
+        "x-api-version": "2025-01-01",
         "x-client-id": cashfreeAppId,
         "x-client-secret": cashfreeSecret,
       },

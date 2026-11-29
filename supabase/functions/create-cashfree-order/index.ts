@@ -141,13 +141,12 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ---- 2. Gateway credentials (env first, DB fallback via service role) ----
-    let cashfreeAppId = Deno.env.get("CASHFREE_APP_ID") || "";
-    let cashfreeSecret = Deno.env.get("CASHFREE_SECRET_KEY") || "";
+    // ---- 2. Gateway credentials (strictly from Deno.env secrets) ----
+    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
-    // Always read the DB row: it carries the admin's gateway ON/OFF switch even
-    // when the credentials themselves come from Edge Function secrets.
+    // Check DB row for admin gateway enable toggle & environment override
     const { data: gwRow } = await supabaseAdmin
       .from("app_settings")
       .select("value")
@@ -166,16 +165,26 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!cashfreeAppId || !cashfreeSecret) {
-      cashfreeAppId = (gwRow?.value?.cashfree?.appId || "").trim();
-      cashfreeSecret = (gwRow?.value?.cashfree?.secretKey || "").trim();
-      if (gwRow?.value?.cashfree?.environment) {
-        cashfreeEnv = String(gwRow.value.cashfree.environment).toUpperCase();
-      }
+      console.error("[create-cashfree-order] CASHFREE_APP_ID or CASHFREE_SECRET_KEY is missing from Supabase secrets.");
+      return new Response(JSON.stringify({ error: "Payment gateway credentials are not configured on server." }), {
+        status: 500,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
     }
 
-    if (!cashfreeAppId || !cashfreeSecret) {
-      console.error("[create-cashfree-order] Gateway credentials not configured");
-      return new Response(JSON.stringify({ error: "Payment gateway is not configured." }), {
+    // Safety Guard: Prevent accidental mix of TEST/SANDBOX app ID with PRODUCTION environment or vice versa
+    const isTestKey = cashfreeAppId.startsWith("TEST") || cashfreeSecret.startsWith("cfsk_ma_test");
+    const isProdEnv = cashfreeEnv === "PRODUCTION";
+    if (isProdEnv && isTestKey) {
+      console.error("[create-cashfree-order] Configuration Mismatch: Test credentials used with CASHFREE_ENV=PRODUCTION!");
+      return new Response(JSON.stringify({ error: "Gateway environment mismatch: Test credentials cannot run in PRODUCTION mode." }), {
+        status: 500,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    if (!isProdEnv && !isTestKey && cashfreeSecret.startsWith("cfsk_ma_prod")) {
+      console.error("[create-cashfree-order] Configuration Mismatch: Live credentials used with CASHFREE_ENV=SANDBOX!");
+      return new Response(JSON.stringify({ error: "Gateway environment mismatch: Live credentials cannot run in SANDBOX mode." }), {
         status: 500,
         headers: { ...cors, "Content-Type": "application/json" },
       });
@@ -246,6 +255,72 @@ Deno.serve(async (req: Request) => {
         status: 400,
         headers: { ...cors, "Content-Type": "application/json" },
       });
+    }
+
+    // ---- 5b. Block repeat purchase if active and outside renewal window ----
+    const { data: setRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "subscription_renewal_window_days")
+      .maybeSingle();
+
+    const renewalWindowDays = Number.isFinite(Number(setRow?.value)) ? Number(setRow.value) : 7;
+
+    const { data: activeSub } = await supabaseAdmin
+      .from("user_subscriptions")
+      .select("id, plan_id, expires_at")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .gt("expires_at", new Date().toISOString())
+      .order("expires_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (activeSub && activeSub.expires_at) {
+      const expTime = new Date(activeSub.expires_at).getTime();
+      const diffDays = Math.ceil((expTime - Date.now()) / (1000 * 60 * 60 * 24));
+      if (diffDays > renewalWindowDays) {
+        const formattedDate = new Date(activeSub.expires_at).toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+        return new Response(
+          JSON.stringify({
+            error: `Your VIP pass is already active until ${formattedDate} (${diffDays} days left). Renewal is only available in the last ${renewalWindowDays} days of your plan.`,
+            code: "ALREADY_ACTIVE",
+            expiresAt: activeSub.expires_at,
+            daysLeft: diffDays,
+          }),
+          { status: 409, headers: { ...cors, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // ---- 5c. Prevent duplicate pending orders from rapid double taps ----
+    const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
+    const { data: recentPending } = await supabaseAdmin
+      .from("orders")
+      .select("order_id, payment_session_id, status, created_at")
+      .eq("user_id", user.id)
+      .eq("plan_id", planId)
+      .eq("status", "PENDING")
+      .gt("created_at", oneMinuteAgo)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (recentPending && recentPending.payment_session_id) {
+      // Re-use active payment session instead of spawning duplicate gateway sessions
+      return new Response(
+        JSON.stringify({
+          order_id: recentPending.order_id,
+          payment_session_id: recentPending.payment_session_id,
+          order_status: "ACTIVE",
+          environment: cashfreeEnv,
+        }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } }
+      );
     }
 
     const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
@@ -448,7 +523,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-version": "2023-08-01",
+        "x-api-version": "2025-01-01",
         "x-client-id": cashfreeAppId,
         "x-client-secret": cashfreeSecret,
       },

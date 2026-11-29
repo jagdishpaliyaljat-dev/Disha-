@@ -82,22 +82,13 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This subscription belongs to another user." }, 403, cors);
     }
 
-    // ---- Gateway credentials ----
-    let appId = Deno.env.get("CASHFREE_APP_ID") || "";
-    let secret = Deno.env.get("CASHFREE_SECRET_KEY") || "";
+    // ---- Gateway credentials (strictly from Deno.env) ----
+    const appId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+    const secret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     let env = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
     if (!appId || !secret) {
-      const { data: gw } = await supabaseAdmin
-        .from("app_settings")
-        .select("value")
-        .eq("key", "payment_gateway_config")
-        .maybeSingle();
-      appId = (gw?.value?.cashfree?.appId || "").trim();
-      secret = (gw?.value?.cashfree?.secretKey || "").trim();
-      if (gw?.value?.cashfree?.environment) env = String(gw.value.cashfree.environment).toUpperCase();
-    }
-    if (!appId || !secret) {
+      console.error("[cashfree-subscription] CASHFREE_APP_ID or CASHFREE_SECRET_KEY is missing from Supabase secrets.");
       return json({ error: "Payment gateway is not configured." }, 500, cors);
     }
 

@@ -30,6 +30,7 @@ import {
   verifyCashfreeSubscription,
   triggerSuccessCelebration,
 } from "../../services/payment/cashfreeService";
+import { usePremium } from "../../hooks/usePremium";
 import {
   generateUpiDeepLink,
   generateUpiQrUrl,
@@ -119,6 +120,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   const [cashfreeIsAutoPay, setCashfreeIsAutoPay] = useState(false);
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState("");
   const [isRestoring, setIsRestoring] = useState(false);
+  // Smooth handoff curtain between the plans sheet and the Cashfree gateway.
+  const [isOpeningGateway, setIsOpeningGateway] = useState(false);
 
   // Secondary UPI QR modal state
   const [showUpiModal, setShowUpiModal] = useState(false);
@@ -131,6 +134,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
   const selectedPlan =
     displayPlans.find((p) => p.id === selectedPlanId) || displayPlans[0] || null;
+
+  const premium = usePremium(currentUser);
+  const isAlreadyActiveAndLocked = premium.isPremium && !premium.isInRenewalWindow;
+
   const isBusy =
     status === "creating_order" ||
     status === "verifying" ||
@@ -171,12 +178,25 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       window.removeEventListener("disha_subscription_updated", onSubscriptionUpdated);
   }, [isOpen, onSuccess, onClose]);
 
-  // Reset state on open
+  // Reset state on open and hide bottom banner ads so checkout is 100% clean
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      if (!premium.isPremium) {
+        import("../../utils/admobService")
+          .then(({ showBannerAd }) => showBannerAd(false).catch(() => {}))
+          .catch(() => {});
+      }
+      return;
+    }
+    // Paywall is open: hide intrusive banner ad immediately
+    import("../../utils/admobService")
+      .then(({ hideBannerAd }) => hideBannerAd().catch(() => {}))
+      .catch(() => {});
+
     setStatus("idle");
     setMessage("");
     setError("");
+    setIsOpeningGateway(false);
     setCashfreeOrderId("");
     setCashfreeSubscriptionId("");
     setCashfreeIsAutoPay(false);
@@ -186,7 +206,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setUtr("");
     setUpiOrderId("");
     fetchPaymentGatewayConfigFromCloud().then(setGateway).catch(() => {});
-  }, [isOpen, defaultSelectedId]);
+  }, [isOpen, defaultSelectedId, premium.isPremium]);
 
   if (!isOpen) return null;
 
@@ -197,15 +217,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     onClose();
   };
 
-  // Primary Action: Cashfree Payment or Verify
+  // Primary Action: Cashfree In-App Payment
   const handlePrimaryAction = async () => {
     if (isBusy) return;
-
-    // If currently awaiting user return / verification
-    if (status === "ready_to_pay" && (cashfreeOrderId || cashfreeSubscriptionId)) {
-      handleVerifyPayment();
-      return;
-    }
 
     if (!selectedPlan) return;
     if (!currentUser?.id) {
@@ -218,6 +232,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setError("");
     setStatus("creating_order");
     setMessage("सुरक्षित पेमेंट शुरू किया जा रहा है...");
+    setIsOpeningGateway(true);
 
     const res = await initiateCashfreePayment(
       selectedPlan.id,
@@ -235,7 +250,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
         }
         if (s === "verifying") {
           setStatus("verifying");
-          setMessage(msg || "भुगतान सत्यापित किया जा रहा है...");
+          setMessage(msg || "भुगतान की पुष्टि की जा रही है...");
         }
         if (s === "failed") {
           setStatus("failed");
@@ -244,27 +259,57 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       }
     );
 
-    if (!res.success) {
-      setStatus("failed");
-      setError(res.error || "पेमेंट शुरू नहीं हो सका। कृपया पुनः प्रयास करें।");
-      triggerHaptic("warning");
-      return;
-    }
-
     if (res.orderId) setCashfreeOrderId(res.orderId);
     if (res.checkoutUrl) setLastCheckoutUrl(res.checkoutUrl);
     setCashfreeSubscriptionId(res.subscriptionId || "");
     setCashfreeIsAutoPay(Boolean(res.isAutoPay));
+
+    if (!res.success) {
+      setIsOpeningGateway(false);
+      if (res.error) {
+        let displayError = res.error;
+        if (typeof displayError === "string" && (displayError.includes("installer_package_not_approved") || displayError.includes("packageinstaller"))) {
+          displayError = "सुरक्षित पेमेंट विंडो खोली जा रही है, कृपया प्रतीक्षा करें...";
+        } else if (typeof displayError === "string" && displayError.trim().startsWith("{")) {
+          try {
+            const parsed = JSON.parse(displayError);
+            displayError = parsed.message || parsed.error || "पेमेंट पूरा नहीं हुआ। आप दोबारा प्रयास कर सकते हैं।";
+          } catch {}
+        }
+        setStatus("failed");
+        setError(displayError);
+        triggerHaptic("warning");
+      } else {
+        setStatus("idle");
+      }
+      return;
+    }
+
+    // Checkout window is now active (opened in Chrome Custom Tab or browser)
     setStatus("ready_to_pay");
+    setMessage("पेमेंट विंडो खुली है। भुगतान पूरा करने के बाद यहाँ वापस आएं।");
+    // Fade the curtain away so the return to the plans sheet feels continuous.
+    window.setTimeout(() => setIsOpeningGateway(false), 420);
   };
 
-  // Verification
+  const handleActivationSuccess = () => {
+    setStatus("success");
+    setMessage("VIP पास सक्रिय हो गया! 🎉");
+    triggerHaptic("success");
+    triggerSuccessCelebration();
+    setTimeout(() => {
+      onSuccess?.();
+      onClose();
+    }, 1500);
+  };
+
+  // Verification (runs automatically, with Realtime and fallback)
   const handleVerifyPayment = async () => {
     if (!cashfreeOrderId && !cashfreeSubscriptionId) return;
     triggerHaptic("medium");
     setStatus("verifying");
     setError("");
-    setMessage("Cashfree से भुगतान की पुष्टि की जा रही है...");
+    setMessage("भुगतान की पुष्टि की जा रही है...");
 
     const res =
       cashfreeIsAutoPay && cashfreeSubscriptionId
@@ -272,21 +317,75 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
         : await verifyCashfreeOrder(cashfreeOrderId);
 
     if (res.success || res.isPremium) {
-      setStatus("success");
-      setMessage("VIP पास सक्रिय हो गया! 🎉");
-      triggerHaptic("success");
-      setTimeout(() => {
-        onSuccess?.();
-        onClose();
-      }, 1600);
+      handleActivationSuccess();
     } else {
-      setStatus("failed");
-      setError(
-        res.error || "भुगतान अभी प्राप्त नहीं हुआ। कृपया कुछ सेकंड बाद पुनः जांचें।"
-      );
-      triggerHaptic("warning");
+      setStatus("verifying");
     }
   };
+
+  // Realtime subscription listener for instant activation without manual refresh
+  useEffect(() => {
+    if (!cashfreeOrderId || !currentUser?.id || status !== "verifying") return;
+
+    let isMounted = true;
+    let fallbackTimer: any = null;
+
+    console.log("[Cashfree] Listening to Realtime for order:", cashfreeOrderId);
+
+    const channel = supabase
+      .channel(`payment_rt_${cashfreeOrderId}_${Date.now()}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_subscriptions",
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        (payload: any) => {
+          if (!isMounted) return;
+          console.log("[Cashfree Realtime] Subscription updated:", payload);
+          if (payload.new && payload.new.status === "active") {
+            handleActivationSuccess();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "orders",
+          filter: `order_id=eq.${cashfreeOrderId}`,
+        },
+        (payload: any) => {
+          if (!isMounted) return;
+          console.log("[Cashfree Realtime] Order updated:", payload);
+          if (payload.new && payload.new.status === "PAID") {
+            handleActivationSuccess();
+          }
+        }
+      )
+      .subscribe();
+
+    // 10-12s fallback verification query to Edge Function
+    fallbackTimer = setTimeout(async () => {
+      if (!isMounted) return;
+      console.log("[Cashfree] 10s fallback verification triggered for:", cashfreeOrderId);
+      const res = cashfreeIsAutoPay && cashfreeSubscriptionId
+        ? await verifyCashfreeSubscription(cashfreeSubscriptionId)
+        : await verifyCashfreeOrder(cashfreeOrderId);
+      if (res.success || res.isPremium) {
+        handleActivationSuccess();
+      }
+    }, 11000);
+
+    return () => {
+      isMounted = false;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [cashfreeOrderId, currentUser?.id, status]);
 
   // Auto-verify when app resumes from background (e.g. returning from PhonePe/GPay)
   useEffect(() => {
@@ -450,28 +549,28 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="relative w-full max-w-[400px] min-h-[580px] bg-gradient-to-b from-[#261552] via-[#1B1536] to-[#130E26] text-white rounded-[36px] border border-[#7045D8]/30 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85),0_0_50px_rgba(112,69,216,0.25)] overflow-hidden flex flex-col p-6 sm:p-7 select-none"
+          className="relative w-full max-w-[400px] min-h-[580px] bg-gradient-to-b from-white via-purple-50/40 to-slate-50 dark:from-[#261552] dark:via-[#1B1536] dark:to-[#130E26] text-slate-900 dark:text-white rounded-[36px] border border-purple-200/90 dark:border-[#7045D8]/30 shadow-[0_20px_60px_-15px_rgba(112,69,216,0.18),0_0_40px_rgba(112,69,216,0.08)] dark:shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85),0_0_50px_rgba(112,69,216,0.25)] overflow-hidden flex flex-col p-6 sm:p-7 select-none transition-colors"
         >
           {/* Subtle cosmic ambient background glow with Disha Purple & Gold */}
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-[#7045D8]/30 rounded-full blur-[80px] pointer-events-none" />
-          <div className="absolute top-1/3 -right-20 w-48 h-48 bg-amber-500/15 rounded-full blur-[70px] pointer-events-none" />
+          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-purple-300/30 dark:bg-[#7045D8]/30 rounded-full blur-[80px] pointer-events-none" />
+          <div className="absolute top-1/3 -right-20 w-48 h-48 bg-amber-400/20 dark:bg-amber-500/15 rounded-full blur-[70px] pointer-events-none" />
 
           {/* Top Bar: Centered title with right close button */}
           <div className="relative flex items-center justify-between w-full mb-6 z-10">
             <div className="w-8" />
-            <h1 className="text-sm font-semibold tracking-wide text-purple-100/90">
+            <h1 className="text-sm font-semibold tracking-wide text-slate-600 dark:text-purple-100/90">
               Pricing
             </h1>
             <button
               onClick={handleDismiss}
               disabled={isBusy}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 active:scale-90 text-white/80 hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 active:scale-90 text-slate-500 hover:text-slate-800 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/80 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
               aria-label="Close"
             >
               <X size={15} />
@@ -480,16 +579,16 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
           {/* Hero Headline & Subtitle */}
           <div className="text-center px-2 mb-6 z-10">
-            <h2 className="text-2xl sm:text-[27px] font-bold text-white tracking-tight leading-tight">
+            <h2 className="text-2xl sm:text-[27px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
               Get unlimited
             </h2>
-            <p className="text-sm sm:text-[15px] text-purple-200/80 font-normal mt-1 leading-snug">
+            <p className="text-sm sm:text-[15px] text-purple-700/80 dark:text-purple-200/80 font-normal mt-1 leading-snug">
               access to all features
             </p>
           </div>
 
           {/* 3 Subscription Plan Options Card */}
-          <div className="w-full rounded-2xl sm:rounded-3xl bg-[#130E26]/90 border border-[#7045D8]/30 backdrop-blur-xl shadow-2xl divide-y divide-[#7045D8]/20 overflow-hidden mb-6 z-10">
+          <div className="w-full rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#130E26]/90 border border-purple-200 dark:border-[#7045D8]/30 backdrop-blur-xl shadow-lg dark:shadow-2xl divide-y divide-purple-100 dark:divide-[#7045D8]/20 overflow-hidden mb-6 z-10">
             {displayPlans.map((plan) => {
               const isSelected = plan.id === selectedPlan?.id;
               const isBestValue =
@@ -526,7 +625,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   }}
                   disabled={isBusy}
                   className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-50 ${
-                    isSelected ? "bg-[#7045D8]/15" : "hover:bg-[#7045D8]/5"
+                    isSelected
+                      ? "bg-purple-100/60 dark:bg-[#7045D8]/15"
+                      : "hover:bg-purple-50/40 dark:hover:bg-[#7045D8]/5"
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
@@ -534,8 +635,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     <div
                       className={`w-5 h-5 rounded-[6px] flex items-center justify-center transition-all shrink-0 ${
                         isSelected
-                          ? "bg-gradient-to-br from-[#7045D8] to-[#5B32BF] text-white border border-[#A78BFA]/50 shadow-xs"
-                          : "border border-purple-300/30"
+                          ? "bg-gradient-to-br from-[#7045D8] to-[#5B32BF] text-white border border-[#7045D8] shadow-xs"
+                          : "border border-purple-300 dark:border-purple-300/30 bg-white/80 dark:bg-transparent"
                       }`}
                     >
                       {isSelected && <Check size={13} strokeWidth={3.5} />}
@@ -543,10 +644,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
                     {/* Plan Name & Price */}
                     <div>
-                      <div className="text-sm font-semibold text-white tracking-wide">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide">
                         {displayTitle}
                       </div>
-                      <div className="text-[12px] text-purple-200/60 font-normal mt-0.5">
+                      <div className="text-[12px] text-slate-500 dark:text-purple-200/60 font-normal mt-0.5">
                         {displayPrice}
                       </div>
                     </div>
@@ -565,7 +666,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
           {/* "What's included" Benefits Section */}
           <div className="w-full mb-6 z-10">
-            <div className="text-[11px] font-bold text-amber-400/90 tracking-wider uppercase mb-3">
+            <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400/90 tracking-wider uppercase mb-3">
               What&apos;s included
             </div>
             <div className="space-y-2.5">
@@ -574,9 +675,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   <Check
                     size={14}
                     strokeWidth={3}
-                    className="text-amber-400 shrink-0 mt-0.5"
+                    className="text-amber-500 dark:text-amber-400 shrink-0 mt-0.5"
                   />
-                  <span className="text-xs text-purple-100/90 font-medium leading-relaxed">
+                  <span className="text-xs text-slate-700 dark:text-purple-100/90 font-medium leading-relaxed">
                     {item}
                   </span>
                 </div>
@@ -584,21 +685,44 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             </div>
           </div>
 
-          {/* Feedback & Status Alert */}
-          {(error || (message && status !== "idle")) && (
+          {/* Feedback & Status Alert or Active VIP Banner */}
+          {premium.isPremium && (
+            <div className={`mb-4 p-3.5 rounded-2xl text-xs font-medium flex items-center gap-2.5 z-10 ${
+              isAlreadyActiveAndLocked
+                ? "bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                : "bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200"
+            }`}>
+              <CheckCircle2 className={`w-4 h-4 shrink-0 ${isAlreadyActiveAndLocked ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`} />
+              <div className="leading-snug">
+                <span className="font-bold">
+                  {isAlreadyActiveAndLocked
+                    ? "आपका प्रीमियम प्लान सक्रिय है!"
+                    : "नवीनीकरण उपलब्ध (Renewal Window Open)"}
+                </span>
+                <p className="text-[11px] text-slate-600 dark:text-inherit opacity-90 mt-0.5">
+                  सक्रिय: {premium.expiresAt ? new Date(premium.expiresAt).toLocaleDateString("hi-IN", { day: "numeric", month: "short", year: "numeric" }) : "Active"} ({premium.daysLeft} दिन शेष)।
+                  {isAlreadyActiveAndLocked
+                    ? ` प्लान समाप्ति से ${premium.renewalWindowDays} दिन पहले रिन्यूअल उपलब्ध होगा।`
+                    : " आप अभी अपने प्लान को आगे बढ़ा सकते हैं।"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {(error || (message && status !== "idle" && status !== "verifying" && status !== "ready_to_pay")) && (
             <div
               className={`mb-4 p-3 rounded-2xl text-xs font-medium flex items-center gap-2 z-10 ${
                 error
-                  ? "bg-rose-500/15 border border-rose-500/30 text-rose-300"
-                  : "bg-[#7045D8]/20 border border-[#7045D8]/30 text-purple-100"
+                  ? "bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-300"
+                  : "bg-purple-50 dark:bg-[#7045D8]/20 border border-purple-200 dark:border-[#7045D8]/30 text-purple-900 dark:text-purple-100"
               }`}
             >
               {isBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-amber-400" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-amber-500 dark:text-amber-400" />
               ) : error ? (
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500 dark:text-rose-400" />
               ) : (
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
               )}
               <span className="leading-snug">{error || message}</span>
             </div>
@@ -606,54 +730,104 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
           {/* Prominent Full-Width Subscription CTA Button */}
           <div className="w-full z-10 mt-auto">
-            {status === "ready_to_pay" && (cashfreeOrderId || cashfreeSubscriptionId) ? (
+            <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={
+                status === "verifying"
+                  ? "verifying"
+                  : status === "ready_to_pay"
+                    ? "ready"
+                    : "cta"
+              }
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+            >
+            {status === "verifying" ? (
               <div className="flex flex-col gap-2 w-full">
-                {lastCheckoutUrl && (
+                <div className="p-4 rounded-2xl bg-purple-50/95 dark:bg-[#7045D8]/20 border border-purple-200 dark:border-[#7045D8]/40 backdrop-blur-sm text-center space-y-2 shadow-xs">
+                  <div className="flex items-center justify-center gap-2 text-slate-900 dark:text-white font-black text-sm">
+                    <Loader2 className="w-5 h-5 animate-spin text-[#7045D8] dark:text-amber-400" />
+                    <span>भुगतान की पुष्टि की जा रही है...</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-purple-200/80">
+                    कृपया प्रतीक्षा करें, आपका VIP पास स्वतः सक्रिय हो रहा है।
+                  </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      triggerHaptic("medium");
-                      playClickSound();
-                      openCashfreeCheckoutUrl(lastCheckoutUrl);
-                    }}
-                    className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-emerald-500 via-teal-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_20px_rgba(16,185,129,0.35)] border border-emerald-300/30 flex items-center justify-center gap-2 cursor-pointer"
+                    onClick={handleVerifyPayment}
+                    className="text-[11px] text-[#7045D8] hover:text-[#5B32BF] dark:text-amber-400 dark:hover:text-amber-300 underline font-bold pt-1 cursor-pointer"
                   >
-                    <ExternalLink className="w-4 h-4 text-white" />
-                    <span>पेमेंट पेज खोलें (Open Payment Page)</span>
+                    Payment done but not activated? Refresh
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleVerifyPayment}
-                  disabled={isBusy}
-                  className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                >
-                  {isBusy ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>सत्यापित हो रहा है...</span>
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="w-4 h-4 text-white" />
-                      <span>भुगतान सत्यापित करें (Verify)</span>
-                    </>
-                  )}
-                </button>
+                </div>
                 <div className="text-center mt-0.5">
                   <button
                     type="button"
                     onClick={() => {
                       setStatus("idle");
+                      setIsOpeningGateway(false);
                       setCashfreeOrderId("");
                       setCashfreeSubscriptionId("");
                       setLastCheckoutUrl("");
                       setMessage("");
                       setError("");
                     }}
-                    className="text-[11px] text-purple-300/60 hover:text-purple-200 transition-colors cursor-pointer"
+                    className="text-[11px] text-slate-400 hover:text-slate-600 dark:text-purple-300/60 dark:hover:text-purple-200 transition-colors cursor-pointer"
                   >
-                    अन्य प्लान चुनें या दोबारा प्रयास करें
+                    रद्द करें या दोबारा प्रयास करें
+                  </button>
+                </div>
+              </div>
+            ) : status === "ready_to_pay" ? (
+              <div className="flex flex-col gap-2 w-full">
+                <div className="p-4 rounded-2xl bg-purple-50/95 dark:bg-gradient-to-br dark:from-[#7045D8]/30 dark:to-purple-900/40 border border-purple-200 dark:border-purple-400/40 backdrop-blur-md text-center space-y-2.5 shadow-md">
+                  <div className="flex items-center justify-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
+                    <span>पेमेंट विंडो खुल चुकी है</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-purple-200/80">
+                    UPI/कार्ड से भुगतान पूरा करने के बाद यहाँ वापस आएं।
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleVerifyPayment}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-xs sm:text-sm tracking-wide transition-all shadow-[0_4px_15px_rgba(16,185,129,0.3)] flex items-center justify-center gap-2 cursor-pointer mt-1"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-white" />
+                    <span>मैंने भुगतान कर दिया है (सत्यापित करें)</span>
+                  </button>
+                  {lastCheckoutUrl && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setIsOpeningGateway(true);
+                        await openCashfreeCheckoutUrl(lastCheckoutUrl);
+                        window.setTimeout(() => setIsOpeningGateway(false), 420);
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl bg-purple-100/70 hover:bg-purple-200/80 border border-purple-200 text-purple-900 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-purple-200 font-bold text-[11px] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>गेटवे दोबारा खोलें</span>
+                    </button>
+                  )}
+                </div>
+                <div className="text-center mt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("idle");
+                      setIsOpeningGateway(false);
+                      setCashfreeOrderId("");
+                      setCashfreeSubscriptionId("");
+                      setLastCheckoutUrl("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    className="text-[11px] text-slate-400 hover:text-slate-600 dark:text-purple-300/60 dark:hover:text-purple-200 transition-colors cursor-pointer"
+                  >
+                    रद्द करें या दोबारा प्रयास करें
                   </button>
                 </div>
               </div>
@@ -661,19 +835,23 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrimaryAction}
-                disabled={isBusy}
-                className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                disabled={isBusy || isAlreadyActiveAndLocked}
+                className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.35)] dark:shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isBusy ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-white" />
                     <span>कृपया प्रतीक्षा करें...</span>
                   </>
+                ) : isAlreadyActiveAndLocked ? (
+                  <span>प्रीमियम सक्रिय ({premium.daysLeft} दिन शेष)</span>
                 ) : (
                   <span>Get Full Access</span>
                 )}
               </button>
             )}
+            </motion.div>
+            </AnimatePresence>
 
             {/* Optional subtle UPI QR option for students without card/app */}
             {gateway?.upi?.enabled && (
@@ -681,7 +859,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowUpiModal(true)}
-                  className="text-[11px] text-purple-300/50 hover:text-purple-200 transition-colors cursor-pointer"
+                  className="text-[11px] text-purple-600 hover:text-purple-800 dark:text-purple-300/50 dark:hover:text-purple-200 transition-colors cursor-pointer"
                 >
                   Pay via UPI QR instead
                 </button>
@@ -690,11 +868,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           </div>
 
           {/* Terms of Use, Privacy Policy, Restore Links */}
-          <div className="flex items-center justify-center gap-3 mt-4 text-[11px] text-purple-300/50 z-10">
+          <div className="flex items-center justify-center gap-3 mt-4 text-[11px] text-slate-400 dark:text-purple-300/50 z-10">
             <button
               type="button"
               onClick={() => setLegalModal("terms")}
-              className="hover:text-purple-200 transition-colors cursor-pointer"
+              className="hover:text-purple-700 dark:hover:text-purple-200 transition-colors cursor-pointer"
             >
               Terms of Use
             </button>
@@ -702,7 +880,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             <button
               type="button"
               onClick={() => setLegalModal("privacy")}
-              className="hover:text-purple-200 transition-colors cursor-pointer"
+              className="hover:text-purple-700 dark:hover:text-purple-200 transition-colors cursor-pointer"
             >
               Privacy Policy
             </button>
@@ -711,7 +889,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               type="button"
               onClick={handleRestore}
               disabled={isBusy}
-              className="hover:text-purple-200 transition-colors cursor-pointer disabled:opacity-50"
+              className="hover:text-purple-700 dark:hover:text-purple-200 transition-colors cursor-pointer disabled:opacity-50"
             >
               Restore
             </button>
@@ -723,18 +901,18 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 30 }}
-              className="absolute inset-0 bg-[#130E26]/98 border border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col justify-between"
+              className="absolute inset-0 bg-white/98 dark:bg-[#130E26]/98 border border-purple-200 dark:border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col justify-between"
             >
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <QrCode size={18} className="text-amber-400" />
-                  <span className="text-xs font-bold text-white tracking-wide">
+                  <QrCode size={18} className="text-amber-500 dark:text-amber-400" />
+                  <span className="text-xs font-bold text-slate-900 dark:text-white tracking-wide">
                     UPI QR Payment
                   </span>
                 </div>
                 <button
                   onClick={() => setShowUpiModal(false)}
-                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white flex items-center justify-center cursor-pointer transition-colors"
                 >
                   <X size={14} />
                 </button>
@@ -745,27 +923,27 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   <img
                     src={generateUpiQrUrl(upiLink, 180)}
                     alt="UPI QR Code"
-                    className="w-40 h-40 rounded-2xl bg-white p-2 shadow-lg mb-3"
+                    className="w-40 h-40 rounded-2xl bg-white p-2 shadow-lg mb-3 border border-purple-100 dark:border-transparent"
                     loading="lazy"
                   />
-                  <div className="flex items-center gap-2 bg-[#7045D8]/20 border border-[#7045D8]/40 px-3 py-1.5 rounded-xl mb-1">
-                    <span className="text-xs font-mono text-white/90">
+                  <div className="flex items-center gap-2 bg-purple-50 dark:bg-[#7045D8]/20 border border-purple-200 dark:border-[#7045D8]/40 px-3 py-1.5 rounded-xl mb-1">
+                    <span className="text-xs font-mono text-slate-800 dark:text-white/90">
                       {gateway?.upi?.upiId}
                     </span>
                     <button
                       type="button"
                       onClick={copyUpiId}
-                      className="p-1 text-purple-300 hover:text-white cursor-pointer"
+                      className="p-1 text-purple-600 hover:text-purple-900 dark:text-purple-300 dark:hover:text-white cursor-pointer transition-colors"
                       title="Copy UPI ID"
                     >
                       {copiedUpi ? (
-                        <CheckCircle2 size={13} className="text-emerald-400" />
+                        <CheckCircle2 size={13} className="text-emerald-500 dark:text-emerald-400" />
                       ) : (
                         <Copy size={13} />
                       )}
                     </button>
                   </div>
-                  <span className="text-[11px] text-purple-200/60">
+                  <span className="text-[11px] text-slate-500 dark:text-purple-200/60">
                     ₹{selectedPlan?.amount} • {gateway?.upi?.payeeName}
                   </span>
                 </div>
@@ -777,7 +955,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   value={utr}
                   onChange={(e) => setUtr(e.target.value)}
                   placeholder="12-digit UTR / Transaction ID"
-                  className="w-full px-4 py-3 rounded-full text-xs font-mono font-bold border border-[#7045D8]/40 bg-[#1B1536] text-white placeholder-purple-300/40 focus:outline-hidden focus:border-amber-400"
+                  className="w-full px-4 py-3 rounded-full text-xs font-mono font-bold border border-purple-200 dark:border-[#7045D8]/40 bg-slate-50 dark:bg-[#1B1536] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-purple-300/40 focus:outline-hidden focus:border-amber-500 dark:focus:border-amber-400 transition-colors"
                 />
                 <button
                   type="button"
@@ -788,7 +966,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   Submit UTR
                 </button>
                 {upiOrderId && (
-                  <p className="text-[10px] text-emerald-400 text-center font-medium">
+                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 text-center font-medium">
                     Order ID: {upiOrderId.slice(-8)} submitted for verification.
                   </p>
                 )}
@@ -802,21 +980,21 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 30 }}
-              className="absolute inset-0 bg-[#130E26]/98 border border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col"
+              className="absolute inset-0 bg-white/98 dark:bg-[#130E26]/98 border border-purple-200 dark:border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col"
             >
               <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-bold text-amber-400 tracking-wide uppercase">
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400 tracking-wide uppercase">
                   {legalModal === "terms" ? "Terms of Use" : "Privacy Policy"}
                 </span>
                 <button
                   onClick={() => setLegalModal("none")}
-                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white flex items-center justify-center cursor-pointer transition-colors"
                 >
                   <X size={14} />
                 </button>
               </div>
 
-              <div className="overflow-y-auto text-xs text-purple-100/80 space-y-3 pr-1 my-auto leading-relaxed max-h-[400px]">
+              <div className="overflow-y-auto text-xs text-slate-700 dark:text-purple-100/80 space-y-3 pr-1 my-auto leading-relaxed max-h-[400px]">
                 {legalModal === "terms" ? (
                   <>
                     <p>
@@ -855,13 +1033,48 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <button
                 type="button"
                 onClick={() => setLegalModal("none")}
-                className="w-full py-3 mt-4 rounded-full bg-[#7045D8]/20 hover:bg-[#7045D8]/30 border border-[#7045D8]/40 text-white font-bold text-xs cursor-pointer"
+                className="w-full py-3 mt-4 rounded-full bg-purple-100 hover:bg-purple-200 border border-purple-200 text-purple-900 dark:bg-[#7045D8]/20 dark:hover:bg-[#7045D8]/30 dark:border-[#7045D8]/40 dark:text-white font-bold text-xs cursor-pointer transition-colors"
               >
                 Close
               </button>
             </motion.div>
           )}
         </motion.div>
+
+        {/* Smooth handoff curtain: the plans sheet fades into the Cashfree
+            gateway and smoothly returns when the payment window closes. */}
+        <AnimatePresence>
+          {isOpeningGateway && (
+            <motion.div
+              key="gateway-curtain"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3, ease: "easeInOut" }}
+              className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-gradient-to-b from-purple-100/95 via-white/98 to-purple-50/95 dark:from-[#241653] dark:via-[#150F2B] dark:to-black pointer-events-none"
+            >
+              <motion.div
+                initial={{ scale: 0.7, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1, rotate: 360 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                transition={{
+                  rotate: { duration: 1.2, ease: "linear", repeat: Infinity },
+                  scale: { duration: 0.35, ease: "easeOut" },
+                  opacity: { duration: 0.35, ease: "easeOut" },
+                }}
+                className="w-14 h-14 rounded-full border-[3px] border-purple-300 dark:border-purple-400/25 border-t-[#7045D8] dark:border-t-amber-400 shadow-[0_0_30px_rgba(112,69,216,0.3)] dark:shadow-[0_0_30px_rgba(112,69,216,0.5)]"
+              />
+              <div className="text-center space-y-1.5 px-8">
+                <p className="text-slate-900 dark:text-white font-black text-sm tracking-wide">
+                  सुरक्षित पेमेंट गेटवे खुल रहा है...
+                </p>
+                <p className="text-purple-700 dark:text-purple-200/70 text-[11px]">
+                  कृपया प्रतीक्षा करें
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </AnimatePresence>
   );

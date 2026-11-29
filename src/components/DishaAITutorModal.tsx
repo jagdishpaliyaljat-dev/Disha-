@@ -34,6 +34,7 @@ import { AIMessageRenderer } from "./AIMessageRenderer";
 import { triggerHaptic } from "../utils/audioFeedback";
 import { InlineSpinner } from "./ui/LoadingScreen";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
 import { loadUserProfile } from "../utils/userProfileStorage";
 import { showAppToast } from "../utils/adminToast";
 
@@ -255,6 +256,35 @@ export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
   const handleSendMessage = async (textToSend?: string) => {
     const rawQuery = (textToSend || inputText).trim();
     if (!rawQuery || isLoading) return;
+
+    // Check feature access gate for AI Tutor
+    const profile = loadUserProfile();
+    const access = canAccess("ai_tutor", profile);
+    if (!access.allowed) {
+      triggerHaptic("warning");
+      const isLimit = access.reason === "daily_limit_exceeded";
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai_${Date.now()}`,
+          role: "assistant",
+          content: isLimit
+            ? `⚠️ **आज की मुफ़्त AI डाउट सीमा समाप्त (${access.usedToday}/${access.freeDailyLimit})**\n\nआप आज के अपने मुफ़्त डाउट्स पूछ चुके हैं। असीमित 24x7 AI डाउट सॉल्विंग के लिए **Disha VIP Pass** प्राप्त करें।`
+            : `🔒 **Disha AI Tutor केवल VIP पास धारकों के लिए उपलब्ध है।**\n\nअनलिमिटेड AI डाउट सॉल्यूशन और व्यक्तिगत मेंटरशिप के लिए VIP पास अनलॉक करें।`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          suggestedAction: {
+            label: "👑 Unlock VIP Pass (₹10 से)",
+            action: "open_premium_modal",
+          },
+        },
+      ]);
+      return;
+    }
+
+    // Track usage if free user
+    if (!profile?.isPremium) {
+      trackFeatureUsage("ai_tutor", profile?.id || profile?.uid);
+    }
 
     // Check if triggering Watch Rewarded Ad Action
     if (rawQuery === "ACTION_WATCH_AD_REWARD") {

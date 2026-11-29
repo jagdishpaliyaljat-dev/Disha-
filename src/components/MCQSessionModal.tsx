@@ -53,7 +53,9 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  Lock,
 } from "lucide-react";
+import { canAccess } from "../services/payment/featureAccessService";
 import { handleSwipeGesture } from "../utils/swipeNavigation";
 import { speakHindiQuestion, stopHindiSpeech } from "../utils/hindiSpeechReader";
 import confetti from "canvas-confetti";
@@ -3294,7 +3296,23 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
                     <h4 className="text-sm font-black text-white uppercase tracking-widest">Mastery Keys</h4>
                   </div>
                   <div className="text-[15px] sm:text-[16px] text-slate-100 font-hindi leading-relaxed font-bold">
-                    <RichText text={currentQuestion?.explanation || "Explanation not available."} enablePronunciation={true} />
+                    {canAccess("pyq_solutions", userProfile).allowed ? (
+                      <RichText text={currentQuestion?.explanation || "Explanation not available."} enablePronunciation={true} />
+                    ) : (
+                      <div
+                        onClick={() => {
+                          playClickSound();
+                          window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pyq_solutions" } }));
+                        }}
+                        className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 cursor-pointer flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span className="text-sm font-semibold">विस्तृत व्याख्या व शॉर्ट ट्रिक्स VIP पास में उपलब्ध हैं।</span>
+                        </div>
+                        <span className="text-xs font-bold text-amber-400 underline shrink-0">अनलॉक करें</span>
+                      </div>
+                    )}
                   </div>
                   <div className="pt-3.5 mt-3.5 border-t border-white/10 flex items-center justify-between flex-wrap gap-2.5">
                     <button

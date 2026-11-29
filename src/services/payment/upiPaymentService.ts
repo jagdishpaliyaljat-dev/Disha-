@@ -171,6 +171,71 @@ export async function fetchOrderStats(): Promise<OrderRevenueStats | null> {
   return result.success ? (result.data?.stats as OrderRevenueStats) : null;
 }
 
+export interface AdminWebhookEvent {
+  id: string;
+  event_fingerprint: string;
+  event_type: string | null;
+  order_id: string | null;
+  payment_id: string | null;
+  processing_status: string;
+  processing_error: string | null;
+  received_at: string;
+  processed_at: string | null;
+}
+
+/** Admin: read-only Cashfree webhook event ledger (server-enforced admin auth). */
+export async function fetchAdminWebhookEvents(
+  limit = 50,
+  processingStatus?: string,
+  orderId?: string
+): Promise<AdminWebhookEvent[]> {
+  const result = await callAdminOrders("list_webhook_events", {
+    limit,
+    processingStatus,
+    orderId,
+  });
+  return result.success ? ((result.data?.events as AdminWebhookEvent[]) || []) : [];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  event_type: string;
+  order_id: string | null;
+  user_id: string | null;
+  previous_status: string | null;
+  new_status: string | null;
+  source: string;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** Admin: read-only payment audit trail, including failed reconciliation records. */
+export async function fetchAdminAuditLogs(
+  limit = 50,
+  filters: { eventType?: string; orderId?: string; userId?: string; source?: string } = {}
+): Promise<AdminAuditLog[]> {
+  const result = await callAdminOrders("list_audit_logs", { limit, ...filters });
+  return result.success ? ((result.data?.logs as AdminAuditLog[]) || []) : [];
+}
+
+/**
+ * Admin: manually reconcile one order. The backend re-verifies the payment
+ * directly with Cashfree before activating anything; an admin click alone can
+ * never mark an unverified payment as successful.
+ */
+export async function reconcileAdminOrder(
+  orderId: string
+): Promise<{ success: boolean; error?: string; status?: string; alreadyPaid?: boolean }> {
+  const result = await callAdminOrders("reconcile_order", { orderId });
+  if (!result.success) return { success: false, error: result.error };
+  if (result.data?.error) return { success: false, error: String(result.data.error) };
+  return {
+    success: true,
+    status: result.data?.status,
+    alreadyPaid: Boolean(result.data?.already_paid),
+  };
+}
+
 /** Admin: verify the saved Cashfree credentials against the live API. */
 export async function testCashfreeConnection(): Promise<{
   success: boolean;

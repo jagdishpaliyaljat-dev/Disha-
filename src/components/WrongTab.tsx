@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { QuestionReportModal } from "./QuestionReportModal";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
 import { loadUserProfile } from "../utils/userProfileStorage";
 
 interface WrongTabProps {
@@ -66,7 +67,7 @@ export const WrongTab: React.FC<WrongTabProps> = ({
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [hydratedQuestions, setHydratedQuestions] = useState<Question[]>([]);
   const todayStr = getTodayDateString();
-  const isMistakeLocked = useMemo(() => isFeatureVipLocked("mistake_bank", loadUserProfile()), []);
+  const isMistakeLocked = useMemo(() => !canAccess("mistake_bank", loadUserProfile()).allowed, []);
 
   // Hydrate questions from IndexedDB bundles & questionBankCache, and fetch any still-missing bookmarked/wrong IDs from Supabase database
   useEffect(() => {
@@ -315,9 +316,10 @@ export const WrongTab: React.FC<WrongTabProps> = ({
   const handleStartAllMistakesPractice = () => {
     if (wrongQuestions.length === 0) return;
 
-    // Check VIP paywall for Mistake Bank
+    // Check VIP paywall for Mistake Bank via featureAccessService
     const profile = loadUserProfile();
-    if (isFeatureVipLocked("mistake_bank", profile)) {
+    const access = canAccess("mistake_bank", profile);
+    if (!access.allowed) {
       triggerHaptic("warning");
       if (typeof window !== "undefined") {
         window.dispatchEvent(
@@ -331,6 +333,10 @@ export const WrongTab: React.FC<WrongTabProps> = ({
         );
       }
       return;
+    }
+
+    if (!profile?.isPremium) {
+      trackFeatureUsage("mistake_bank", profile?.id || profile?.uid);
     }
 
     triggerHaptic("light");

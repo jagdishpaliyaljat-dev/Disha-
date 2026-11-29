@@ -114,18 +114,10 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "");
 
-    // ---- Gateway credentials (env first, DB fallback) ----
-    const { data: gwRow } = await supabaseAdmin
-      .from("app_settings")
-      .select("value")
-      .eq("key", "payment_gateway_config")
-      .maybeSingle();
-
-    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || gwRow?.value?.cashfree?.appId || "").trim();
-    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || gwRow?.value?.cashfree?.secretKey || "").trim();
-    const cashfreeEnv = String(
-      gwRow?.value?.cashfree?.environment || Deno.env.get("CASHFREE_ENV") || "PRODUCTION"
-    ).toUpperCase();
+    // ---- Gateway credentials (strictly from Deno.env) ----
+    const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+    const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
+    let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
     const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
       ? "https://sandbox.cashfree.com/pg"
       : "https://api.cashfree.com/pg";
@@ -229,11 +221,142 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      // Revenue is computed ONLY from verified payment transactions, never
+      // from unverified/order status alone.
+      const { data: verifiedTxns } = await supabaseAdmin
+        .from("payment_transactions")
+        .select("amount, verified_at")
+        .eq("status", "SUCCESS")
+        .not("verified_at", "is", null)
+        .limit(10000);
+      stats.verifiedTransactions = (verifiedTxns || []).length;
+      stats.totalRevenue = 0;
+      stats.revenue30d = 0;
+      stats.revenueToday = 0;
+      for (const txn of (verifiedTxns || []) as any[]) {
+        const amount = Number(txn.amount) || 0;
+        const verified = new Date(txn.verified_at).getTime();
+        stats.totalRevenue += amount;
+        if (Number.isFinite(verified)) {
+          if (now - verified <= 30 * dayMs) stats.revenue30d += amount;
+          if (new Date(verified).toDateString() === new Date(now).toDateString()) stats.revenueToday += amount;
+        }
+      }
+
       stats.totalRevenue = Math.round(stats.totalRevenue * 100) / 100;
       stats.revenue30d = Math.round(stats.revenue30d * 100) / 100;
       stats.revenueToday = Math.round(stats.revenueToday * 100) / 100;
 
       return json({ success: true, stats });
+    }
+
+    // ---- WEBHOOK EVENT LEDGER (admin only; all writes already server-side) ----
+    if (action === "list_webhook_events") {
+      const requestedLimit = Number(body?.limit);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 50;
+      let query = supabaseAdmin
+        .from("cashfree_webhook_events")
+        .select("id, event_fingerprint, event_type, order_id, payment_id, processing_status, processing_error, received_at, processed_at")
+        .order("received_at", { ascending: false })
+        .limit(limit);
+      const statusFilter = String(body?.processingStatus || "").trim();
+      const orderFilter = String(body?.orderId || "").trim();
+      if (statusFilter) query = query.eq("processing_status", statusFilter.toUpperCase());
+      if (orderFilter) query = query.eq("order_id", orderFilter);
+      const { data, error } = await query;
+      if (error) return json({ error: "Could not load webhook events" }, 500);
+      return json({ success: true, events: data || [] });
+    }
+
+    // ---- PAYMENT AUDIT LOG (admin only) ----
+    if (action === "list_audit_logs") {
+      const requestedLimit = Number(body?.limit);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 50;
+      let query = supabaseAdmin
+        .from("payment_audit_logs")
+        .select("id, event_type, order_id, user_id, previous_status, new_status, source, details, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      for (const [key, column] of [
+        ["eventType", "event_type"], ["orderId", "order_id"],
+        ["userId", "user_id"], ["source", "source"],
+      ] as const) {
+        const value = String((body as any)?.[key] || "").trim();
+        if (value) query = query.eq(column, value);
+      }
+      const { data, error } = await query;
+      if (error) return json({ error: "Could not load audit logs" }, 500);
+      return json({ success: true, logs: data || [] });
+    }
+
+    // ---- MANUAL RECONCILIATION (gateway-verified only, fully audited) ----
+    if (action === "reconcile_order") {
+      const targetOrderId = String(body?.orderId || "").trim();
+      if (!/^[A-Za-z0-9_-]{4,80}$/.test(targetOrderId)) {
+        return json({ error: "Invalid order reference" }, 400);
+      }
+      const { data: target, error: findErr } = await supabaseAdmin
+        .from("orders")
+        .select("order_id, user_id, plan_id, amount, currency, status")
+        .eq("order_id", targetOrderId)
+        .maybeSingle();
+      if (findErr || !target) return json({ error: "Order not found" }, 404);
+      if (target.status === "PAID") return json({ success: true, already_paid: true, orderId: targetOrderId });
+
+      // Independent server-side truth from Cashfree — never trust an admin click alone.
+      const gwRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(targetOrderId)}`, {
+        method: "GET",
+        headers: {
+          "x-api-version": "2025-01-01",
+          "x-client-id": cashfreeAppId,
+          "x-client-secret": cashfreeSecret,
+        },
+      });
+      if (!gwRes.ok) return json({ error: "Gateway lookup failed", gatewayStatus: gwRes.status }, 502);
+      const gw = await gwRes.json().catch(() => ({}));
+      const gwStatus = String(gw.order_status || "").toUpperCase();
+
+      const writeAudit = async (eventType: string, newStatus: string | null, details: unknown) => {
+        await supabaseAdmin.from("payment_audit_logs").insert({
+          event_type: eventType,
+          order_id: targetOrderId,
+          user_id: target.user_id,
+          previous_status: target.status,
+          new_status: newStatus,
+          source: "ADMIN",
+          details: { ...(details as object), reconciled_by: user.email || user.id },
+        });
+      };
+
+      if (gwStatus !== "PAID") {
+        await writeAudit("ADMIN_RECONCILE_NOT_PAID", gwStatus || null, { gateway_status: gwStatus });
+        return json({ success: false, status: gwStatus || "PENDING", orderId: targetOrderId }, 200);
+      }
+
+      const paid = (gw.payments || []).find(
+        (p: any) => String(p.payment_status).toUpperCase() === "SUCCESS" &&
+          Number(p.payment_amount) >= Number(target.amount) &&
+          String(p.payment_currency || target.currency).toUpperCase() === String(target.currency || "INR").toUpperCase()
+      );
+      if (!paid) {
+        await writeAudit("ADMIN_RECONCILE_PAYMENT_MISMATCH", "PAID", { gateway_status: gwStatus });
+        return json({ error: "Gateway payment does not match the stored order" }, 409);
+      }
+
+      const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+        p_user_id: target.user_id,
+        p_order_id: targetOrderId,
+        p_plan_id: target.plan_id,
+        p_cf_payment_id: String(paid.cf_payment_id || ""),
+        p_payment_method: String(paid.payment_method || "ADMIN_RECONCILE"),
+        p_paid_amount: Number(paid.payment_amount),
+      });
+      if (rpcErr) {
+        await writeAudit("ADMIN_RECONCILE_ACTIVATION_ERROR", "PAID", { error: rpcErr.message });
+        return json({ error: "Activation failed", detail: rpcErr.message }, 500);
+      }
+      await writeAudit("ADMIN_RECONCILE_ACTIVATED", "PAID", { cf_payment_id: paid.cf_payment_id });
+      return json({ success: true, orderId: targetOrderId, status: "PAID", isPremium: true });
     }
 
     // ---- TEST GATEWAY CREDENTIALS ----
@@ -249,7 +372,7 @@ Deno.serve(async (req: Request) => {
       const response = await fetch(`${baseUrl}/orders/${encodeURIComponent(probeId)}`, {
         method: "GET",
         headers: {
-          "x-api-version": "2023-08-01",
+          "x-api-version": "2025-01-01",
           "x-client-id": cashfreeAppId,
           "x-client-secret": cashfreeSecret,
         },

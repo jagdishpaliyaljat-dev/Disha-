@@ -66,6 +66,11 @@ import {
   AdminOrderFilter,
   fetchAdminOrders,
   fetchOrderStats,
+  fetchAdminWebhookEvents,
+  fetchAdminAuditLogs,
+  reconcileAdminOrder,
+  AdminWebhookEvent,
+  AdminAuditLog,
   approveStudentOrder,
   rejectStudentOrder,
   testCashfreeConnection,
@@ -102,6 +107,10 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   const [newFeatureText, setNewFeatureText] = useState("");
   const [grantForm, setGrantForm] = useState({ identifier: "", planId: "monthly", days: 30 });
   const [isGrantingVip, setIsGrantingVip] = useState(false);
+  const [webhookEvents, setWebhookEvents] = useState<AdminWebhookEvent[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [reconcileOrderId, setReconcileOrderId] = useState("");
+  const [isReconciling, setIsReconciling] = useState(false);
 
   const showToast = (text: string, type: "success" | "error" = "success") => {
     setToast({ text, type });
@@ -163,14 +172,18 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   // Load gateway config, orders (filtered) and revenue stats
   const loadGatewayAndOrders = async () => {
     try {
-      const [gw, ords, stats] = await Promise.all([
+      const [gw, ords, stats, events, logs] = await Promise.all([
         fetchGatewayConfigForAdmin(),
         fetchAdminOrders(orderFilter, 100),
         fetchOrderStats(),
+        fetchAdminWebhookEvents(30),
+        fetchAdminAuditLogs(30),
       ]);
       setGatewayConfig(gw);
       setPendingOrders(ords);
       setOrderStats(stats);
+      setWebhookEvents(events);
+      setAuditLogs(logs);
     } catch (e) {
       console.warn("Orders/GW load note:", e);
     } finally {
@@ -344,6 +357,33 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
     if (res.success) {
       showToast("ऑर्डर खारिज कर दिया गया।", "error");
       setPendingOrders((prev) => prev.filter((o) => o.order_id !== orderId));
+    }
+  };
+
+  // Manual reconciliation — backend re-verifies with Cashfree before any activation.
+  const handleReconcileOrder = async () => {
+    const id = reconcileOrderId.trim();
+    if (!id) {
+      showToast("कृपया Order ID दर्ज करें।", "error");
+      return;
+    }
+    triggerHaptic("medium");
+    setIsReconciling(true);
+    const res = await reconcileAdminOrder(id);
+    setIsReconciling(false);
+    if (res.success) {
+      triggerHaptic("success");
+      showToast(
+        res.alreadyPaid
+          ? "यह ऑर्डर पहले ही सत्यापित व सक्रिय है।"
+          : `सत्यापन संपन्न — स्थिति: ${res.status || "PAID"}`,
+        "success"
+      );
+      setReconcileOrderId("");
+      await loadGatewayAndOrders();
+    } else {
+      triggerHaptic("warning");
+      showToast(`रिकॉन्सिलेशन विफल: ${res.error}`, "error");
     }
   };
 
@@ -1383,40 +1423,19 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
               </div>
 
               <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Cashfree App ID (Client ID):
-                  </label>
-                  <input
-                    type="text"
-                    value={gatewayConfig.cashfree?.appId || ""}
-                    onChange={(e) =>
-                      setGatewayConfig((prev) => ({
-                        ...prev,
-                        cashfree: { ...prev.cashfree, appId: e.target.value.trim() },
-                      }))
-                    }
-                    placeholder="e.g. CF_APP_xxxxxx or TESTxxxxxx"
-                    className="w-full px-3.5 py-2 rounded-xl text-xs font-mono font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#7045D8]"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Cashfree Secret Key:
-                  </label>
-                  <input
-                    type="password"
-                    value={gatewayConfig.cashfree?.secretKey || ""}
-                    onChange={(e) =>
-                      setGatewayConfig((prev) => ({
-                        ...prev,
-                        cashfree: { ...prev.cashfree, secretKey: e.target.value.trim() },
-                      }))
-                    }
-                    placeholder="cfsk_ma_prod_xxxxxx..."
-                    className="w-full px-3.5 py-2 rounded-xl text-xs font-mono font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#7045D8]"
-                  />
+                <div className="p-3.5 rounded-2xl bg-purple-500/5 dark:bg-purple-950/20 border border-purple-200/50 dark:border-purple-800/30 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      API Secrets Status:
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      Configured on Server
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    सुरक्षा हेतु <strong>CASHFREE_APP_ID</strong> और <strong>CASHFREE_SECRET_KEY</strong> सीधे Supabase Secrets (Deno.env) से लोड होते हैं और क्लाइंट को कभी नहीं भेजे जाते।
+                  </p>
                 </div>
 
                 <div>
@@ -1747,6 +1766,93 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
               </div>
             </div>
           )}
+
+          {/* Manual reconciliation + operational diagnostics */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#1E2330] border border-[#7045D8]/30 shadow-sm space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                <RefreshCw className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">मैन्युअल रिकॉन्सिलेशन एवं ऑडिट</h3>
+                <p className="text-[11px] text-slate-500">
+                  बैकएंड Cashfree से दोबारा सत्यापन करता है — एडमिन क्लिक से कभी भी बिना सत्यापन VIP सक्रिय नहीं होता।
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={reconcileOrderId}
+                onChange={(e) => setReconcileOrderId(e.target.value)}
+                placeholder="Cashfree Order ID (जैसे DPYQ_...)"
+                className="flex-1 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={handleReconcileOrder}
+                disabled={isReconciling}
+                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 ${isReconciling ? "animate-spin" : ""}`} />
+                <span>{isReconciling ? "जांच हो रही है..." : "सत्यापित करें"}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200 mb-2">
+                  वेबहुक इवेंट्स ({webhookEvents.length})
+                </p>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                  {webhookEvents.length === 0 ? (
+                    <p className="text-[11px] text-slate-400">कोई इवेंट अभी तक प्राप्त नहीं हुआ।</p>
+                  ) : (
+                    webhookEvents.map((e) => (
+                      <div key={e.id} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                          {e.event_type || "—"} · {e.order_id || "—"}
+                        </span>
+                        <span
+                          className={`font-black shrink-0 ${
+                            e.processing_status === "PROCESSED"
+                              ? "text-emerald-600"
+                              : e.processing_status === "ERROR"
+                              ? "text-rose-500"
+                              : "text-amber-500"
+                          }`}
+                        >
+                          {e.processing_status}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200 mb-2">
+                  पेमेंट ऑडिट / विफल रिकॉन्सिलेशन ({auditLogs.length})
+                </p>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                  {auditLogs.length === 0 ? (
+                    <p className="text-[11px] text-slate-400">कोई ऑडिट इवें्ट नहीं मिला।</p>
+                  ) : (
+                    auditLogs.map((log) => (
+                      <div key={log.id} className="text-[11px] leading-tight">
+                        <span className="font-black text-slate-700 dark:text-slate-200">{log.event_type}</span>
+                        <span className="text-slate-400"> · {log.source} · {log.order_id || "—"}</span>
+                        {log.event_type.includes("RECONCILE") && log.new_status && (
+                          <span className="ml-1 font-bold text-amber-600">→ {log.new_status}</span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

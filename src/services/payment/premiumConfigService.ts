@@ -546,8 +546,7 @@ export async function savePaywallRulesToCloud(
 export interface PaymentGatewayConfig {
   cashfree: {
     enabled: boolean;
-    appId: string;
-    secretKey: string;
+    appId?: string;
     environment: "SANDBOX" | "PRODUCTION";
   };
   upi: {
@@ -562,7 +561,6 @@ export const DEFAULT_GATEWAY_CONFIG: PaymentGatewayConfig = {
   cashfree: {
     enabled: false,
     appId: "",
-    secretKey: "",
     environment: "SANDBOX",
   },
   upi: {
@@ -596,7 +594,10 @@ function mergeGatewayConfig(raw: any): PaymentGatewayConfig {
 function stripGatewaySecret(config: PaymentGatewayConfig): PaymentGatewayConfig {
   return {
     ...config,
-    cashfree: { ...config.cashfree, secretKey: "" },
+    cashfree: {
+      enabled: Boolean(config.cashfree?.enabled),
+      environment: config.cashfree?.environment || "SANDBOX",
+    },
   };
 }
 
@@ -608,7 +609,7 @@ export function getLocalPaymentGatewayConfig(): PaymentGatewayConfig {
         const parsed = { ...DEFAULT_GATEWAY_CONFIG, ...JSON.parse(stored) };
         const safe = stripGatewaySecret(parsed);
         // Self-heal caches written by older versions that stored the secret.
-        if (parsed.cashfree?.secretKey) {
+        if ((parsed as any).cashfree?.secretKey) {
           localStorage.setItem(STORAGE_KEY_GATEWAY, JSON.stringify(safe));
         }
         return safe;
@@ -762,38 +763,20 @@ export async function savePaymentGatewayConfigToCloud(
       return { success: true };
     }
 
-    // Never allow an empty secret to overwrite the live server-side credential.
-    // This could happen if the admin's privileged read transiently failed and
-    // the local stripped config (secretKey: "") was passed back for saving.
-    let secretToPreserve = config.cashfree.secretKey;
-    if (!secretToPreserve) {
-      const { data: current, error: readErr } = await supabase
-        .from("app_settings")
-        .select("value")
-        .eq("key", "payment_gateway_config")
-        .maybeSingle();
-      if (readErr || !current?.value?.cashfree?.secretKey) {
-        return {
-          success: false,
-          error: "Cashfree secret could not be verified. Save aborted to protect the live key.",
-        };
-      }
-      secretToPreserve = current.value.cashfree.secretKey;
-    }
-
     const valueToSave: PaymentGatewayConfig = {
       ...config,
-      cashfree: { ...config.cashfree, secretKey: secretToPreserve },
+      cashfree: {
+        enabled: Boolean(config.cashfree?.enabled),
+        environment: config.cashfree?.environment || "SANDBOX",
+      },
     };
 
     const { error } = await supabase
       .from("app_settings")
       .upsert({
         key: "payment_gateway_config",
-        // Full config is stored server-side so Edge Functions (service role)
-        // keep working. It is never cached in the browser.
         value: valueToSave,
-        description: "Configurable payment gateway credentials (Cashfree) and UPI QR details",
+        description: "Payment gateway controls (Cashfree switch/environment & UPI QR details)",
         updated_at: new Date().toISOString(),
         updated_by: adminEmail,
       }, { onConflict: "key" });
@@ -802,15 +785,13 @@ export async function savePaymentGatewayConfigToCloud(
       return { success: false, error: error.message };
     }
 
-    // Keep the public-safe mirror in sync so students (who cannot read the
-    // private row) still see gateway ON/OFF and UPI details. Never write the
-    // Cashfree secret here.
+    // Keep the public-safe mirror in sync
     const { error: publicError } = await supabase
       .from("app_settings")
       .upsert({
         key: PUBLIC_GATEWAY_SETTINGS_KEY,
-        value: publicConfig,
-        description: "Public-safe payment gateway settings (no Cashfree secret)",
+        value: valueToSave,
+        description: "Public payment gateway settings (gateway ON/OFF, environment, UPI)",
         updated_at: new Date().toISOString(),
         updated_by: adminEmail,
       }, { onConflict: "key" });

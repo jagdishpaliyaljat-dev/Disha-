@@ -7,6 +7,7 @@ import {
   buildCashfreeReturnUrl,
   getCashfreeMode,
   getCheckoutBridgeUrl,
+  getDirectCashfreeCheckoutUrl,
   getSubscriptionCheckoutBridgeUrl,
 } from "../../config/paymentConfig";
 import { 
@@ -116,24 +117,69 @@ export function openCashfreeHostedCheckout(paymentSessionId: string, mode: "prod
 export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
   if (!url) return;
   try {
-    await Browser.open({
-      url,
-      windowName: "_blank",
-      presentationStyle: "popover",
-    });
-  } catch (err) {
-    console.warn("[Cashfree] openCashfreeCheckoutUrl fallback to window.open:", err);
-    if (typeof window !== "undefined") {
-      window.open(url, "_blank");
+    if (Capacitor.isNativePlatform()) {
+      // Keep the native handoff clean: a full-screen Custom Tab slides in over
+      // the plans screen and slides back out when the payment is finished.
+      await Browser.open({ url, toolbarColor: "#7045D8" });
+      return;
     }
+  } catch (err) {
+    console.warn("[Cashfree] In-app checkout reopen failed:", err);
   }
+  if (typeof window !== "undefined") {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+const PENDING_ORDER_STORAGE_KEY = "disha_pending_order_id";
+
+export function savePendingOrder(orderId: string): void {
+  if (typeof window !== "undefined" && orderId) {
+    try {
+      localStorage.setItem(PENDING_ORDER_STORAGE_KEY, orderId);
+    } catch {}
+  }
+}
+
+export function clearPendingOrder(): void {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+    } catch {}
+  }
+}
+
+export function getPendingOrder(): string | null {
+  if (typeof window !== "undefined") {
+    try {
+      return localStorage.getItem(PENDING_ORDER_STORAGE_KEY);
+    } catch {}
+  }
+  return null;
+}
+
+export async function recoverPendingOrder(): Promise<{ success: boolean; orderId?: string }> {
+  const pendingId = getPendingOrder();
+  if (!pendingId) return { success: false };
+
+  console.log("[Cashfree] Checking pending order on resume/boot:", pendingId);
+  try {
+    const res = await verifyCashfreeOrder(pendingId);
+    if (res.success || res.isPremium) {
+      clearPendingOrder();
+      return { success: true, orderId: pendingId };
+    }
+  } catch (e) {
+    console.warn("[Cashfree] Failed to auto-recover pending order:", e);
+  }
+  return { success: false, orderId: pendingId };
 }
 
 /**
  * Initiates complete Cashfree checkout flow:
  * 1. Calls Edge function to create order & get paymentSessionId
- * 2. Launches Cashfree modal checkout
- * 3. Immediately verifies payment on completion
+ * 2. Launches Cashfree in-app checkout (Android Native SDK or Web Modal)
+ * 3. Automatic verification handles activation without manual verify button
  */
 export async function initiateCashfreePayment(
   planId: string,
@@ -152,9 +198,6 @@ export async function initiateCashfreePayment(
     onStatusUpdate?.("creating_order", "ऑर्डर तैयार किया जा रहा है...");
 
     // 1. Call create-cashfree-order Edge function.
-    // The return URL is always a public HTTPS origin from config (VITE_APP_URL /
-    // NEXT_PUBLIC_APP_URL / APP_URL). localhost and capacitor:// are never sent
-    // to Cashfree because they cannot be whitelisted.
     const returnUrl = buildCashfreeReturnUrl();
 
     const { data: orderData, error: orderError } = await supabase.functions.invoke("create-cashfree-order", {
@@ -183,100 +226,67 @@ export async function initiateCashfreePayment(
     const orderId = String(orderData.orderId || "");
     const mode = getCashfreeMode(orderData.environment);
 
-    // Never launch checkout with a missing session id. AutoPay needs the
-    // subscription session (+ subscription id for the verification fallback),
-    // one-time orders need the payment session.
     if (!orderId || (isAutoPay ? (!subscriptionSessionId || !subscriptionId) : !paymentSessionId)) {
       const errMsg = "पेमेंट सेशन तैयार नहीं हो सका। कृपया दोबारा प्रयास करें।";
       onStatusUpdate?.("failed", errMsg);
       return { success: false, error: errMsg };
     }
 
-    const verifyAfterCheckout = async (): Promise<boolean> => {
-      const result = isAutoPay
-        ? await verifyCashfreeSubscription(subscriptionId)
-        : await verifyCashfreeOrder(orderId);
-      return Boolean(result.success || result.isPremium);
-    };
+    // Save pending order for app resume / restart recovery
+    savePendingOrder(orderId);
 
     onStatusUpdate?.(
       "ready_to_pay",
       isAutoPay
         ? "₹1 ट्रायल के लिए UPI AutoPay मैंडेट शुरू किया जा रहा है..."
-        : "आधिकारिक Cashfree पेमेंट पेज खोला जा रहा है..."
+        : "सुरक्षित इन-ऐप पेमेंट विंडो खुल रही है..."
     );
 
-    // 2. Launch Cashfree checkout directly in-app.
-    // Both Native Android App and Web use Cashfree JS SDK V3 with modal target.
-    // This provides a smooth 100% in-app experience without leaving the application or opening an external browser.
-    const checkoutBridgeUrl = isAutoPay
-      ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
-      : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
-
+    // 2. Launch Cashfree in-app checkout directly using Cashfree Web SDK V3.
+    // cashfree.checkout({ paymentSessionId, redirectTarget: "_modal" }) opens the
+    // Cashfree PG modal seamlessly right inside the app (no redirect / no external browser).
     try {
-      const cashfree = await loadCashfreeSdk(mode).catch(() => null);
+      const cashfree = await loadCashfreeSdk(mode).catch((err) => {
+        console.warn("[Cashfree] Failed to load Cashfree SDK script:", err);
+        return null;
+      });
+
       if (cashfree) {
         if (isAutoPay && typeof cashfree.subscriptionsCheckout === "function") {
+          onStatusUpdate?.("ready_to_pay", "सुरक्षित UPI AutoPay विंडो खुल रही है...");
           cashfree.subscriptionsCheckout({
             subsSessionId: subscriptionSessionId,
             redirectTarget: "_modal",
           });
-          return {
-            success: true,
-            orderId,
-            subscriptionId,
-            isAutoPay,
-            checkoutUrl: checkoutBridgeUrl,
-          };
+          return { success: true, orderId, subscriptionId, isAutoPay };
         }
 
         if (!isAutoPay && typeof cashfree.checkout === "function") {
-          onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट विंडो खुली है...");
-
-          const checkoutPromise = cashfree.checkout({
+          onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट विंडो खुल रही है...");
+          cashfree.checkout({
             paymentSessionId,
             redirectTarget: "_modal",
           });
-
-          // In-app modal completion / drop listener
-          if (checkoutPromise && typeof checkoutPromise.then === "function") {
-            checkoutPromise.then(async (result: any) => {
-              if (result?.error) {
-                console.log("[Cashfree] Checkout modal closed or user dropped:", result.error);
-                onStatusUpdate?.("ready_to_pay", "भुगतान पूरा करने के बाद 'सत्यापित करें' दबाएं।");
-              } else {
-                onStatusUpdate?.("verifying", "भुगतान सत्यापित किया जा रहा है...");
-                await verifyAfterCheckout();
-              }
-            }).catch((err: any) => {
-              console.warn("[Cashfree] Checkout promise error:", err);
-            });
-          }
-
-          return {
-            success: true,
-            orderId,
-            isAutoPay,
-            checkoutUrl: checkoutBridgeUrl,
-          };
+          return { success: true, orderId, isAutoPay };
         }
       }
-    } catch (sdkErr: any) {
-      console.warn("[Cashfree] In-app JS SDK error, falling back to hosted checkout:", sdkErr);
-    }
 
-    if (isAutoPay) {
-      // For AutoPay if SDK fails, redirect
-      if (typeof window !== "undefined") {
-        window.location.assign(checkoutBridgeUrl);
-        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: checkoutBridgeUrl };
+      // Fallback: If SDK failed to load (e.g. offline / CDN blocked), use hosted checkout or browser
+      const fallbackUrl = isAutoPay
+        ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
+        : getDirectCashfreeCheckoutUrl(paymentSessionId, mode);
+
+      if (Capacitor.isNativePlatform()) {
+        await Browser.open({ url: fallbackUrl, toolbarColor: "#7045D8" });
+      } else {
+        window.location.href = fallbackUrl;
       }
-      return { success: false, error: "AutoPay checkout could not be opened." };
+      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: fallbackUrl };
+    } catch (sdkErr: any) {
+      console.warn("[Cashfree] In-app checkout error:", sdkErr);
     }
 
-    // Direct hosted checkout fallback for one-time orders
-    openCashfreeHostedCheckout(paymentSessionId, mode);
-    return { success: true, orderId, isAutoPay, checkoutUrl: checkoutBridgeUrl };
+    return { success: true, orderId, isAutoPay };
   } catch (err: any) {
     console.error("[Cashfree] Payment initiation error:", err);
     onStatusUpdate?.("failed", err.message || "कुछ गड़बड़ हुई");

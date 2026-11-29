@@ -60,6 +60,8 @@ import { useNavigation } from './hooks/useNavigation';
 import { useCurriculumManager } from './hooks/useCurriculumManager';
 import { useAppFeatures } from './utils/featureControlService';
 import { isFeatureVipLocked } from './services/payment/premiumConfigService';
+import { usePremium } from './hooks/usePremium';
+import { canAccess } from './services/payment/featureAccessService';
 import { loadUserProfile, saveUserProfile, isUserAdmin, isProfileAuthenticated } from './utils/userProfileStorage';
 import { createGuestUserProfile } from './utils/guestManager';
 import { setSentryUser, clearSentryUser } from './utils/sentryInit';
@@ -285,6 +287,7 @@ export default function App() {
   }, [activeTab]);
 
   const [userProfile, setUserProfile] = React.useState<UserProfile | null>(() => loadUserProfile());
+  const premium = usePremium(userProfile);
   const [isAuthenticated, setIsAuthenticated] = React.useState<boolean>(() => isProfileAuthenticated(userProfile));
   const [settings, setSettings] = React.useState<AppSettings>(() => loadSettingsFromStorage());
   const [isAuthReady, setIsAuthReady] = React.useState(false);
@@ -470,7 +473,7 @@ export default function App() {
       // Google AdMob SDK initialization & cloud config sync
       try {
         const { initializeAdMob, fetchAdMobConfigFromCloud } = await import("./utils/admobService");
-        const isPro = Boolean(userProfile?.isPremium);
+        const isPro = Boolean(premium.isPremium);
         await initializeAdMob(isPro);
         await fetchAdMobConfigFromCloud();
       } catch (err) {
@@ -512,7 +515,7 @@ export default function App() {
     const handleForeground = () => {
       if (document.visibilityState === "visible") {
         syncAllNotifications();
-        const isPro = Boolean(userProfile?.isPremium);
+        const isPro = Boolean(premium.isPremium);
         import("./utils/admobService").then(({ showAppOpenAd }) => {
           showAppOpenAd(isPro).catch(() => {});
         });
@@ -524,18 +527,18 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleForeground);
       window.removeEventListener("focus", handleForeground);
     };
-  }, [syncAllNotifications, userProfile?.isPremium]);
+  }, [syncAllNotifications, premium.isPremium]);
 
   // Google AdMob App Open Ad on Cold Start
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      const isPro = Boolean(userProfile?.isPremium);
+      const isPro = Boolean(premium.isPremium);
       import("./utils/admobService").then(({ showAppOpenAd }) => {
         showAppOpenAd(isPro).catch(() => {});
       });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [userProfile?.isPremium]);
+  }, [premium.isPremium]);
 
   // Real-Time Online Presence Tracking via Supabase
   React.useEffect(() => {
@@ -771,7 +774,7 @@ export default function App() {
 
   // Google AdMob Banner Lifecycle Control
   React.useEffect(() => {
-    const isPro = Boolean(userProfile?.isPremium);
+    const isPro = Boolean(premium.isPremium);
     const shouldShowBanner =
       activeTab === 'home' &&
       !activeSession &&
@@ -788,7 +791,7 @@ export default function App() {
         hideBannerAd().catch(() => {});
       });
     }
-  }, [activeTab, activeSession, isFullExamOpen, isLiveBattleOpen, isCustomTestOpen, userProfile?.isPremium]);
+  }, [activeTab, activeSession, isFullExamOpen, isLiveBattleOpen, isCustomTestOpen, premium.isPremium]);
 
   // Check for direct battle invite link (?battle=CODE or ?room=CODE)
   React.useEffect(() => {
@@ -868,7 +871,7 @@ export default function App() {
     };
   }, [userProfile?.id]);
 
-  // Check for return from Cashfree official hosted payment page
+  // Check for return from Cashfree official hosted payment page or pending local order
   // (?order_id=... for one-time orders, ?subscription_id=... for AutoPay)
   React.useEffect(() => {
     try {
@@ -878,11 +881,12 @@ export default function App() {
       const returnedSubscriptionId = urlParams.get("subscription_id");
       if (returnedOrderId || returnedSubscriptionId) {
         import("./services/payment/cashfreeService").then(
-          async ({ verifyCashfreeOrder, verifyCashfreeSubscription }) => {
+          async ({ verifyCashfreeOrder, verifyCashfreeSubscription, clearPendingOrder }) => {
             const res = returnedSubscriptionId
               ? await verifyCashfreeSubscription(returnedSubscriptionId)
               : await verifyCashfreeOrder(returnedOrderId || "");
             if (res.success || res.isPremium) {
+              clearPendingOrder();
               addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
             }
             const deepLinkParams: string[] = [];
@@ -905,10 +909,38 @@ export default function App() {
             }
           }
         );
+      } else {
+        // Check for any pending in-app order on startup
+        import("./services/payment/cashfreeService").then(async ({ recoverPendingOrder }) => {
+          const recovered = await recoverPendingOrder();
+          if (recovered.success) {
+            addToast('success', 'VIP पास सक्रिय!', '🎉 आपका पिछला भुगतान सत्यापित हो गया और VIP पास सक्रिय कर दिया गया!');
+          }
+        }).catch(() => {});
       }
     } catch (e) {
       console.warn("[Cashfree Return] Error checking payment return params:", e);
     }
+  }, []);
+
+  // Check pending order on app resume from background (e.g. returning from UPI app)
+  React.useEffect(() => {
+    let sub: any = null;
+    import("@capacitor/app").then(({ App: CapApp }) => {
+      CapApp.addListener("appStateChange", async (state) => {
+        if (state.isActive) {
+          const { recoverPendingOrder } = await import("./services/payment/cashfreeService");
+          const recovered = await recoverPendingOrder();
+          if (recovered.success) {
+            addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
+          }
+        }
+      }).then((h) => { sub = h; }).catch(() => {});
+    }).catch(() => {});
+
+    return () => {
+      if (sub && typeof sub.remove === "function") sub.remove();
+    };
   }, []);
 
   // Curriculum Admin Modal States
@@ -1021,7 +1053,7 @@ export default function App() {
 
   // In-app session close that cleans up URL and selected topic state
   const handleCloseSession = React.useCallback(() => {
-    const isPro = Boolean(userProfile?.isPremium);
+    const isPro = Boolean(premium.isPremium);
     import('./utils/admobService').then(({ recordQuizCompletionAndMaybeShowAd }) => {
       recordQuizCompletionAndMaybeShowAd(isPro).catch(() => {});
     });
@@ -2615,6 +2647,12 @@ export default function App() {
             onOpenExamAnalyzer={() => setIsExamAnalyzerOpen(true)}
             onOpenApiSettings={() => setIsApiSettingsOpen(true)}
             onOpenLiveBattle={() => {
+              const access = canAccess('live_battle', userProfile);
+              if (!access.allowed) {
+                setPremiumFeatureTrigger('live_battle');
+                setIsPremiumModalOpen(true);
+                return;
+              }
               setBattleInitialRoomCode('');
               setIsLiveBattleOpen(true);
             }}
@@ -3428,6 +3466,12 @@ export default function App() {
         correctCount={drawerStats.correctCount}
         onNavigateTab={(tab) => setActiveTab(tab)}
         onOpenLiveBattle={() => {
+          const access = canAccess('live_battle', userProfile);
+          if (!access.allowed) {
+            setPremiumFeatureTrigger('live_battle');
+            setIsPremiumModalOpen(true);
+            return;
+          }
           setBattleInitialRoomCode('');
           setIsLiveBattleOpen(true);
         }}

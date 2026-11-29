@@ -51,6 +51,7 @@ import {
   getTodayPDFDownloadCount,
   incrementTodayPDFDownloadCount,
 } from "../utils/pdfConfigService";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
 import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
 
 interface PDFExportModalProps {
@@ -408,6 +409,23 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
     }
 
     if (!generatedHTML || isGeneratingPDF) return;
+
+    // Check central feature access gate for pdf_export
+    const access = canAccess("pdf_export", userProfile);
+    if (!access.allowed && !isVipOrAdmin) {
+      setToastMessage({
+        text: access.reason === "daily_limit_exceeded"
+          ? `आज की मुफ़्त PDF डाउनलोड सीमा (${access.freeDailyLimit}) समाप्त। VIP पास अनलॉक करें।`
+          : "PDF एक्सपोर्ट केवल VIP पास धारकों के लिए उपलब्ध है।",
+        type: "error",
+      });
+      window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pdf_export" } }));
+      return;
+    }
+
+    if (!isVipOrAdmin) {
+      trackFeatureUsage("pdf_export", userProfile?.id || userProfile?.uid);
+    }
 
     const startGeneration = async () => {
       setIsGeneratingPDF(true);

@@ -35,6 +35,7 @@ import ShareModal, { ShareData } from "./ShareModal";
 import { buildLiveTestShareData } from "../utils/shareService";
 import { CoachingHierarchySection } from "./CoachingHierarchySection";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
 
 interface LiveTestsTabProps {
   onStartSession: (session: MCQSession) => void;
@@ -156,9 +157,9 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
   const handleStartLiveTest = async (test: LiveTest) => {
     if (fetchingTestId) return;
 
-    // Check if mock test is VIP locked
-    const testIndex = tests.findIndex((t) => t.id === test.id);
-    if (isFeatureVipLocked("mock_tests", userProfile, { testIndex: testIndex >= 0 ? testIndex : 0 })) {
+    // Check if mock test is VIP locked via central featureAccessService
+    const access = canAccess("mock_tests", userProfile);
+    if (!access.allowed) {
       triggerHaptic("warning");
       if (typeof window !== "undefined") {
         window.dispatchEvent(
@@ -172,6 +173,10 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
         );
       }
       return;
+    }
+
+    if (!userProfile?.isPremium) {
+      trackFeatureUsage("mock_tests", userProfile?.id || userProfile?.uid);
     }
 
     triggerHaptic("light");
@@ -468,7 +473,8 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
                 const durationMinutes = test.durationMinutes || 120;
                 const totalMarks = test.totalMarks || 200;
                 const negMark = test.negativeMarking ? `-${test.negativeMarking}` : "-0.33";
-                const isTestLocked = isFeatureVipLocked("mock_tests", userProfile, { testIndex: index });
+                const access = canAccess("mock_tests", userProfile);
+                const isTestLocked = !access.allowed;
 
                 return (
                   <article
@@ -894,7 +900,7 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
                     Full Merit Standings
                   </h3>
 
-                  {isFeatureVipLocked("state_merit_rank", userProfile) ? (
+                  {!canAccess("state_merit_rank", userProfile).allowed ? (
                     <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-600/5 to-transparent border border-amber-500/30 text-center space-y-3">
                       <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
                         <Lock size={18} />

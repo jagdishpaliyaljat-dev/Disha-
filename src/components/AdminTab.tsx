@@ -91,6 +91,7 @@ const LeaderboardManagerSection = adminSafeLazy<any>(() => import("./admin/Leade
 const AppConfigMaintenanceSection = adminSafeLazy<any>(() => import("./admin/AppConfigMaintenanceSection"), "AppConfigMaintenanceSection");
 const SubjectTopicAccuracyHeatmap = adminSafeLazy<any>(() => import("./admin/SubjectTopicAccuracyHeatmap"), "SubjectTopicAccuracyHeatmap");
 const AdminPremiumPlansSection = adminSafeLazy<any>(() => import("./admin/AdminPremiumPlansSection"), "AdminPremiumPlansSection");
+const AdminFeatureAccessSection = adminSafeLazy<any>(() => import("./admin/AdminFeatureAccessSection").then(m => ({ default: m.AdminFeatureAccessSection })), "AdminFeatureAccessSection");
 
 interface AdminTabProps {
   userProfile: UserProfile | null;
@@ -1571,11 +1572,19 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             {/* PILLAR: VIP & PAYMENTS (CASHFREE COMMAND CENTER)               */}
             {/* ============================================================== */}
             {activePillar === "revenue" && (
-              <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Payments Command Center..." />}>
-                <AdminPremiumPlansSection
-                  adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
-                />
-              </React.Suspense>
+              <div className="space-y-6">
+                <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Feature Access Control..." />}>
+                  <AdminFeatureAccessSection
+                    adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                  />
+                </React.Suspense>
+
+                <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Payments Command Center..." />}>
+                  <AdminPremiumPlansSection
+                    adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                  />
+                </React.Suspense>
+              </div>
             )}
 
             {/* ============================================================== */}

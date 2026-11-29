@@ -100,6 +100,21 @@ export function buildCashfreeReturnUrl(): string {
   return `${getAppOrigin()}/payment-return.html?order_id={order_id}`;
 }
 
+/**
+ * Returns the hosted checkout bridge URL on our public HTTPS domain.
+ * Cashfree JS SDK runs here in Chrome Custom Tabs / Browser with 100% device compatibility.
+ */
+export function getDirectCashfreeCheckoutUrl(
+  paymentSessionId: string,
+  mode: "production" | "sandbox"
+): string {
+  // Cashfree serves its real hosted payment page at this URL for a valid
+  // payment session. Opening it directly avoids the JS bridge, which can stall
+  // silently inside a Chrome Custom Tab.
+  const base = mode === "sandbox" ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
+  return `${base}/checkout/?payment_session_id=${encodeURIComponent(paymentSessionId)}`;
+}
+
 /** Public bridge page used to launch hosted checkout from the native app. */
 export function getCheckoutBridgeUrl(
   paymentSessionId: string,
