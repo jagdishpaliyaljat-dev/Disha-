@@ -208,8 +208,18 @@ export async function initiateCashfreePayment(
           try {
             if (await verifyAfterCheckout()) {
               onStatusUpdate?.("success", "VIP पास सक्रिय हो गया!");
+            } else {
+              onStatusUpdate?.(
+                "ready_to_pay",
+                "पेमेंट विंडो बंद हो गई है। यदि आपने भुगतान कर दिया है तो नीचे 'भुगतान सत्यापित करें' दबाएं।"
+              );
             }
-          } catch (_) {}
+          } catch (_) {
+            onStatusUpdate?.(
+              "ready_to_pay",
+              "पेमेंट सत्यापन में देरी हुई। कृपया नीचे 'भुगतान सत्यापित करें' दबाएं।"
+            );
+          }
         });
 
         await Browser.open({
@@ -286,7 +296,14 @@ export async function verifyCashfreeOrder(
     });
 
     if (verifyError) {
-      return { success: false, error: verifyError.message };
+      let errMsg = verifyError.message || "भुगतान सत्यापित नहीं हो सका";
+      try {
+        if ("context" in verifyError && (verifyError as any).context) {
+          const bodyJson = await (verifyError as any).context.json?.();
+          if (bodyJson?.error) errMsg = bodyJson.error;
+        }
+      } catch {}
+      return { success: false, error: errMsg };
     }
 
     if (verifyData?.success || verifyData?.isPremium) {
@@ -301,7 +318,13 @@ export async function verifyCashfreeOrder(
       return { success: true, isPremium: true, planId: verifyData.planId };
     }
 
-    return { success: false, error: "भुगतान पूर्ण नहीं हुआ या लंबित है" };
+    const gwStatus = String(verifyData?.status || "").toUpperCase();
+    return {
+      success: false,
+      error: gwStatus && gwStatus !== "ACTIVE"
+        ? `भुगतान स्थिति: ${gwStatus}। यदि पैसे कट गए हैं तो 1 मिनट बाद पुनः जांचें।`
+        : "भुगतान अभी पूर्ण नहीं हुआ है या लंबित है।",
+    };
   } catch (err: any) {
     console.error("[Cashfree] Verification exception:", err);
     return { success: false, error: err.message };

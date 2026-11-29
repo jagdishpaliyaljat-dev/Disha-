@@ -13,7 +13,9 @@ import {
   UserProfile,
   AppBanner,
   Subject,
+  AppNotification,
 } from "../types";
+import { HomeBroadcastBanner } from "./notifications/HomeBroadcastBanner";
 import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
 import { useAppFeatures } from "../utils/featureControlService";
 import { isVipProgramEnabled } from "../services/payment/premiumConfigService";
@@ -82,6 +84,7 @@ interface HomeTabProps {
   studyHistory?: DailyStudyHistory;
   userProfile?: UserProfile | null;
   unreadNotificationsCount?: number;
+  notifications?: AppNotification[];
   banners?: AppBanner[];
   isAuthenticated?: boolean;
   onOpenLogin?: () => void;
@@ -112,6 +115,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   questionsStore,
   userProfile,
   unreadNotificationsCount = 0,
+  notifications = [],
   banners,
   isAuthenticated = false,
   onOpenLogin,
@@ -315,6 +319,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             RPSC RAS, REET, CET, Patwar, Police SI पिछले वर्षों के प्रश्न (PYQs), व्याख्यात्मक हल एवं लाइव टेस्ट सीरीज़।
           </p>
         </div>
+
+        {/* 1.5 ACTIVE BROADCAST ANNOUNCEMENT BANNER */}
+        <HomeBroadcastBanner
+          notifications={notifications}
+          onNavigateTab={onNavigateTab || (() => {})}
+          onOpenNotifications={onOpenNotifications || (() => {})}
+        />
 
         {/* 2. PROMINENT BANNER CAROUSEL */}
         <BannerSlides banners={activeBanners} onNavigateTab={onNavigateTab} />

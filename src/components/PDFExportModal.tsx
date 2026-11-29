@@ -408,27 +408,46 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
     }
 
     if (!generatedHTML || isGeneratingPDF) return;
-    setIsGeneratingPDF(true);
-    setToastMessage(null);
 
-    const cleanTitle = (filteredResult.testTitle || filteredResult.subjectTitle || "Disha_PYQ_Paper")
-      .replace(/[^a-zA-Z0-9\u0900-\u097F]/g, "_");
-    const filename = `Disha_PYQ_${cleanTitle}_${formatCard}.pdf`;
+    const startGeneration = async () => {
+      setIsGeneratingPDF(true);
+      setToastMessage(null);
 
-    try {
-      const success = await generateAndDownloadPDF(generatedHTML, filename, (p) => setPdfProgress(p));
-      if (success) {
-        setDailyDownloadsUsed(incrementTodayPDFDownloadCount());
-        setToastMessage({ text: `${filename} downloaded successfully!`, type: "success" });
-        setTimeout(() => setToastMessage(null), 4000);
-      } else {
-        setToastMessage({ text: "Could not save binary PDF. Use 'Print / Save' button.", type: "error" });
+      const cleanTitle = (filteredResult.testTitle || filteredResult.subjectTitle || "Disha_PYQ_Paper")
+        .replace(/[^a-zA-Z0-9\u0900-\u097F]/g, "_");
+      const filename = `Disha_PYQ_${cleanTitle}_${formatCard}.pdf`;
+
+      try {
+        const success = await generateAndDownloadPDF(generatedHTML, filename, (p) => setPdfProgress(p));
+        if (success) {
+          setDailyDownloadsUsed(incrementTodayPDFDownloadCount());
+          setToastMessage({ text: `${filename} downloaded successfully!`, type: "success" });
+          setTimeout(() => setToastMessage(null), 4000);
+        } else {
+          setToastMessage({ text: "Could not save binary PDF. Use 'Print / Save' button.", type: "error" });
+        }
+      } catch {
+        setToastMessage({ text: "PDF export error. Try 'Print / Save' instead.", type: "error" });
+      } finally {
+        setIsGeneratingPDF(false);
+        setPdfProgress(null);
       }
+    };
+
+    // If VIP / Pro subscriber or Admin, download immediately with 0 ads
+    if (isVipOrAdmin) {
+      await startGeneration();
+      return;
+    }
+
+    // Free users: Trigger AdMob Rewarded Ad to unlock PDF download
+    try {
+      const { triggerPdfDownloadRewardedAd } = await import("../utils/admobService");
+      await triggerPdfDownloadRewardedAd(() => {
+        startGeneration();
+      }, false);
     } catch {
-      setToastMessage({ text: "PDF export error. Try 'Print / Save' instead.", type: "error" });
-    } finally {
-      setIsGeneratingPDF(false);
-      setPdfProgress(null);
+      await startGeneration();
     }
   };
 

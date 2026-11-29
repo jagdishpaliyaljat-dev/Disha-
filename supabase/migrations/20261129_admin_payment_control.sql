@@ -23,6 +23,11 @@ ALTER TABLE public.orders
 CREATE INDEX IF NOT EXISTS idx_orders_utr_number ON public.orders (utr_number);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON public.orders (created_at DESC);
 
+-- The activation RPC uses ON CONFLICT (order_id). The legacy table only had a
+-- foreign key, so add the missing unique constraint (NULLs stay distinct).
+CREATE UNIQUE INDEX IF NOT EXISTS user_subscriptions_order_id_key
+  ON public.user_subscriptions (order_id);
+
 -- ----------------------------------------------------------------------------
 -- 2. Students may create ONLY their own pending UPI order.
 --    Status is pinned to PENDING_VERIFICATION; paid/activated states are only
@@ -57,6 +62,9 @@ ON CONFLICT (key) DO NOTHING;
 -- 4. Activation RPC: duration comes from the admin-configured plan
 --    (`durationDays`), with the legacy plan ids kept as a safe fallback.
 -- ----------------------------------------------------------------------------
+-- Remove the legacy 5-arg overload so PostgREST never sees an ambiguous RPC.
+DROP FUNCTION IF EXISTS public.activate_user_subscription(uuid, text, text, text, text);
+
 CREATE OR REPLACE FUNCTION public.activate_user_subscription(
     p_user_id UUID,
     p_order_id TEXT,

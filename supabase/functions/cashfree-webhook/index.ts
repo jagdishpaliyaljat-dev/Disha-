@@ -95,6 +95,15 @@ function baseUrlFor(cashfreeEnv: string): string {
     : "https://api.cashfree.com/pg";
 }
 
+function orderHeaders(appId: string, secret: string): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    "x-api-version": "2023-08-01",
+    "x-client-id": appId,
+    "x-client-secret": secret,
+  };
+}
+
 function subscriptionHeaders(appId: string, secret: string): Record<string, string> {
   return {
     "Content-Type": "application/json",
@@ -253,7 +262,7 @@ async function handleSubscriptionEvent(
     if (/^\d{4,}$/.test(cfOrderId)) {
       const orderResponse = await fetch(
         `${baseUrlFor(cashfreeEnv)}/orders/${encodeURIComponent(cfOrderId)}`,
-        { method: "GET", headers: subscriptionHeaders(cashfreeAppId, cashfreeSecret) }
+        { method: "GET", headers: orderHeaders(cashfreeAppId, cashfreeSecret) }
       );
       const cfOrder = await orderResponse.json().catch(() => ({}));
       if (!orderResponse.ok || cfOrder.order_status !== "PAID") {
@@ -402,7 +411,7 @@ Deno.serve(async (req: Request) => {
 
     const cfResponse = await fetch(`${baseUrlFor(cashfreeEnv)}/orders/${encodeURIComponent(orderId)}`, {
       method: "GET",
-      headers: subscriptionHeaders(cashfreeAppId, cashfreeSecret),
+      headers: orderHeaders(cashfreeAppId, cashfreeSecret),
     });
     const cfOrder = await cfResponse.json().catch(() => ({}));
 

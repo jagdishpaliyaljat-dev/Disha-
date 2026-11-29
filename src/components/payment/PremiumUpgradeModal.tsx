@@ -32,6 +32,7 @@ import {
 import {
   initiateCashfreePayment,
   verifyCashfreeOrder,
+  verifyCashfreeSubscription,
 } from "../../services/payment/cashfreeService";
 import {
   generateUpiDeepLink,
@@ -87,6 +88,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [cashfreeOrderId, setCashfreeOrderId] = useState("");
+  const [cashfreeSubscriptionId, setCashfreeSubscriptionId] = useState("");
+  const [cashfreeIsAutoPay, setCashfreeIsAutoPay] = useState(false);
   const [upiOrderId, setUpiOrderId] = useState("");
   const [utr, setUtr] = useState("");
   const [copied, setCopied] = useState(false);
@@ -130,6 +133,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setMessage("");
     setError("");
     setCashfreeOrderId("");
+    setCashfreeSubscriptionId("");
+    setCashfreeIsAutoPay(false);
     setUpiOrderId("");
     setUtr("");
     setCopied(false);
@@ -193,17 +198,22 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     }
 
     if (res.orderId) setCashfreeOrderId(res.orderId);
+    setCashfreeSubscriptionId(res.subscriptionId || "");
+    setCashfreeIsAutoPay(Boolean(res.isAutoPay));
     setStatus("ready_to_pay");
     setMessage("पेमेंट विंडो खुल गई है। भुगतान पूरा करके नीचे 'सत्यापित करें' दबाएं।");
   };
 
   const handleVerifyCashfree = async () => {
-    if (!cashfreeOrderId) return;
+    if (!cashfreeOrderId && !cashfreeSubscriptionId) return;
     triggerHaptic("medium");
     setStatus("verifying");
     setError("");
     setMessage("Cashfree से भुगतान की पुष्टि की जा रही है...");
-    const res = await verifyCashfreeOrder(cashfreeOrderId);
+    const res =
+      cashfreeIsAutoPay && cashfreeSubscriptionId
+        ? await verifyCashfreeSubscription(cashfreeSubscriptionId)
+        : await verifyCashfreeOrder(cashfreeOrderId);
     if (res.success || res.isPremium) {
       setStatus("success");
       setMessage("VIP पास सक्रिय हो गया!");

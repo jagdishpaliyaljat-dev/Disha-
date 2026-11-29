@@ -214,7 +214,12 @@ Deno.serve(async (req: Request) => {
       if (!cashfreeAppId || !cashfreeSecret) {
         return json({ success: false, error: "Cashfree App ID / Secret Key is not configured." }, 400);
       }
-      const response = await fetch(`${baseUrl}/orders?limit=1`, {
+      // Cashfree has no "list orders" endpoint. Probe a deliberately
+      // non-existent order id: valid credentials get a 404 `order_not_found`,
+      // invalid credentials get 401/403. This verifies the key pair without
+      // creating a real order.
+      const probeId = `DSH_CRED_CHECK_${Date.now()}`;
+      const response = await fetch(`${baseUrl}/orders/${encodeURIComponent(probeId)}`, {
         method: "GET",
         headers: {
           "x-api-version": "2023-08-01",
@@ -223,7 +228,13 @@ Deno.serve(async (req: Request) => {
         },
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const credentialsAccepted =
+        response.ok ||
+        response.status === 404 ||
+        payload?.code === "order_not_found" ||
+        payload?.type === "invalid_request_error";
+
+      if (!credentialsAccepted) {
         return json({
           success: false,
           error: payload?.message || `Cashfree rejected the credentials (HTTP ${response.status}).`,

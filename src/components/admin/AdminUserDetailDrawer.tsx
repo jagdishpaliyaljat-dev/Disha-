@@ -13,6 +13,7 @@ import {
   Award,
   Bell,
   Send,
+  RefreshCw,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
 import { addNotification } from "../../utils/notificationsStorage";
@@ -549,9 +550,31 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
 
                   {/* Sent History */}
                   <div className="space-y-2">
-                    <h6 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Sent Notification History ({notifications.length})
-                    </h6>
+                    <div className="flex items-center justify-between">
+                      <h6 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        Sent Notification History ({notifications.length})
+                      </h6>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (user && isSupabaseConfigured()) {
+                            supabase
+                              .from("user_direct_notifications")
+                              .select("id, title, message, type, is_read, read_at, created_at")
+                              .eq("user_id", user.user_id)
+                              .order("created_at", { ascending: false })
+                              .limit(20)
+                              .then(({ data }) => {
+                                if (data) setNotifications(data as DirectNotificationItem[]);
+                              });
+                          }
+                        }}
+                        className="text-[10px] font-bold text-[#7045D8] hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Refresh Status</span>
+                      </button>
+                    </div>
                     {notifications.length === 0 ? (
                       <p className="text-xs text-slate-500 text-center py-4">
                         Is user ko abhi tak koi direct notification nahi bheja gaya.
@@ -567,18 +590,23 @@ export const AdminUserDetailDrawer: React.FC<AdminUserDetailDrawerProps> = ({
                               {n.title}
                             </span>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
                                 n.is_read
-                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                               }`}
                             >
-                              {n.is_read ? "✓✓ Seen" : "⏳ Pending"}
+                              {n.is_read ? "✓✓ Seen (देखा गया)" : "⏳ Sent (छात्र द्वारा देखा जाना शेष)"}
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-600 dark:text-slate-300">{n.message}</p>
-                          <div className="text-[10px] text-slate-400">
-                            {formatTime(n.created_at)}
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                            <span>भेजा: {formatTime(n.created_at)}</span>
+                            {n.is_read && n.read_at && (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                देखा: {formatTime(n.read_at)}
+                              </span>
+                            )}
                           </div>
                         </div>
                       ))

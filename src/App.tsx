@@ -211,6 +211,7 @@ const WeeklyLeaderboard = safeLazy<typeof import('./components/WeeklyLeaderboard
 const DishaAITutorModal = safeLazy<typeof import('./components/DishaAITutorModal').DishaAITutorModal>(() => import('./components/DishaAITutorModal'), 'DishaAITutorModal');
 const KeyboardShortcutsModal = safeLazy<typeof import('./components/KeyboardShortcutsModal').KeyboardShortcutsModal>(() => import('./components/KeyboardShortcutsModal'), 'KeyboardShortcutsModal');
 const AppUpdateModal = safeLazy<typeof import('./components/AppUpdateModal').AppUpdateModal>(() => import('./components/AppUpdateModal'), 'AppUpdateModal');
+const DirectNotificationAlertModal = safeLazy<typeof import('./components/notifications/DirectNotificationAlertModal').DirectNotificationAlertModal>(() => import('./components/notifications/DirectNotificationAlertModal'), 'DirectNotificationAlertModal');
 
 export default function App() {
   const initialNavState = React.useMemo(() => {
@@ -319,6 +320,15 @@ export default function App() {
     setNotifications(next);
     saveNotifications(next);
   }, []);
+
+  const [dismissedDirectAlertId, setDismissedDirectAlertId] = React.useState<string | null>(null);
+  const latestUnreadDirectNotification = React.useMemo(() => {
+    return (
+      notifications.find(
+        (n) => n.id.startsWith("direct_") && !n.read && n.id !== dismissedDirectAlertId
+      ) || null
+    );
+  }, [notifications, dismissedDirectAlertId]);
 
   // React to live notifications from student objection resolutions & broadcasts
   React.useEffect(() => {
@@ -472,18 +482,38 @@ export default function App() {
     };
   }, [syncAllNotifications, userProfile?.id, userProfile?.targetExam]);
 
-  // Re-sync whenever user opens Notifications tab
+  // Re-sync & auto-acknowledge direct notifications whenever user opens Notifications tab
   React.useEffect(() => {
     if (activeTab === "notifications") {
       syncAllNotifications();
+      const unreadDirect = notifications.filter((n) => n.id.startsWith("direct_") && !n.read);
+      if (unreadDirect.length > 0) {
+        import("./utils/directNotificationService").then(({ markDirectNotificationAsRead }) => {
+          unreadDirect.forEach((n) => {
+            markDirectNotificationAsRead(n.id).catch(() => {});
+          });
+        });
+      }
     }
-  }, [activeTab, syncAllNotifications]);
+  }, [activeTab, notifications, syncAllNotifications]);
 
-  // Re-sync on app foreground / focus resume
+  // Periodic background heartbeat to poll fresh broadcasts & direct notifications every 30s
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      syncAllNotifications();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [syncAllNotifications]);
+
+  // Re-sync on app foreground / focus resume & trigger App Open Ad if eligible
   React.useEffect(() => {
     const handleForeground = () => {
       if (document.visibilityState === "visible") {
         syncAllNotifications();
+        const isPro = Boolean(userProfile?.isPremium);
+        import("./utils/admobService").then(({ showAppOpenAd }) => {
+          showAppOpenAd(isPro).catch(() => {});
+        });
       }
     };
     document.addEventListener("visibilitychange", handleForeground);
@@ -492,7 +522,18 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleForeground);
       window.removeEventListener("focus", handleForeground);
     };
-  }, [syncAllNotifications]);
+  }, [syncAllNotifications, userProfile?.isPremium]);
+
+  // Google AdMob App Open Ad on Cold Start
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      const isPro = Boolean(userProfile?.isPremium);
+      import("./utils/admobService").then(({ showAppOpenAd }) => {
+        showAppOpenAd(isPro).catch(() => {});
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [userProfile?.isPremium]);
 
   // Real-Time Online Presence Tracking via Supabase
   React.useEffect(() => {
@@ -2549,6 +2590,7 @@ export default function App() {
             userProfile={userProfile}
             isAuthenticated={isAuthenticated}
             unreadNotificationsCount={unreadNotificationsCount}
+            notifications={notifications}
             onOpenNotifications={() => setActiveTab('notifications')}
             onOpenSearch={() => setIsGlobalSearchOpen(true)}
             onOpenLogin={() => setIsLoginOpen(true)}
@@ -3437,6 +3479,21 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Student Direct Notification Interactive Alert Modal */}
+      <DirectNotificationAlertModal
+        notification={latestUnreadDirectNotification}
+        onDismiss={() => {
+          if (latestUnreadDirectNotification) {
+            setDismissedDirectAlertId(latestUnreadDirectNotification.id);
+          }
+        }}
+        onMarkAsRead={(id) => {
+          setNotifications((prev) =>
+            prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+          );
+        }}
+      />
 
       </React.Suspense>
     </div>

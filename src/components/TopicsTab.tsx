@@ -1,5 +1,6 @@
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { NativeInFeedAdCard } from "./ads/NativeInFeedAdCard";
 import {
   Chapter,
   ProgressStore,
@@ -312,26 +313,32 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                 0;
 
               return (
-                <motion.button
-                  key={`${chapter.id || 'ch'}-${idx}`}
-                  type="button"
-                  whileTap={{ scale: 0.99 }}
-                  onClick={() => onSelectChapter(chapter.id)}
-                  className="w-full min-h-[64px] bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-xl p-3.5 flex items-center gap-3.5 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all text-left shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-xs font-black text-[#7045D8] dark:text-[#A78BFA] shrink-0 font-mono tabular-nums">
-                    {chNum}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors font-hindi truncate">
-                      {getChapterDisplayName(chapter)}
-                    </h4>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {(chapter.topics || []).length} Topics · {chQuestionCount} {chQuestionCount === 1 ? "Question" : "Questions"}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] group-hover:translate-x-0.5 transition-all shrink-0" />
-                </motion.button>
+                <React.Fragment key={`${chapter.id || 'ch'}-${idx}`}>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.99 }}
+                    onClick={() => onSelectChapter(chapter.id)}
+                    className="w-full min-h-[64px] bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-xl p-3.5 flex items-center gap-3.5 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all text-left shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-xs font-black text-[#7045D8] dark:text-[#A78BFA] shrink-0 font-mono tabular-nums">
+                      {chNum}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors font-hindi truncate">
+                        {getChapterDisplayName(chapter)}
+                      </h4>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        {(chapter.topics || []).length} Topics · {chQuestionCount} {chQuestionCount === 1 ? "Question" : "Questions"}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </motion.button>
+                  {(idx + 1) % 6 === 0 && (
+                    <div className="col-span-full">
+                      <NativeInFeedAdCard />
+                    </div>
+                  )}
+                </React.Fragment>
               );
             })}
           </div>
@@ -435,40 +442,46 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
             return filteredSubjects.map((subject, idx) => {
               const stats = getSubjectStats(subject.id);
               return (
-                <motion.button
-                  key={`${subject.id || 'sub'}-${idx}`}
-                  type="button"
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => onSelectSubject(subject.id)}
-                  className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl py-3.5 px-4 flex items-center justify-between gap-3 sm:gap-4 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
-                >
-                  <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] font-mono font-black text-xs sm:text-sm shrink-0 tabular-nums">
-                      {idx + 1}
-                    </div>
-                    <div className="text-left min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-[14.5px] sm:text-base font-extrabold text-slate-900 dark:text-slate-50 truncate group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors leading-snug">
-                          {getSubjectDisplayName(subject)}
-                        </h4>
-                        {isSubjectRecommendedForExam(subject.name || subject.hindiName || '', targetExam) && (
-                          <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/20 dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider">
-                            🎯 लक्ष्य
-                          </span>
-                        )}
+                <React.Fragment key={`${subject.id || 'sub'}-${idx}`}>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => onSelectSubject(subject.id)}
+                    className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl py-3.5 px-4 flex items-center justify-between gap-3 sm:gap-4 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                  >
+                    <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] font-mono font-black text-xs sm:text-sm shrink-0 tabular-nums">
+                        {idx + 1}
                       </div>
-                      {getSubjectSecondaryName(subject) && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 font-hindi truncate mt-0.5">
-                          {getSubjectSecondaryName(subject)}
+                      <div className="text-left min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-[14.5px] sm:text-base font-extrabold text-slate-900 dark:text-slate-50 truncate group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors leading-snug">
+                            {getSubjectDisplayName(subject)}
+                          </h4>
+                          {isSubjectRecommendedForExam(subject.name || subject.hindiName || '', targetExam) && (
+                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/20 dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider">
+                              🎯 लक्ष्य
+                            </span>
+                          )}
+                        </div>
+                        {getSubjectSecondaryName(subject) && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 font-hindi truncate mt-0.5">
+                            {getSubjectSecondaryName(subject)}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-0.5 tabular-nums">
+                          {stats.questionsCount} {stats.questionsCount === 1 ? "Question" : "Questions"}
                         </p>
-                      )}
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-0.5 tabular-nums">
-                        {stats.questionsCount} {stats.questionsCount === 1 ? "Question" : "Questions"}
-                      </p>
+                      </div>
                     </div>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] group-hover:translate-x-0.5 transition-all shrink-0" />
-                </motion.button>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </motion.button>
+                  {(idx + 1) % 6 === 0 && (
+                    <div className="col-span-full">
+                      <NativeInFeedAdCard />
+                    </div>
+                  )}
+                </React.Fragment>
               );
             });
           })()}

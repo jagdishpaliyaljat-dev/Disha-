@@ -38,6 +38,27 @@ export interface RewardedConfig {
   rewardDoubtsCount: number;
 }
 
+export interface AppOpenConfig {
+  enabled: boolean;
+  adUnitId: string;
+  cooldownHours: number;
+  showOnColdStart?: boolean;
+  showOnResume?: boolean;
+}
+
+export interface PdfRewardedConfig {
+  enabled: boolean;
+  adUnitId: string;
+}
+
+export interface NativeInFeedConfig {
+  enabled: boolean;
+  adUnitId: string;
+  feedInterval: number;
+  showInTopics: boolean;
+  showInChapters: boolean;
+}
+
 export interface AdMobConfig {
   enabled: boolean;
   testMode: boolean;
@@ -46,6 +67,9 @@ export interface AdMobConfig {
   banner: BannerConfig;
   interstitial: InterstitialConfig;
   rewarded: RewardedConfig;
+  appOpen: AppOpenConfig;
+  pdfRewarded: PdfRewardedConfig;
+  nativeInFeed: NativeInFeedConfig;
   lastUpdated: string;
   updatedBy?: string;
 }
@@ -59,6 +83,8 @@ export const GOOGLE_TEST_AD_UNITS = {
   banner: 'ca-app-pub-3940256099942544/6300978111',
   interstitial: 'ca-app-pub-3940256099942544/1033173712',
   rewarded: 'ca-app-pub-3940256099942544/5224354917',
+  appOpen: 'ca-app-pub-3940256099942544/9257395921',
+  native: 'ca-app-pub-3940256099942544/2247696110',
 } as const;
 
 export const DEFAULT_ADMOB_CONFIG: AdMobConfig = {
@@ -84,6 +110,24 @@ export const DEFAULT_ADMOB_CONFIG: AdMobConfig = {
     adUnitId: GOOGLE_TEST_AD_UNITS.rewarded,
     rewardDoubtsCount: 5,
   },
+  appOpen: {
+    enabled: true,
+    adUnitId: GOOGLE_TEST_AD_UNITS.appOpen,
+    cooldownHours: 4,
+    showOnColdStart: true,
+    showOnResume: true,
+  },
+  pdfRewarded: {
+    enabled: true,
+    adUnitId: GOOGLE_TEST_AD_UNITS.rewarded,
+  },
+  nativeInFeed: {
+    enabled: true,
+    adUnitId: GOOGLE_TEST_AD_UNITS.native,
+    feedInterval: 6,
+    showInTopics: true,
+    showInChapters: true,
+  },
   lastUpdated: '2026-11-29T00:00:00.000Z',
   updatedBy: 'System Default',
 };
@@ -97,6 +141,7 @@ let isInitialized = false;
 let isBannerActive = false;
 let completedQuizCounter = 0;
 let lastInterstitialShownAt = 0;
+let lastAppOpenShownAt = 0;
 const subscribers = new Set<(cfg: AdMobConfig) => void>();
 
 /**
@@ -112,13 +157,28 @@ export function isUserExemptFromAds(isProOrVipUser: boolean, config: AdMobConfig
  * Returns the effective Ad Unit ID based on whether Test Mode is active.
  */
 export function getEffectiveAdUnitId(
-  format: 'banner' | 'interstitial' | 'rewarded',
+  format: 'banner' | 'interstitial' | 'rewarded' | 'appOpen' | 'native',
   config: AdMobConfig = currentConfig
 ): string {
   if (config.testMode) {
     return GOOGLE_TEST_AD_UNITS[format];
   }
-  return config[format].adUnitId || GOOGLE_TEST_AD_UNITS[format];
+  if (format === 'appOpen') return config.appOpen?.adUnitId || GOOGLE_TEST_AD_UNITS.appOpen;
+  if (format === 'native') return config.nativeInFeed?.adUnitId || GOOGLE_TEST_AD_UNITS.native;
+  return config[format]?.adUnitId || GOOGLE_TEST_AD_UNITS[format];
+}
+
+/**
+ * Checks whether an App Open ad can be shown based on cooldown hours.
+ */
+export function checkCanShowAppOpen(
+  lastAppOpenTime: number = lastAppOpenShownAt,
+  config: AdMobConfig = currentConfig
+): boolean {
+  if (!config.enabled || !config.appOpen?.enabled) return false;
+  if (lastAppOpenTime === 0) return true;
+  const cooldownMs = (config.appOpen.cooldownHours || 4) * 60 * 60 * 1000;
+  return Date.now() - lastAppOpenTime >= cooldownMs;
 }
 
 /**
@@ -152,6 +212,9 @@ export function loadAdMobConfig(): AdMobConfig {
         banner: { ...DEFAULT_ADMOB_CONFIG.banner, ...(parsed.banner || {}) },
         interstitial: { ...DEFAULT_ADMOB_CONFIG.interstitial, ...(parsed.interstitial || {}) },
         rewarded: { ...DEFAULT_ADMOB_CONFIG.rewarded, ...(parsed.rewarded || {}) },
+        appOpen: { ...DEFAULT_ADMOB_CONFIG.appOpen, ...(parsed.appOpen || {}) },
+        pdfRewarded: { ...DEFAULT_ADMOB_CONFIG.pdfRewarded, ...(parsed.pdfRewarded || {}) },
+        nativeInFeed: { ...DEFAULT_ADMOB_CONFIG.nativeInFeed, ...(parsed.nativeInFeed || {}) },
       };
       return currentConfig;
     }
@@ -447,6 +510,89 @@ export async function triggerRewardedAd(
     return true;
   } catch (err) {
     console.warn('[AdMob] Failed to show rewarded video ad:', err);
+    return false;
+  }
+}
+
+/**
+ * Triggers an App Open ad on cold start or app resume from background.
+ */
+export async function showAppOpenAd(isProUser: boolean = false): Promise<boolean> {
+  if (isUserExemptFromAds(isProUser, currentConfig)) return false;
+  if (!checkCanShowAppOpen(lastAppOpenShownAt, currentConfig)) return false;
+
+  if (!Capacitor.isNativePlatform()) {
+    console.log('[AdMob Mock] App Open ad displayed (web preview).');
+    lastAppOpenShownAt = Date.now();
+    return true;
+  }
+
+  try {
+    if (!isInitialized) {
+      await initializeAdMob(isProUser);
+    }
+
+    const adUnitId = getEffectiveAdUnitId('appOpen', currentConfig);
+
+    await AdMob.loadAppOpen({
+      adId: adUnitId,
+    });
+
+    await AdMob.showAppOpen();
+    lastAppOpenShownAt = Date.now();
+    return true;
+  } catch (err) {
+    console.warn('[AdMob] Failed to display App Open ad:', err);
+    return false;
+  }
+}
+
+/**
+ * Unlocks PDF download via Rewarded Ad.
+ * If user is VIP, invokes onCompleted immediately with zero ads.
+ */
+export async function triggerPdfDownloadRewardedAd(
+  onCompleted: () => void,
+  isProUser: boolean = false
+): Promise<boolean> {
+  // If VIP or PDF rewarded ads are disabled, proceed directly
+  if (isUserExemptFromAds(isProUser, currentConfig) || !currentConfig.pdfRewarded?.enabled) {
+    onCompleted();
+    return true;
+  }
+
+  if (!Capacitor.isNativePlatform()) {
+    console.log('[AdMob Mock] PDF Rewarded ad watched (web preview). Unlocking download.');
+    onCompleted();
+    return true;
+  }
+
+  try {
+    if (!isInitialized) {
+      await initializeAdMob(isProUser);
+    }
+
+    const adUnitId = currentConfig.pdfRewarded?.adUnitId || getEffectiveAdUnitId('rewarded', currentConfig);
+
+    const rewardListener = await AdMob.addListener(
+      RewardAdPluginEvents.Rewarded,
+      () => {
+        console.log('[AdMob] PDF download rewarded video completed.');
+        onCompleted();
+        rewardListener.remove();
+      }
+    );
+
+    await AdMob.prepareRewardVideoAd({
+      adId: adUnitId,
+      isTesting: currentConfig.testMode,
+    });
+
+    await AdMob.showRewardVideoAd();
+    return true;
+  } catch (err) {
+    console.warn('[AdMob] Failed to show PDF rewarded ad, falling back to direct download:', err);
+    onCompleted();
     return false;
   }
 }

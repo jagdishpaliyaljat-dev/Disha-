@@ -574,7 +574,19 @@ export const DEFAULT_GATEWAY_CONFIG: PaymentGatewayConfig = {
 };
 
 const STORAGE_KEY_GATEWAY = "disha_payment_gateway_config_v1";
+/** Public-safe mirror of the gateway settings (never contains the secret). */
+const PUBLIC_GATEWAY_SETTINGS_KEY = "payment_gateway_public_config";
 let inMemoryGatewayConfig: PaymentGatewayConfig = stripGatewaySecret(DEFAULT_GATEWAY_CONFIG);
+
+/** Deep-merge gateway settings so partial public rows keep their defaults. */
+function mergeGatewayConfig(raw: any): PaymentGatewayConfig {
+  return {
+    ...DEFAULT_GATEWAY_CONFIG,
+    ...(raw || {}),
+    cashfree: { ...DEFAULT_GATEWAY_CONFIG.cashfree, ...(raw?.cashfree || {}) },
+    upi: { ...DEFAULT_GATEWAY_CONFIG.upi, ...(raw?.upi || {}) },
+  };
+}
 
 /**
  * The Cashfree secret must never reach localStorage, global events, or
@@ -611,15 +623,30 @@ export async function fetchPaymentGatewayConfigFromCloud(): Promise<PaymentGatew
     return getLocalPaymentGatewayConfig();
   }
   try {
-    const { data, error } = await supabase
+    // Students read the public-safe mirror. The full row is admin-only because
+    // it contains the Cashfree secret.
+    let raw: any = null;
+    const { data: publicRow } = await supabase
       .from("app_settings")
       .select("value")
-      .eq("key", "payment_gateway_config")
+      .eq("key", PUBLIC_GATEWAY_SETTINGS_KEY)
       .maybeSingle();
 
-    if (!error && data?.value) {
-      const full: PaymentGatewayConfig = { ...DEFAULT_GATEWAY_CONFIG, ...data.value };
-      const cfg = stripGatewaySecret(full);
+    if (publicRow?.value) {
+      raw = publicRow.value;
+    } else {
+      // Backward compatibility for projects that have not run the public-config
+      // migration yet (only admins can read this row).
+      const { data: privateRow } = await supabase
+        .from("app_settings")
+        .select("value")
+        .eq("key", "payment_gateway_config")
+        .maybeSingle();
+      if (privateRow?.value) raw = privateRow.value;
+    }
+
+    if (raw) {
+      const cfg = stripGatewaySecret(mergeGatewayConfig(raw));
       inMemoryGatewayConfig = cfg;
       if (typeof window !== "undefined") {
         localStorage.setItem(STORAGE_KEY_GATEWAY, JSON.stringify(cfg));
@@ -674,8 +701,16 @@ export async function fetchGatewayConfigForAdmin(): Promise<PaymentGatewayConfig
       .maybeSingle();
 
     if (!error && data?.value) {
-      return { ...DEFAULT_GATEWAY_CONFIG, ...data.value };
+      return mergeGatewayConfig(data.value);
     }
+
+    // Fallback: the public row is readable even if the private row is missing.
+    const { data: publicRow } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", PUBLIC_GATEWAY_SETTINGS_KEY)
+      .maybeSingle();
+    if (publicRow?.value) return mergeGatewayConfig(publicRow.value);
   } catch (err) {
     console.warn("[PaymentGateway] Admin config load note:", err);
   }
@@ -738,6 +773,23 @@ export async function savePaymentGatewayConfigToCloud(
 
     if (error) {
       return { success: false, error: error.message };
+    }
+
+    // Keep the public-safe mirror in sync so students (who cannot read the
+    // private row) still see gateway ON/OFF and UPI details. Never write the
+    // Cashfree secret here.
+    const { error: publicError } = await supabase
+      .from("app_settings")
+      .upsert({
+        key: PUBLIC_GATEWAY_SETTINGS_KEY,
+        value: publicConfig,
+        description: "Public-safe payment gateway settings (no Cashfree secret)",
+        updated_at: new Date().toISOString(),
+        updated_by: adminEmail,
+      }, { onConflict: "key" });
+
+    if (publicError) {
+      console.warn("[PaymentGateway] Public config sync note:", publicError.message);
     }
 
     return { success: true };

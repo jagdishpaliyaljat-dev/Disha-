@@ -30,6 +30,8 @@ import {
   hideBannerAd,
   triggerInterstitialAd,
   triggerRewardedAd,
+  showAppOpenAd,
+  triggerPdfDownloadRewardedAd,
 } from '../../utils/admobService';
 import { triggerHaptic } from '../../utils/audioFeedback';
 import { triggerAdminToast } from '../../utils/adminToast';
@@ -81,6 +83,9 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
       banner: { ...config.banner, adUnitId: GOOGLE_TEST_AD_UNITS.banner },
       interstitial: { ...config.interstitial, adUnitId: GOOGLE_TEST_AD_UNITS.interstitial },
       rewarded: { ...config.rewarded, adUnitId: GOOGLE_TEST_AD_UNITS.rewarded },
+      appOpen: { ...config.appOpen, adUnitId: GOOGLE_TEST_AD_UNITS.appOpen },
+      pdfRewarded: { ...config.pdfRewarded, adUnitId: GOOGLE_TEST_AD_UNITS.rewarded },
+      nativeInFeed: { ...config.nativeInFeed, adUnitId: GOOGLE_TEST_AD_UNITS.native },
     };
     setConfig(updated);
     saveAdMobConfig(updated);
@@ -158,6 +163,36 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
     setTestingAd(null);
     if (!res) {
       setTestFeedback({ text: 'Rewarded ad failed to trigger.', type: 'error' });
+    }
+  };
+
+  const handleTestAppOpen = async () => {
+    setTestingAd('appOpen');
+    triggerHaptic('light');
+    const res = await showAppOpenAd(false);
+    setTestingAd(null);
+    if (res) {
+      setTestFeedback({
+        text: isNative ? 'Native App Open Ad presented!' : 'Web preview simulated App Open ad successful.',
+        type: 'success',
+      });
+    } else {
+      setTestFeedback({ text: 'App Open ad skipped (cooldown active or disabled).', type: 'info' });
+    }
+  };
+
+  const handleTestPdfRewarded = async () => {
+    setTestingAd('pdfRewarded');
+    triggerHaptic('light');
+    const res = await triggerPdfDownloadRewardedAd(() => {
+      setTestFeedback({
+        text: 'PDF Download Reward granted! Download unlocked successfully.',
+        type: 'success',
+      });
+    }, false);
+    setTestingAd(null);
+    if (!res) {
+      setTestFeedback({ text: 'PDF Rewarded ad failed or skipped.', type: 'info' });
     }
   };
 
@@ -426,6 +461,42 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
               className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#7045D8]"
             />
           </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              App Open Ad Unit ID (Launch & Resume)
+            </label>
+            <input
+              type="text"
+              value={config.appOpen?.adUnitId || ''}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  appOpen: { ...config.appOpen, adUnitId: e.target.value },
+                })
+              }
+              placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/yyyyyyyyyy"
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#7045D8]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Native In-Feed Ad Unit ID (Topic Lists)
+            </label>
+            <input
+              type="text"
+              value={config.nativeInFeed?.adUnitId || ''}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  nativeInFeed: { ...config.nativeInFeed, adUnitId: e.target.value },
+                })
+              }
+              placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/yyyyyyyyyy"
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#7045D8]"
+            />
+          </div>
         </div>
       </div>
 
@@ -605,6 +676,197 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
             </p>
           </div>
         </div>
+
+        {/* 4. App Open Ads */}
+        <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500">App Open Ads</h4>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.appOpen?.enabled ?? true}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    appOpen: { ...config.appOpen, enabled: e.target.checked },
+                  })
+                }
+                className="sr-only peer"
+              />
+              <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#7045D8]"></div>
+            </label>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-600 dark:text-slate-400">Cooldown Hours:</span>
+              <span className="font-bold text-slate-900 dark:text-white">
+                {config.appOpen?.cooldownHours || 4}h
+              </span>
+            </div>
+            <select
+              value={config.appOpen?.cooldownHours || 4}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  appOpen: {
+                    ...config.appOpen,
+                    cooldownHours: Number(e.target.value),
+                  },
+                })
+              }
+              className="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+            >
+              <option value="1">1 hour cooldown</option>
+              <option value="2">2 hours cooldown</option>
+              <option value="4">4 hours (Recommended)</option>
+              <option value="8">8 hours cooldown</option>
+              <option value="12">12 hours cooldown</option>
+              <option value="24">24 hours cooldown</option>
+            </select>
+
+            <div className="pt-2 space-y-1 text-xs">
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={config.appOpen?.showOnColdStart ?? true}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      appOpen: { ...config.appOpen, showOnColdStart: e.target.checked },
+                    })
+                  }
+                  className="rounded text-[#7045D8]"
+                />
+                Show on Cold App Launch
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={config.appOpen?.showOnResume ?? true}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      appOpen: { ...config.appOpen, showOnResume: e.target.checked },
+                    })
+                  }
+                  className="rounded text-[#7045D8]"
+                />
+                Show on Resume from Background
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* 5. PDF Download Rewarded Ad */}
+        <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500">PDF Rewarded Unlock</h4>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.pdfRewarded?.enabled ?? true}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    pdfRewarded: { ...config.pdfRewarded, enabled: e.target.checked },
+                  })
+                }
+                className="sr-only peer"
+              />
+              <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#7045D8]"></div>
+            </label>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <p className="text-slate-600 dark:text-slate-300">
+              Free users watch 1 short rewarded video to download question bank PDFs with answers.
+            </p>
+            <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-[11px] text-[#7045D8] dark:text-[#A78BFA] font-medium flex items-center gap-2">
+              <Crown className="w-4 h-4 shrink-0" />
+              <span>VIP Members automatically bypass and download instantly with 0 ads.</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 6. Native In-Feed Ads */}
+        <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500">Native In-Feed Ads</h4>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.nativeInFeed?.enabled ?? true}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    nativeInFeed: { ...config.nativeInFeed, enabled: e.target.checked },
+                  })
+                }
+                className="sr-only peer"
+              />
+              <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#7045D8]"></div>
+            </label>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-600 dark:text-slate-400">Feed Interval:</span>
+              <span className="font-bold text-slate-900 dark:text-white">
+                Every {config.nativeInFeed?.feedInterval || 6} items
+              </span>
+            </div>
+            <select
+              value={config.nativeInFeed?.feedInterval || 6}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  nativeInFeed: {
+                    ...config.nativeInFeed,
+                    feedInterval: Number(e.target.value),
+                  },
+                })
+              }
+              className="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+            >
+              <option value="4">Every 4th item</option>
+              <option value="6">Every 6th item (Recommended)</option>
+              <option value="8">Every 8th item</option>
+              <option value="10">Every 10th item</option>
+            </select>
+
+            <div className="pt-2 space-y-1 text-xs">
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={config.nativeInFeed?.showInTopics ?? true}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      nativeInFeed: { ...config.nativeInFeed, showInTopics: e.target.checked },
+                    })
+                  }
+                  className="rounded text-[#7045D8]"
+                />
+                Show inside Topics Feed
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={config.nativeInFeed?.showInChapters ?? true}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      nativeInFeed: { ...config.nativeInFeed, showInChapters: e.target.checked },
+                    })
+                  }
+                  className="rounded text-[#7045D8]"
+                />
+                Show inside Chapters Feed
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 5. IN-DESK LIVE TESTING WORKBENCH */}
@@ -619,18 +881,18 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-3">
           <button
             onClick={handleTestBannerToggle}
             disabled={testingAd === 'banner'}
             className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">1. Test Banner Ad</span>
+              <span className="text-xs font-bold">1. Banner Ad</span>
               <Play className="w-3.5 h-3.5 text-emerald-400" />
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              {testBannerActive ? 'Tap to Hide Active Banner' : 'Show bottom adaptive banner'}
+              {testBannerActive ? 'Tap to Hide Banner' : 'Show bottom adaptive'}
             </p>
           </button>
 
@@ -640,11 +902,11 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
             className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">2. Test Interstitial Ad</span>
+              <span className="text-xs font-bold">2. Interstitial Ad</span>
               <Play className="w-3.5 h-3.5 text-purple-400" />
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              {testingAd === 'interstitial' ? 'Loading ad...' : 'Simulate quiz complete full-screen ad'}
+              {testingAd === 'interstitial' ? 'Loading ad...' : 'Simulate quiz complete'}
             </p>
           </button>
 
@@ -654,11 +916,39 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
             className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition-all cursor-pointer"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">3. Test Rewarded Video</span>
+              <span className="text-xs font-bold">3. Rewarded Video</span>
               <Play className="w-3.5 h-3.5 text-amber-400" />
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              {testingAd === 'rewarded' ? 'Presenting video...' : 'Simulate watching video & credit reward'}
+              {testingAd === 'rewarded' ? 'Presenting...' : 'Watch for AI Doubt credits'}
+            </p>
+          </button>
+
+          <button
+            onClick={handleTestAppOpen}
+            disabled={testingAd === 'appOpen'}
+            className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold">4. App Open Ad</span>
+              <Play className="w-3.5 h-3.5 text-cyan-400" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {testingAd === 'appOpen' ? 'Presenting...' : 'Launch / resume ad'}
+            </p>
+          </button>
+
+          <button
+            onClick={handleTestPdfRewarded}
+            disabled={testingAd === 'pdfRewarded'}
+            className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold">5. PDF Rewarded</span>
+              <Play className="w-3.5 h-3.5 text-rose-400" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {testingAd === 'pdfRewarded' ? 'Presenting...' : 'Unlock PDF download'}
             </p>
           </button>
         </div>

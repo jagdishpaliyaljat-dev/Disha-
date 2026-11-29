@@ -334,13 +334,26 @@ Deno.serve(async (req: Request) => {
       const cfData = await cfResponse.json().catch(() => ({}));
 
       if (!cfResponse.ok || !cfData.subscription_session_id || !cfData.cf_subscription_id) {
+        const cfMsg = String(cfData?.message || cfData?.code || "");
         console.error("[create-cashfree-order] Cashfree rejected subscription:",
-          cfResponse.status, cfData?.message || cfData?.code);
-        return new Response(JSON.stringify({ error: "Could not start AutoPay. Please try again." }), {
-          status: 502,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
-      }
+          cfResponse.status, cfMsg, JSON.stringify(cfData));
+
+        // If Cashfree Subscriptions/AutoPay is not yet activated on this merchant
+        // profile ("Profile is inactive"), fall back to a standard one-time PG
+        // order for the trial amount so students can still pay & unlock the trial.
+        const isProfileInactive =
+          cfResponse.status === 400 ||
+          cfResponse.status === 403 ||
+          /inactive|not\s*enabled|not\s*active|subscription/i.test(cfMsg);
+
+        if (!isProfileInactive) {
+          return new Response(JSON.stringify({ error: "Could not start AutoPay. Please try again." }), {
+            status: 502,
+            headers: { ...cors, "Content-Type": "application/json" },
+          });
+        }
+        console.warn("[create-cashfree-order] Falling back to one-time PG order for plan:", planId);
+      } else {
 
       const firstChargeAt = cfData.subscription_first_charge_time
         ? new Date(cfData.subscription_first_charge_time).toISOString()
@@ -409,6 +422,7 @@ Deno.serve(async (req: Request) => {
         }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
       );
+      }
     }
 
     // ======================================================================

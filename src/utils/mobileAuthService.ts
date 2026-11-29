@@ -407,16 +407,25 @@ export const registerMobileDeepLinkListener = (
 
         console.info('[MobileAuth] App opened with URL:', incomingUrl);
 
-        const isAuthUrl =
-          incomingUrl.includes('auth-callback') ||
-          incomingUrl.includes('access_token=') ||
-          incomingUrl.includes('code=');
+        const isPaymentCallback =
+          incomingUrl.includes('payment-callback') ||
+          incomingUrl.includes('order_id=') ||
+          incomingUrl.includes('subscription_id=');
 
-        if (isAuthUrl) {
+        const isAuthUrl =
+          !incomingUrl.includes('payment-callback') &&
+          (incomingUrl.includes('auth-callback') ||
+            incomingUrl.includes('access_token=') ||
+            incomingUrl.includes('code='));
+
+        if (isAuthUrl && !isPaymentCallback) {
           await handleIncomingAuthUrl(incomingUrl, onSessionEstablished);
         }
 
-        if (incomingUrl.includes('order_id=') || incomingUrl.includes('subscription_id=')) {
+        if (isPaymentCallback) {
+          try {
+            await Browser.close();
+          } catch (_) {}
           const orderMatch = incomingUrl.match(/order_id=([^&]+)/);
           const subMatch = incomingUrl.match(/subscription_id=([^&]+)/);
           const orderId = orderMatch ? decodeURIComponent(orderMatch[1]) : null;
@@ -454,6 +463,21 @@ export const checkLaunchUrlForAuth = async (
     const launchUrl = await CapacitorApp.getLaunchUrl();
     if (launchUrl?.url) {
       console.info('[MobileAuth] App launched with URL:', launchUrl.url);
+      if (launchUrl.url.includes('order_id=') || launchUrl.url.includes('subscription_id=')) {
+        const orderMatch = launchUrl.url.match(/order_id=([^&]+)/);
+        const subMatch = launchUrl.url.match(/subscription_id=([^&]+)/);
+        const orderId = orderMatch ? decodeURIComponent(orderMatch[1]) : null;
+        const subscriptionId = subMatch ? decodeURIComponent(subMatch[1]) : null;
+        if (orderId || subscriptionId) {
+          import('../services/payment/cashfreeService').then(
+            async ({ verifyCashfreeOrder, verifyCashfreeSubscription }) => {
+              if (subscriptionId) await verifyCashfreeSubscription(subscriptionId);
+              else if (orderId) await verifyCashfreeOrder(orderId);
+            }
+          );
+        }
+        return false;
+      }
       const isAuthUrl =
         launchUrl.url.includes('auth-callback') ||
         launchUrl.url.includes('access_token=') ||
