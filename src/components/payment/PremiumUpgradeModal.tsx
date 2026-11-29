@@ -576,7 +576,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             <button
               onClick={handleDismiss}
               disabled={isBusy}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 active:scale-90 text-slate-500 hover:text-slate-800 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/80 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-9 h-9 min-w-[40px] min-h-[40px] rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 active:scale-90 text-slate-500 hover:text-slate-800 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/80 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
               aria-label="Close"
             >
               <X size={15} />
@@ -640,9 +640,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     setError("");
                   }}
                   disabled={isBusy}
-                  className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-50 ${
+                  className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-all cursor-pointer disabled:opacity-50 ${
                     isSelected
-                      ? "bg-purple-100/60 dark:bg-[#7045D8]/15"
+                      ? "bg-purple-100/70 dark:bg-[#7045D8]/20 ring-1 ring-inset ring-[#7045D8]/40 dark:ring-[#A78BFA]/30"
                       : "hover:bg-purple-50/40 dark:hover:bg-[#7045D8]/5"
                   }`}
                 >
