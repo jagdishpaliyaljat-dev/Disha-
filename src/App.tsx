@@ -54,6 +54,8 @@ import { AdminErrorBoundary } from './components/admin/AdminErrorBoundary';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { OverlayErrorBoundary } from './components/OverlayErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
+import { CheckoutBridgeView } from './components/payment/CheckoutBridgeView';
+import { PaymentReturnView } from './components/payment/PaymentReturnView';
 import { useNavigation } from './hooks/useNavigation';
 import { useCurriculumManager } from './hooks/useCurriculumManager';
 import { useAppFeatures } from './utils/featureControlService';
@@ -2878,6 +2880,14 @@ export default function App() {
             onOpenTerms={() => setActiveTab('terms-of-service')}
             onOpenContact={() => setActiveTab('contact')}
           />
+        )}
+
+        {activeTab === 'checkout' && (
+          <CheckoutBridgeView onNavigateHome={() => setActiveTab('home')} />
+        )}
+
+        {activeTab === 'payment_return' && (
+          <PaymentReturnView onNavigateHome={() => setActiveTab('home')} />
         )}
 
         {(activeTab === 'not_found' || (!isKnownTab(activeTab) && activeTab !== 'analyzer')) && (

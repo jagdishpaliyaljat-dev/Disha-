@@ -1,0 +1,138 @@
+import React, { useEffect, useState } from "react";
+import { ShieldCheck, Loader2, AlertCircle, RefreshCw, Home, ArrowLeft } from "lucide-react";
+import { loadCashfreeSdk, openCashfreeHostedCheckout } from "../../services/payment/cashfreeService";
+
+interface CheckoutBridgeViewProps {
+  onNavigateHome: () => void;
+}
+
+export const CheckoutBridgeView: React.FC<CheckoutBridgeViewProps> = ({ onNavigateHome }) => {
+  const [status, setStatus] = useState<"loading" | "redirecting" | "error">("loading");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let isCancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const isAutoPay = params.get("autopay") === "1" || !!params.get("subscription_id");
+    const sessionId =
+      params.get("subs_session_id") ||
+      (isAutoPay ? params.get("session_id") : null) ||
+      params.get("payment_session_id") ||
+      params.get("session_id");
+    const subscriptionId = params.get("subscription_id") || "";
+    const rawMode = (params.get("mode") || "production").toLowerCase();
+    const mode = rawMode === "sandbox" || rawMode === "test" ? "sandbox" : "production";
+
+    if (!sessionId || (isAutoPay && !subscriptionId)) {
+      setStatus("error");
+      setErrorMessage("अमान्य पेमेंट सेशन। कृपया ऐप से दोबारा प्रयास करें।");
+      return;
+    }
+
+    const launch = async () => {
+      try {
+        setStatus("redirecting");
+        const cashfree = await loadCashfreeSdk(mode).catch(() => null);
+
+        if (isCancelled) return;
+
+        if (cashfree) {
+          if (isAutoPay && typeof cashfree.subscriptionsCheckout === "function") {
+            cashfree.subscriptionsCheckout({
+              subsSessionId: sessionId,
+              redirectTarget: "_self",
+            });
+            return;
+          }
+          if (!isAutoPay && typeof cashfree.checkout === "function") {
+            cashfree.checkout({
+              paymentSessionId: sessionId,
+              redirectTarget: "_self",
+            });
+            return;
+          }
+        }
+
+        // Direct hosted checkout fallback
+        if (!isAutoPay) {
+          openCashfreeHostedCheckout(sessionId, mode);
+          return;
+        }
+
+        throw new Error("Cashfree SDK लोड नहीं हो सका।");
+      } catch (err: any) {
+        if (!isCancelled) {
+          console.warn("[CheckoutBridgeView] Launch error:", err);
+          setStatus("error");
+          setErrorMessage(err?.message || "पेमेंट गेटवे खोलने में त्रुटि हुई।");
+        }
+      }
+    };
+
+    launch();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  const handleRetry = () => {
+    window.location.reload();
+  };
+
+  return (
+    <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 py-12 text-center max-w-md mx-auto">
+      <div className="w-full p-8 rounded-3xl bg-[#171329] border border-purple-500/20 shadow-2xl shadow-purple-950/50 flex flex-col items-center">
+        {/* Security badge */}
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/25 text-purple-300 text-xs font-semibold mb-6">
+          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <span>256-Bit बैंक एन्क्रिप्टेड पेमेंट</span>
+        </div>
+
+        {status === "error" ? (
+          <>
+            <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 mb-4">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl font-bold text-slate-100 mb-2">पेमेंट शुरू नहीं हो सका</h2>
+            <p className="text-sm text-slate-400 mb-6 leading-relaxed">{errorMessage}</p>
+            <div className="flex flex-col gap-3 w-full">
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#7045D8] to-purple-600 hover:brightness-110 active:scale-95 text-white font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-purple-900/40"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>पुनः प्रयास करें</span>
+              </button>
+              <button
+                type="button"
+                onClick={onNavigateHome}
+                className="w-full py-3 px-6 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 text-slate-300 font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer border border-white/10"
+              >
+                <Home className="w-4 h-4" />
+                <span>होम पेज पर जाएं</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="relative w-16 h-16 flex items-center justify-center mb-6">
+              <div className="w-16 h-16 rounded-full border-4 border-purple-500/20 border-t-purple-500 animate-spin" />
+              <Loader2 className="w-6 h-6 text-purple-400 absolute animate-pulse" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-100 mb-2">
+              आधिकारिक Cashfree गेटवे खोला जा रहा है...
+            </h2>
+            <p className="text-xs text-slate-400 mb-6 leading-relaxed max-w-xs">
+              Google Pay, PhonePe, Paytm, कार्ड्स व नेटबैंकिंग लोड हो रहे हैं। कृपया प्रतीक्षा करें।
+            </p>
+            <p className="text-[11px] text-slate-500">
+              पेज को रिफ्रेश या बंद न करें।
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

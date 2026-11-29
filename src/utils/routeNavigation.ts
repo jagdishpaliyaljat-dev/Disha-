@@ -32,6 +32,8 @@ export const KNOWN_TABS: readonly ActiveTab[] = [
   "terms-of-service",
   "contact",
   "disclaimer",
+  "checkout",
+  "payment_return",
   "not_found",
 ] as const;
 
@@ -162,6 +164,16 @@ export function resolvePathToNavigationState(
     tab = "contact";
   } else if (cleanPath === "/disclaimer") {
     tab = "disclaimer";
+  }
+  // 14. Checkout & Payment return
+  else if (cleanPath === "/checkout" || cleanPath === "/checkout.html") {
+    tab = "checkout";
+  } else if (
+    cleanPath === "/payment-return" ||
+    cleanPath === "/payment-return.html" ||
+    cleanPath === "/payment-callback"
+  ) {
+    tab = "payment_return";
   }
   // 14. Unknown Path -> 404
   else {
