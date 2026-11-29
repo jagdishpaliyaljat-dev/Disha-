@@ -483,11 +483,52 @@ export default function App() {
       } catch (err) {
         console.warn("[App] AdMob background init error:", err);
       }
+
+      // Sync Admin-controlled Premium Plans & Feature Access Rules from Supabase Cloud
+      try {
+        await Promise.all([
+          fetchFeatureRulesFromCloud().catch(() => {}),
+          fetchPremiumConfigFromCloud().catch(() => {}),
+          fetchMonetizationConfigFromCloud().catch(() => {}),
+        ]);
+      } catch (err) {
+        console.warn("[App] Cloud feature rules sync note:", err);
+      }
     })();
+
+    // Realtime listener for instant sync when Admin modifies feature access or premium plans
+    let settingsChannel: any = null;
+    if (isSupabaseConfigured() && typeof (supabase as any)?.channel === "function") {
+      try {
+        settingsChannel = supabase
+          .channel(`app_live_config_${Date.now()}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "app_settings" },
+            () => {
+              fetchPremiumConfigFromCloud().catch(() => {});
+              fetchMonetizationConfigFromCloud().catch(() => {});
+            }
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "feature_access" },
+            () => {
+              fetchFeatureRulesFromCloud().catch(() => {});
+            }
+          )
+          .subscribe();
+      } catch (err) {
+        console.warn("[App] Realtime config sync channel error:", err);
+      }
+    }
 
     return () => {
       if (unsubscribeBroadcast) unsubscribeBroadcast();
       if (unsubscribeDirect) unsubscribeDirect();
+      if (settingsChannel && typeof (supabase as any)?.removeChannel === "function") {
+        supabase.removeChannel(settingsChannel);
+      }
     };
   }, [syncAllNotifications, userProfile?.id, userProfile?.targetExam]);
 

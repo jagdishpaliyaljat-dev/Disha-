@@ -67,7 +67,20 @@ export const WrongTab: React.FC<WrongTabProps> = ({
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [hydratedQuestions, setHydratedQuestions] = useState<Question[]>([]);
   const todayStr = getTodayDateString();
-  const isMistakeLocked = useMemo(() => !canAccess("mistake_bank", loadUserProfile()).allowed, []);
+  const [isMistakeLocked, setIsMistakeLocked] = useState(() => !canAccess("mistake_bank", loadUserProfile()).allowed);
+
+  // Re-evaluate lock whenever admin updates feature rules or user unlocks premium
+  useEffect(() => {
+    const updateLock = () => {
+      setIsMistakeLocked(!canAccess("mistake_bank", loadUserProfile()).allowed);
+    };
+    window.addEventListener("disha_features_updated", updateLock);
+    window.addEventListener("disha_subscription_updated", updateLock);
+    return () => {
+      window.removeEventListener("disha_features_updated", updateLock);
+      window.removeEventListener("disha_subscription_updated", updateLock);
+    };
+  }, []);
 
   // Hydrate questions from IndexedDB bundles & questionBankCache, and fetch any still-missing bookmarked/wrong IDs from Supabase database
   useEffect(() => {
