@@ -59,9 +59,13 @@ import { PaymentReturnView } from './components/payment/PaymentReturnView';
 import { useNavigation } from './hooks/useNavigation';
 import { useCurriculumManager } from './hooks/useCurriculumManager';
 import { useAppFeatures } from './utils/featureControlService';
-import { isFeatureVipLocked } from './services/payment/premiumConfigService';
+import {
+  isFeatureVipLocked,
+  fetchPremiumConfigFromCloud,
+  fetchMonetizationConfigFromCloud,
+} from './services/payment/premiumConfigService';
 import { usePremium } from './hooks/usePremium';
-import { canAccess } from './services/payment/featureAccessService';
+import { canAccess, fetchFeatureRulesFromCloud } from './services/payment/featureAccessService';
 import { loadUserProfile, saveUserProfile, isUserAdmin, isProfileAuthenticated } from './utils/userProfileStorage';
 import { createGuestUserProfile } from './utils/guestManager';
 import { setSentryUser, clearSentryUser } from './utils/sentryInit';

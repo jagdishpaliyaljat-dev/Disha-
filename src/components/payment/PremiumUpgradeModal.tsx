@@ -23,7 +23,9 @@ import {
   AdminPremiumPlan,
   PaymentGatewayConfig,
   getActivePremiumPlans,
+  getLocalPremiumPlans,
   DEFAULT_PREMIUM_PLANS,
+  fetchPremiumConfigFromCloud,
   fetchPaymentGatewayConfigFromCloud,
 } from "../../services/payment/premiumConfigService";
 import {
@@ -84,29 +86,49 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   onSuccess,
   onOpenLogin,
 }) => {
-  // Retrieve available plans or fall back to default structured trio
-  const rawPlans = useMemo<AdminPremiumPlan[]>(() => {
-    const active = getActivePremiumPlans();
-    if (active && active.length > 0) return active;
-    return DEFAULT_PREMIUM_PLANS.filter((p) =>
-      ["monthly", "yearly", "lifetime"].includes(p.id)
-    );
+  // Dynamic live plans from admin panel / Supabase Cloud
+  const [plans, setPlans] = useState<AdminPremiumPlan[]>(() => {
+    const local = getLocalPremiumPlans().filter((p) => p.enabled !== false && Number(p.amount) > 0);
+    return local.length > 0 ? local : DEFAULT_PREMIUM_PLANS;
+  });
+
+  // Re-fetch cloud plans whenever modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    fetchPremiumConfigFromCloud().then((res) => {
+      if (res?.plans && res.plans.length > 0) {
+        const filtered = res.plans.filter((p) => p.enabled !== false && Number(p.amount) > 0);
+        if (filtered.length > 0) setPlans(filtered);
+      }
+    }).catch(() => {});
   }, [isOpen]);
+
+  // Listen to Realtime updates dispatched when Admin saves changes
+  useEffect(() => {
+    const handler = (e: any) => {
+      if (e.detail?.plans && Array.isArray(e.detail.plans)) {
+        const filtered = e.detail.plans.filter((p: any) => p.enabled !== false && Number(p.amount) > 0);
+        if (filtered.length > 0) setPlans(filtered);
+      }
+    };
+    window.addEventListener("disha_premium_config_updated", handler);
+    return () => window.removeEventListener("disha_premium_config_updated", handler);
+  }, []);
 
   // Ensure we present exactly 3 clean plans matching the reference structure
   const displayPlans = useMemo(() => {
-    if (rawPlans.length >= 3) return rawPlans.slice(0, 3);
+    if (plans.length >= 3) return plans.slice(0, 3);
     const defaults = DEFAULT_PREMIUM_PLANS.filter((p) =>
       ["monthly", "yearly", "lifetime"].includes(p.id)
     );
-    const combined = [...rawPlans];
+    const combined = [...plans];
     for (const d of defaults) {
       if (combined.length < 3 && !combined.some((p) => p.id === d.id)) {
         combined.push(d);
       }
     }
     return combined;
-  }, [rawPlans]);
+  }, [plans]);
 
   // Default selection: Yearly (recommended / best value) or first available
   const defaultSelectedId = useMemo(() => {
