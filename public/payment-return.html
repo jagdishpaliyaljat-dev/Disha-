@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>दिशा PYQ - पेमेंट सत्यापन</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #0f0a1c;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      text-align: center;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(167, 139, 250, 0.25);
+      border-radius: 22px;
+      padding: 32px 24px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
+    }
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid rgba(255, 255, 255, 0.12);
+      border-top-color: #8b5cf6;
+      border-right-color: #10b981;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h2 { font-size: 1.2rem; font-weight: 800; margin: 0 0 10px; color: #f8fafc; }
+    p { font-size: 0.9rem; color: #cbd5e1; margin: 0 0 20px; line-height: 1.5; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px 20px;
+      background: linear-gradient(135deg, #7045D8, #5B32BF);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 0.95rem;
+      border-radius: 14px;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #e2e8f0;
+      font-size: 0.85rem;
+      padding: 12px 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="spinner"></div>
+    <h2>पेमेंट सत्यापित किया जा रहा है...</h2>
+    <p>कृपया प्रतीक्षा करें, आपको वापस Disha PYQ ऐप पर ले जाया जा रहा है।</p>
+    <a id="open-app-btn" class="btn" href="#">Disha PYQ ऐप पर वापस जाएं</a>
+    <a id="open-web-btn" class="btn btn-secondary" href="/">वेब वर्ज़न पर जारी रखें</a>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var orderId = params.get("order_id") || "";
+      var subscriptionId = params.get("subscription_id") || "";
+      var autopay = params.get("autopay") || "";
+
+      var q = new URLSearchParams();
+      if (orderId) q.set("order_id", orderId);
+      if (subscriptionId) q.set("subscription_id", subscriptionId);
+      if (autopay) q.set("autopay", autopay);
+      var qs = q.toString();
+
+      var customSchemeUrl = "disha2020://payment-callback" + (qs ? "?" + qs : "");
+      var webUrl = "/" + (qs ? "?" + qs : "");
+
+      var appBtn = document.getElementById("open-app-btn");
+      var webBtn = document.getElementById("open-web-btn");
+      if (appBtn) appBtn.setAttribute("href", customSchemeUrl);
+      if (webBtn) webBtn.setAttribute("href", webUrl);
+
+      var isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (isMobile) {
+        try {
+          window.location.replace(customSchemeUrl);
+        } catch (e) {}
+      } else {
+        window.location.replace(webUrl);
+      }
+    })();
+  </script>
+</body>
+</html>
