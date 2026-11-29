@@ -9,6 +9,9 @@ import {
   Copy,
   CheckCircle2,
   ExternalLink,
+  ShieldCheck,
+  Zap,
+  Lock,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Capacitor } from "@capacitor/core";
@@ -588,7 +591,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           </div>
 
           {/* 3 Subscription Plan Options Card */}
-          <div className="w-full rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#130E26]/90 border border-purple-200 dark:border-[#7045D8]/30 backdrop-blur-xl shadow-lg dark:shadow-2xl divide-y divide-purple-100 dark:divide-[#7045D8]/20 overflow-hidden mb-6 z-10">
+          <div
+            role="radiogroup"
+            aria-label="Subscription Plans"
+            className="w-full rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#130E26]/90 border border-purple-200 dark:border-[#7045D8]/30 backdrop-blur-xl shadow-lg dark:shadow-2xl divide-y divide-purple-100 dark:divide-[#7045D8]/20 overflow-hidden mb-6 z-10"
+          >
             {displayPlans.map((plan) => {
               const isSelected = plan.id === selectedPlan?.id;
               const isBestValue =
@@ -599,15 +606,19 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               // Format title & periodic price
               let displayTitle = plan.name;
               let displayPrice = `₹${plan.amount}`;
+              let strikePrice = plan.originalAmount && plan.originalAmount > plan.amount ? `₹${plan.originalAmount}` : null;
+
               if (plan.id === "monthly") {
                 displayTitle = "Monthly";
                 displayPrice = `₹${plan.amount} / month`;
               } else if (plan.id === "yearly") {
                 displayTitle = "Yearly";
-                displayPrice = `₹${plan.amount} / year`;
+                displayPrice = `₹${plan.amount} / year (सिर्फ ₹12/माह)`;
+                strikePrice = strikePrice || "₹499";
               } else if (plan.id === "lifetime") {
                 displayTitle = "Lifetime Pass";
-                displayPrice = `₹${plan.amount} one-time`;
+                displayPrice = `₹${plan.amount} एक बार (आजीवन)`;
+                strikePrice = strikePrice || "₹999";
               } else if (plan.duration) {
                 displayPrice = `₹${plan.amount} / ${plan.duration}`;
               }
@@ -616,6 +627,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 <button
                   key={plan.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => {
                     triggerHaptic("light");
                     playClickSound();
@@ -644,8 +657,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
                     {/* Plan Name & Price */}
                     <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide">
-                        {displayTitle}
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide flex items-center gap-2">
+                        <span>{displayTitle}</span>
+                        {strikePrice && (
+                          <span className="text-[11px] line-through text-slate-400 dark:text-purple-300/40 font-normal">
+                            {strikePrice}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[12px] text-slate-500 dark:text-purple-200/60 font-normal mt-0.5">
                         {displayPrice}
@@ -852,6 +870,24 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             )}
             </motion.div>
             </AnimatePresence>
+
+            {/* Trust & Security Micro Badges */}
+            <div className="flex items-center justify-center gap-3.5 mt-3 text-[10.5px] text-slate-500 dark:text-purple-200/60 font-medium">
+              <span className="flex items-center gap-1">
+                <ShieldCheck size={13} className="text-emerald-500 dark:text-emerald-400" />
+                <span>100% सुरक्षित</span>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Zap size={13} className="text-amber-500 dark:text-amber-400" />
+                <span>तुरंत VIP सक्रिय</span>
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Lock size={12} className="text-[#7045D8] dark:text-purple-300" />
+                <span>Cashfree व UPI</span>
+              </span>
+            </div>
 
             {/* Optional subtle UPI QR option for students without card/app */}
             {gateway?.upi?.enabled && (
