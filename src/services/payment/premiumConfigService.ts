@@ -673,7 +673,7 @@ const FALLBACK_ADMIN_EMAILS = [
 ];
 
 function parseAdminEmails(value: unknown): string[] {
-  const raw: unknown = Array.isArray(value)
+  const raw: unknown[] = Array.isArray(value)
     ? value
     : Array.isArray((value as any)?.emails) ? (value as any).emails : [];
   return raw
