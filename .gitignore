@@ -3,7 +3,7 @@ dist
 .vercel
 .env*
 !.env.example
-.cashfree-test.env
+.cashfree-production.env
 *.local
 .agent
 .agents

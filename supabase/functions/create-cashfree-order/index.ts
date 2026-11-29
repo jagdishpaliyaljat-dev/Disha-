@@ -6,7 +6,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 const PLANS: Record<string, { name: string; amount: number; days: number }> = {
   trial_weekly: { name: "1 Week Trial AutoPay Pass", amount: 1.00, days: 7 },
   weekly: { name: "1 Week Trial AutoPay Pass", amount: 1.00, days: 7 },
-  monthly: { name: "1 Month Pass", amount: 49.00, days: 30 },
+  monthly: { name: "1 Month Pass", amount: 10.00, days: 30 },
   yearly: { name: "1 Year Super Pass", amount: 149.00, days: 365 },
   lifetime: { name: "Lifetime VIP Pass", amount: 249.00, days: 3650 },
 };
@@ -29,8 +29,8 @@ function normalizeHttpsOrigin(raw: string | undefined | null): string {
     const value = raw.trim();
     const url = new URL(value.includes("://") ? value : `https://${value}`);
     if (url.protocol !== "https:") return "";
-    const host = url.hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost") || host.startsWith("127.")) return "";
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("::ffff:127.") || host.endsWith(".localhost") || host.startsWith("127.")) return "";
     return url.origin;
   } catch {
     return "";

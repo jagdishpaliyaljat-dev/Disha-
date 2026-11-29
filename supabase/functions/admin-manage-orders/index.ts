@@ -1,13 +1,39 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
-const ADMIN_EMAILS = new Set([
+// Admin allow-list is managed from the admin panel via app_settings.key =
+// 'admin_emails'. The hardcoded list below is only a bootstrap fallback used
+// when that setting has never been written (old projects / fresh installs).
+const FALLBACK_ADMIN_EMAILS = [
   "jagdishpaliyaljat@gmail.com",
   "jagdishpaliyaljat2003@gmail.com",
   "zdpaliyal@gmail.com",
   "kamleshchoudhary96022@gmail.com",
   "disha2020prep@gmail.com",
-]);
+];
+
+async function configuredAdminEmails(supabaseAdmin: any): Promise<Set<string>> {
+  const emails = new Set(FALLBACK_ADMIN_EMAILS.map((e) => e.toLowerCase()));
+  try {
+    const { data } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "admin_emails")
+      .maybeSingle();
+    const raw: unknown = Array.isArray(data?.value)
+      ? data.value
+      : Array.isArray((data?.value as any)?.emails)
+        ? (data.value as any).emails
+        : [];
+    for (const item of raw as unknown[]) {
+      const email = String(item || "").trim().toLowerCase();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) emails.add(email);
+    }
+  } catch (err: any) {
+    console.warn("[admin-manage-orders] Could not load admin_emails setting:", err?.message || err);
+  }
+  return emails;
+}
 
 // Public HTTPS origin for CORS. Configure via APP_URL in Supabase secrets.
 const DEFAULT_ORIGIN = (() => {
@@ -72,9 +98,10 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const adminEmails = await configuredAdminEmails(supabaseAdmin);
     const isAdmin =
       user.app_metadata?.role === "admin" ||
-      ADMIN_EMAILS.has(String(user.email || "").toLowerCase());
+      adminEmails.has(String(user.email || "").toLowerCase());
 
     if (!isAdmin) {
       console.warn("[admin-manage-orders] Rejected non-admin caller");

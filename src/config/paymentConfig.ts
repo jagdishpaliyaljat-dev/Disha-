@@ -40,11 +40,13 @@ function pick(...values: Array<string | undefined>): string {
 }
 
 function isLocalHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
+  // URL.hostname keeps the brackets on IPv6 literals (e.g. "[::1]").
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   return (
     host === "localhost" ||
     host === "127.0.0.1" ||
     host === "::1" ||
+    host.startsWith("::ffff:127.") ||
     host.endsWith(".localhost") ||
     host.startsWith("127.")
   );

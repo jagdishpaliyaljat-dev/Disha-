@@ -48,7 +48,7 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     name: "1 Week Trial Auto-Pay",
     hindiName: "7 दिन ट्रायल (₹1 ऑटो-पे)",
     amount: 1,
-    originalAmount: 49,
+    originalAmount: 10,
     duration: "7 दिन (1 हफ़्ता)",
     durationDays: 7,
     tag: "⚡ ₹1 स्पेशल ट्रायल",
@@ -65,8 +65,8 @@ export const DEFAULT_PREMIUM_PLANS: AdminPremiumPlan[] = [
     id: "monthly",
     name: "1 Month Pass",
     hindiName: "1 माह पास",
-    amount: 49,
-    originalAmount: 99,
+    amount: 10,
+    originalAmount: 10,
     duration: "30 दिन",
     durationDays: 30,
     tag: "स्टार्टर",
@@ -662,13 +662,40 @@ export async function fetchPaymentGatewayConfigFromCloud(): Promise<PaymentGatew
   return getLocalPaymentGatewayConfig();
 }
 
-const VERIFIED_ADMIN_EMAILS = new Set([
+// Bootstrap fallback only. The live allow-list is app_settings.key='admin_emails'
+// (same source used by the admin-manage-orders Edge Function).
+const FALLBACK_ADMIN_EMAILS = [
   "jagdishpaliyaljat@gmail.com",
   "jagdishpaliyaljat2003@gmail.com",
   "zdpaliyal@gmail.com",
   "kamleshchoudhary96022@gmail.com",
   "disha2020prep@gmail.com",
-]);
+];
+
+function parseAdminEmails(value: unknown): string[] {
+  const raw: unknown = Array.isArray(value)
+    ? value
+    : Array.isArray((value as any)?.emails) ? (value as any).emails : [];
+  return raw
+    .map((item) => String(item || "").trim().toLowerCase())
+    .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+}
+
+async function configuredAdminEmails(): Promise<Set<string>> {
+  const emails = new Set(FALLBACK_ADMIN_EMAILS.map((e) => e.toLowerCase()));
+  if (!isSupabaseConfigured()) return emails;
+  try {
+    const { data } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", "admin_emails")
+      .maybeSingle();
+    for (const email of parseAdminEmails(data?.value)) emails.add(email);
+  } catch {
+    // Keep the bootstrap list if the setting cannot be read.
+  }
+  return emails;
+}
 
 /** Defence in depth: RLS is the real gate, but also check the signed session here. */
 async function isVerifiedAdmin(): Promise<boolean> {
@@ -677,7 +704,7 @@ async function isVerifiedAdmin(): Promise<boolean> {
   if (error || !user) return false;
   return (
     user.app_metadata?.role === "admin" ||
-    VERIFIED_ADMIN_EMAILS.has(String(user.email || "").toLowerCase())
+    (await configuredAdminEmails()).has(String(user.email || "").toLowerCase())
   );
 }
 
