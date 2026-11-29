@@ -262,62 +262,71 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setMessage("सुरक्षित पेमेंट शुरू किया जा रहा है...");
     setIsOpeningGateway(true);
 
-    const res = await initiateCashfreePayment(
-      selectedPlan.id,
-      {
-        id: currentUser.id,
-        email: currentUser.email,
-        name: currentUser.name,
-        phone: (currentUser as any).phone,
-      },
-      (s, msg) => {
-        if (s === "creating_order") setStatus("creating_order");
-        if (s === "ready_to_pay") {
-          setStatus("ready_to_pay");
-          setMessage(msg || "सुरक्षित पेमेंट विंडो खुल रही है...");
+    // Guaranteed timeout to ensure loading curtain never traps the user screen
+    const curtainTimer = window.setTimeout(() => setIsOpeningGateway(false), 2000);
+
+    try {
+      const res = await initiateCashfreePayment(
+        selectedPlan.id,
+        {
+          id: currentUser.id,
+          email: currentUser.email,
+          name: currentUser.name,
+          phone: (currentUser as any).phone,
+        },
+        (s, msg) => {
+          if (s === "creating_order") setStatus("creating_order");
+          if (s === "ready_to_pay") {
+            setStatus("ready_to_pay");
+            setMessage(msg || "सुरक्षित वेबसाइट पेमेंट पेज खुल रहा है...");
+          }
+          if (s === "verifying") {
+            setStatus("verifying");
+            setMessage(msg || "भुगतान की पुष्टि की जा रही है...");
+          }
+          if (s === "failed") {
+            setStatus("failed");
+            setError(msg || "पेमेंट शुरू नहीं हो सका।");
+          }
         }
-        if (s === "verifying") {
-          setStatus("verifying");
-          setMessage(msg || "भुगतान की पुष्टि की जा रही है...");
-        }
-        if (s === "failed") {
+      );
+
+      if (res.orderId) setCashfreeOrderId(res.orderId);
+      if (res.checkoutUrl) setLastCheckoutUrl(res.checkoutUrl);
+      setCashfreeSubscriptionId(res.subscriptionId || "");
+      setCashfreeIsAutoPay(Boolean(res.isAutoPay));
+
+      if (!res.success) {
+        if (res.error) {
+          let displayError = res.error;
+          if (typeof displayError === "string" && (displayError.includes("installer_package_not_approved") || displayError.includes("packageinstaller"))) {
+            displayError = "सुरक्षित पेमेंट विंडो खोली जा रही है, कृपया प्रतीक्षा करें...";
+          } else if (typeof displayError === "string" && displayError.trim().startsWith("{")) {
+            try {
+              const parsed = JSON.parse(displayError);
+              displayError = parsed.message || parsed.error || "पेमेंट पूरा नहीं हुआ। आप दोबारा प्रयास कर सकते हैं।";
+            } catch {}
+          }
           setStatus("failed");
-          setError(msg || "पेमेंट शुरू नहीं हो सका।");
+          setError(displayError);
+          triggerHaptic("warning");
+        } else {
+          setStatus("idle");
         }
+        return;
       }
-    );
 
-    if (res.orderId) setCashfreeOrderId(res.orderId);
-    if (res.checkoutUrl) setLastCheckoutUrl(res.checkoutUrl);
-    setCashfreeSubscriptionId(res.subscriptionId || "");
-    setCashfreeIsAutoPay(Boolean(res.isAutoPay));
-
-    if (!res.success) {
+      // Checkout window is now active (opened in Chrome Custom Tab or browser)
+      setStatus("ready_to_pay");
+      setMessage("पेमेंट विंडो खुली है। भुगतान पूरा करने के बाद यहाँ वापस आएं।");
+    } catch (err: any) {
+      console.error("[Cashfree] handlePrimaryAction error:", err);
+      setStatus("failed");
+      setError(err?.message || "पेमेंट विंडो खोलने में समस्या आई। कृपया दोबारा प्रयास करें।");
+    } finally {
+      window.clearTimeout(curtainTimer);
       setIsOpeningGateway(false);
-      if (res.error) {
-        let displayError = res.error;
-        if (typeof displayError === "string" && (displayError.includes("installer_package_not_approved") || displayError.includes("packageinstaller"))) {
-          displayError = "सुरक्षित पेमेंट विंडो खोली जा रही है, कृपया प्रतीक्षा करें...";
-        } else if (typeof displayError === "string" && displayError.trim().startsWith("{")) {
-          try {
-            const parsed = JSON.parse(displayError);
-            displayError = parsed.message || parsed.error || "पेमेंट पूरा नहीं हुआ। आप दोबारा प्रयास कर सकते हैं।";
-          } catch {}
-        }
-        setStatus("failed");
-        setError(displayError);
-        triggerHaptic("warning");
-      } else {
-        setStatus("idle");
-      }
-      return;
     }
-
-    // Checkout window is now active (opened in Chrome Custom Tab or browser)
-    setStatus("ready_to_pay");
-    setMessage("पेमेंट विंडो खुली है। भुगतान पूरा करने के बाद यहाँ वापस आएं।");
-    // Remove delay curtain quickly so the transition feels instant and seamless
-    window.setTimeout(() => setIsOpeningGateway(false), 80);
   };
 
   const handleActivationSuccess = () => {

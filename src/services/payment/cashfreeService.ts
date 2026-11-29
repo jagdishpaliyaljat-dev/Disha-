@@ -131,16 +131,21 @@ export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
   if (!url) return;
   try {
     if (Capacitor.isNativePlatform()) {
-      // Keep the native handoff clean: a full-screen Custom Tab slides in over
-      // the plans screen and slides back out when the payment is finished.
-      await Browser.open({ url, toolbarColor: "#7045D8" });
+      await Promise.race([
+        Browser.open({ url, toolbarColor: "#7045D8" }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000)),
+      ]);
       return;
     }
   } catch (err) {
-    console.warn("[Cashfree] In-app checkout reopen failed:", err);
+    console.warn("[Cashfree] Browser.open failed or timed out:", err);
   }
   if (typeof window !== "undefined") {
-    window.open(url, "_blank", "noopener,noreferrer");
+    try {
+      window.open(url, "_system") || window.open(url, "_blank");
+    } catch {
+      window.location.href = url;
+    }
   }
 }
 
@@ -267,15 +272,33 @@ export async function initiateCashfreePayment(
 
     try {
       if (Capacitor.isNativePlatform()) {
-        await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
+        try {
+          await Promise.race([
+            Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("Browser open timeout")), 2000)),
+          ]);
+        } catch (bErr) {
+          console.warn("[Cashfree] Browser.open failed or timed out, using fallback window.open:", bErr);
+          if (typeof window !== "undefined") {
+            try {
+              window.open(bridgeUrl, "_system") || window.open(bridgeUrl, "_blank");
+            } catch {
+              window.location.href = bridgeUrl;
+            }
+          }
+        }
       } else if (typeof window !== "undefined") {
         window.location.href = bridgeUrl;
       }
       return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     } catch (openErr: any) {
-      console.warn("[Cashfree] Error opening checkout page via Browser plugin:", openErr);
+      console.warn("[Cashfree] Error opening checkout page:", openErr);
       if (typeof window !== "undefined") {
-        window.location.href = bridgeUrl;
+        try {
+          window.open(bridgeUrl, "_system") || window.open(bridgeUrl, "_blank");
+        } catch {
+          window.location.href = bridgeUrl;
+        }
       }
       return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     }

@@ -113,8 +113,8 @@
         var params = new URLSearchParams(window.location.search);
         var isAutoPay = params.get("autopay") === "1" || !!params.get("subscription_id");
         var sessionId = params.get("subs_session_id") ||
-          (isAutoPay ? params.get("session_id") : null) ||
-          params.get("payment_session_id") || params.get("session_id");
+          params.get("payment_session_id") ||
+          params.get("session_id");
         var subscriptionId = params.get("subscription_id") || "";
         var mode = (params.get("mode") || "production").toLowerCase();
         var card = document.querySelector(".card");
