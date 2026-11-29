@@ -418,22 +418,22 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="relative w-full max-w-[400px] min-h-[580px] bg-gradient-to-b from-[#150F2C] via-[#0E0A1E] to-[#070512] text-white rounded-[36px] border border-white/[0.09] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85),0_0_50px_rgba(112,69,216,0.18)] overflow-hidden flex flex-col p-6 sm:p-7 select-none"
+          className="relative w-full max-w-[400px] min-h-[580px] bg-gradient-to-b from-[#261552] via-[#1B1536] to-[#130E26] text-white rounded-[36px] border border-[#7045D8]/30 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85),0_0_50px_rgba(112,69,216,0.25)] overflow-hidden flex flex-col p-6 sm:p-7 select-none"
         >
-          {/* Subtle cosmic ambient background glow */}
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-[#7045D8]/20 rounded-full blur-[80px] pointer-events-none" />
-          <div className="absolute top-1/3 -right-20 w-48 h-48 bg-[#E02674]/15 rounded-full blur-[70px] pointer-events-none" />
+          {/* Subtle cosmic ambient background glow with Disha Purple & Gold */}
+          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-[#7045D8]/30 rounded-full blur-[80px] pointer-events-none" />
+          <div className="absolute top-1/3 -right-20 w-48 h-48 bg-amber-500/15 rounded-full blur-[70px] pointer-events-none" />
 
           {/* Top Bar: Centered title with right close button */}
           <div className="relative flex items-center justify-between w-full mb-6 z-10">
             <div className="w-8" />
-            <h1 className="text-sm font-semibold tracking-wide text-white/90">
+            <h1 className="text-sm font-semibold tracking-wide text-purple-100/90">
               Pricing
             </h1>
             <button
               onClick={handleDismiss}
               disabled={isBusy}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 active:scale-90 text-white/70 hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 active:scale-90 text-white/80 hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
               aria-label="Close"
             >
               <X size={15} />
@@ -445,13 +445,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             <h2 className="text-2xl sm:text-[27px] font-bold text-white tracking-tight leading-tight">
               Get unlimited
             </h2>
-            <p className="text-sm sm:text-[15px] text-white/70 font-normal mt-1 leading-snug">
+            <p className="text-sm sm:text-[15px] text-purple-200/80 font-normal mt-1 leading-snug">
               access to all features
             </p>
           </div>
 
           {/* 3 Subscription Plan Options Card */}
-          <div className="w-full rounded-2xl sm:rounded-3xl bg-[#18122E]/85 border border-white/[0.08] backdrop-blur-xl shadow-2xl divide-y divide-white/[0.06] overflow-hidden mb-6 z-10">
+          <div className="w-full rounded-2xl sm:rounded-3xl bg-[#130E26]/90 border border-[#7045D8]/30 backdrop-blur-xl shadow-2xl divide-y divide-[#7045D8]/20 overflow-hidden mb-6 z-10">
             {displayPlans.map((plan) => {
               const isSelected = plan.id === selectedPlan?.id;
               const isBestValue =
@@ -488,7 +488,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   }}
                   disabled={isBusy}
                   className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-50 ${
-                    isSelected ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"
+                    isSelected ? "bg-[#7045D8]/15" : "hover:bg-[#7045D8]/5"
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
@@ -496,8 +496,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     <div
                       className={`w-5 h-5 rounded-[6px] flex items-center justify-center transition-all shrink-0 ${
                         isSelected
-                          ? "bg-white text-black shadow-sm"
-                          : "border border-white/30"
+                          ? "bg-gradient-to-br from-[#7045D8] to-[#5B32BF] text-white border border-[#A78BFA]/50 shadow-xs"
+                          : "border border-purple-300/30"
                       }`}
                     >
                       {isSelected && <Check size={13} strokeWidth={3.5} />}
@@ -508,7 +508,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                       <div className="text-sm font-semibold text-white tracking-wide">
                         {displayTitle}
                       </div>
-                      <div className="text-[12px] text-white/50 font-normal mt-0.5">
+                      <div className="text-[12px] text-purple-200/60 font-normal mt-0.5">
                         {displayPrice}
                       </div>
                     </div>
@@ -516,7 +516,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
                   {/* Highlight Badge */}
                   {isBestValue && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase text-white bg-gradient-to-r from-[#E02674] to-[#F43F5E] shadow-[0_2px_10px_rgba(224,38,116,0.4)] shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase text-amber-950 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_2px_12px_rgba(245,158,11,0.5)] shrink-0">
                       BEST VALUE
                     </span>
                   )}
@@ -527,7 +527,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
           {/* "What's included" Benefits Section */}
           <div className="w-full mb-6 z-10">
-            <div className="text-[11px] font-medium text-white/40 tracking-wider mb-3">
+            <div className="text-[11px] font-bold text-amber-400/90 tracking-wider uppercase mb-3">
               What&apos;s included
             </div>
             <div className="space-y-2.5">
@@ -535,10 +535,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 <div key={idx} className="flex items-start gap-3">
                   <Check
                     size={14}
-                    strokeWidth={2.8}
-                    className="text-white shrink-0 mt-0.5"
+                    strokeWidth={3}
+                    className="text-amber-400 shrink-0 mt-0.5"
                   />
-                  <span className="text-xs text-white/80 font-normal leading-relaxed">
+                  <span className="text-xs text-purple-100/90 font-medium leading-relaxed">
                     {item}
                   </span>
                 </div>
@@ -552,11 +552,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               className={`mb-4 p-3 rounded-2xl text-xs font-medium flex items-center gap-2 z-10 ${
                 error
                   ? "bg-rose-500/15 border border-rose-500/30 text-rose-300"
-                  : "bg-white/10 border border-white/15 text-white/90"
+                  : "bg-[#7045D8]/20 border border-[#7045D8]/30 text-purple-100"
               }`}
             >
               {isBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-white" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0 text-amber-400" />
               ) : error ? (
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
               ) : (
@@ -572,17 +572,17 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               type="button"
               onClick={handlePrimaryAction}
               disabled={isBusy}
-              className="w-full py-4 px-6 rounded-full bg-white hover:bg-slate-100 active:scale-[0.98] text-black font-extrabold text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_24px_rgba(255,255,255,0.22)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full py-4 px-6 rounded-full bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-sm sm:text-base tracking-wide transition-all shadow-[0_4px_25px_rgba(112,69,216,0.5)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isBusy ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-black" />
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
                   <span>कृपया प्रतीक्षा करें...</span>
                 </>
               ) : status === "ready_to_pay" &&
                 (cashfreeOrderId || cashfreeSubscriptionId) ? (
                 <>
-                  <RefreshCw className="w-4 h-4 text-black" />
+                  <RefreshCw className="w-4 h-4 text-white" />
                   <span>भुगतान सत्यापित करें (Verify)</span>
                 </>
               ) : (
@@ -596,7 +596,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowUpiModal(true)}
-                  className="text-[11px] text-white/40 hover:text-white/80 transition-colors cursor-pointer"
+                  className="text-[11px] text-purple-300/50 hover:text-purple-200 transition-colors cursor-pointer"
                 >
                   Pay via UPI QR instead
                 </button>
@@ -605,11 +605,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           </div>
 
           {/* Terms of Use, Privacy Policy, Restore Links */}
-          <div className="flex items-center justify-center gap-3 mt-4 text-[11px] text-white/40 z-10">
+          <div className="flex items-center justify-center gap-3 mt-4 text-[11px] text-purple-300/50 z-10">
             <button
               type="button"
               onClick={() => setLegalModal("terms")}
-              className="hover:text-white/80 transition-colors cursor-pointer"
+              className="hover:text-purple-200 transition-colors cursor-pointer"
             >
               Terms of Use
             </button>
@@ -617,7 +617,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             <button
               type="button"
               onClick={() => setLegalModal("privacy")}
-              className="hover:text-white/80 transition-colors cursor-pointer"
+              className="hover:text-purple-200 transition-colors cursor-pointer"
             >
               Privacy Policy
             </button>
@@ -626,7 +626,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               type="button"
               onClick={handleRestore}
               disabled={isBusy}
-              className="hover:text-white/80 transition-colors cursor-pointer disabled:opacity-50"
+              className="hover:text-purple-200 transition-colors cursor-pointer disabled:opacity-50"
             >
               Restore
             </button>
@@ -638,11 +638,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 30 }}
-              className="absolute inset-0 bg-[#0E0A1E]/95 backdrop-blur-xl z-20 p-6 flex flex-col justify-between"
+              className="absolute inset-0 bg-[#130E26]/98 border border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col justify-between"
             >
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <QrCode size={18} className="text-white" />
+                  <QrCode size={18} className="text-amber-400" />
                   <span className="text-xs font-bold text-white tracking-wide">
                     UPI QR Payment
                   </span>
@@ -663,14 +663,14 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     className="w-40 h-40 rounded-2xl bg-white p-2 shadow-lg mb-3"
                     loading="lazy"
                   />
-                  <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl mb-1">
+                  <div className="flex items-center gap-2 bg-[#7045D8]/20 border border-[#7045D8]/40 px-3 py-1.5 rounded-xl mb-1">
                     <span className="text-xs font-mono text-white/90">
                       {gateway?.upi?.upiId}
                     </span>
                     <button
                       type="button"
                       onClick={copyUpiId}
-                      className="p-1 text-white/60 hover:text-white cursor-pointer"
+                      className="p-1 text-purple-300 hover:text-white cursor-pointer"
                       title="Copy UPI ID"
                     >
                       {copiedUpi ? (
@@ -680,7 +680,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                       )}
                     </button>
                   </div>
-                  <span className="text-[11px] text-white/50">
+                  <span className="text-[11px] text-purple-200/60">
                     ₹{selectedPlan?.amount} • {gateway?.upi?.payeeName}
                   </span>
                 </div>
@@ -692,13 +692,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                   value={utr}
                   onChange={(e) => setUtr(e.target.value)}
                   placeholder="12-digit UTR / Transaction ID"
-                  className="w-full px-4 py-3 rounded-full text-xs font-mono font-bold border border-white/15 bg-white/5 text-white placeholder-white/30 focus:outline-hidden focus:border-white/40"
+                  className="w-full px-4 py-3 rounded-full text-xs font-mono font-bold border border-[#7045D8]/40 bg-[#1B1536] text-white placeholder-purple-300/40 focus:outline-hidden focus:border-amber-400"
                 />
                 <button
                   type="button"
                   onClick={handleSubmitUtr}
                   disabled={isBusy || utr.trim().length < 6}
-                  className="w-full py-3.5 rounded-full bg-white hover:bg-slate-100 text-black font-extrabold text-xs tracking-wide transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#7045D8] to-amber-500 hover:brightness-110 text-white font-extrabold text-xs tracking-wide transition-all cursor-pointer disabled:opacity-50"
                 >
                   Submit UTR
                 </button>
@@ -717,10 +717,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 30 }}
-              className="absolute inset-0 bg-[#0E0A1E]/95 backdrop-blur-xl z-20 p-6 flex flex-col"
+              className="absolute inset-0 bg-[#130E26]/98 border border-[#7045D8]/40 backdrop-blur-xl z-20 p-6 flex flex-col"
             >
               <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-bold text-white tracking-wide uppercase">
+                <span className="text-xs font-bold text-amber-400 tracking-wide uppercase">
                   {legalModal === "terms" ? "Terms of Use" : "Privacy Policy"}
                 </span>
                 <button
@@ -731,7 +731,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 </button>
               </div>
 
-              <div className="overflow-y-auto text-xs text-white/70 space-y-3 pr-1 my-auto leading-relaxed max-h-[400px]">
+              <div className="overflow-y-auto text-xs text-purple-100/80 space-y-3 pr-1 my-auto leading-relaxed max-h-[400px]">
                 {legalModal === "terms" ? (
                   <>
                     <p>
@@ -770,7 +770,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <button
                 type="button"
                 onClick={() => setLegalModal("none")}
-                className="w-full py-3 mt-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs cursor-pointer"
+                className="w-full py-3 mt-4 rounded-full bg-[#7045D8]/20 hover:bg-[#7045D8]/30 border border-[#7045D8]/40 text-white font-bold text-xs cursor-pointer"
               >
                 Close
               </button>
