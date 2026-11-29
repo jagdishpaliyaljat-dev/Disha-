@@ -986,6 +986,10 @@ export default function App() {
       // 1. On App Resume
       CapApp.addListener("appStateChange", async (state) => {
         if (state.isActive) {
+          try {
+            const { Browser } = await import("@capacitor/browser");
+            await Browser.close().catch(() => {});
+          } catch {}
           const { recoverPendingOrder } = await import("./services/payment/cashfreeService");
           const recovered = await recoverPendingOrder();
           if (recovered.success) {
@@ -1004,6 +1008,11 @@ export default function App() {
           const subscriptionId = parsed.searchParams.get("subscription_id");
 
           if (orderId || subscriptionId) {
+            try {
+              const { Browser } = await import("@capacitor/browser");
+              await Browser.close().catch(() => {});
+            } catch {}
+
             const { verifyCashfreeOrder, verifyCashfreeSubscription, clearPendingOrder } = await import("./services/payment/cashfreeService");
             const res = subscriptionId
               ? await verifyCashfreeSubscription(subscriptionId)

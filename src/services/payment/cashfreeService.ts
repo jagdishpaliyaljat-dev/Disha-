@@ -252,96 +252,33 @@ export async function initiateCashfreePayment(
       "ready_to_pay",
       isAutoPay
         ? "₹1 ट्रायल के लिए UPI AutoPay मैंडेट शुरू किया जा रहा है..."
-        : "सुरक्षित इन-ऐप पेमेंट विंडो खुल रही है..."
+        : "सुरक्षित वेबसाइट पेमेंट पेज खोला जा रहा है..."
     );
 
-    // 2. Launch Cashfree native Android checkout or in-app Web SDK modal.
+    // 2. Launch Cashfree hosted checkout on verified website domain (https://disha-2020.vercel.app/checkout.html)
+    // Cashfree runs cleanly on the approved domain, eliminating "https://localhost/ is not enabled" errors.
+    // Upon payment completion, payment-return.html automatically redirects to disha2020://payment-callback
+    // which brings the user back into the app and activates VIP access.
+    const bridgeUrl = isAutoPay
+      ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
+      : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
+
+    console.log("[Cashfree] Opening website checkout page:", bridgeUrl);
+
     try {
-      // 2A. On native Android: Use official Cashfree native Android Capacitor plugin!
-      // This uses CFPaymentGatewayService directly with native activities, avoiding all
-      // "https://localhost/ is not enabled or approved" domain whitelisting errors.
-      if (Capacitor.isNativePlatform() && CFPaymentGateway) {
-        const envString = mode === "sandbox" ? "SANDBOX" : "PRODUCTION";
-        const themeConfig = {
-          navigationBarBackgroundColor: "#7045D8",
-          navigationBarTextColor: "#FFFFFF",
-        };
-
-        if (isAutoPay && subscriptionSessionId) {
-          onStatusUpdate?.("ready_to_pay", "सुरक्षित UPI AutoPay विंडो खुल रही है...");
-          const res = await CFPaymentGateway.doSubscriptionPayment({
-            session: {
-              environment: envString,
-              subscription_id: subscriptionId,
-              subscription_session_id: subscriptionSessionId,
-            },
-            theme: themeConfig,
-          } as any);
-
-          if (res?.error) {
-            console.warn("[Cashfree Native] Subscription error/cancel:", res.error);
-          }
-          return { success: true, orderId, subscriptionId, isAutoPay };
-        } else if (paymentSessionId) {
-          onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट विंडो खुल रही है...");
-          const res = await CFPaymentGateway.doWebCheckoutPayment({
-            session: {
-              environment: envString,
-              orderID: orderId,
-              payment_session_id: paymentSessionId,
-            },
-            theme: themeConfig,
-          } as any);
-
-          if (res?.error) {
-            console.warn("[Cashfree Native] Checkout error/cancel:", res.error);
-          }
-          return { success: true, orderId, isAutoPay };
-        }
-      }
-
-      // 2B. On Web browser: Load Cashfree JS SDK V3 modal
-      const cashfree = await loadCashfreeSdk(mode).catch((err) => {
-        console.warn("[Cashfree] Failed to load Cashfree SDK script:", err);
-        return null;
-      });
-
-      if (cashfree) {
-        if (isAutoPay && typeof cashfree.subscriptionsCheckout === "function") {
-          onStatusUpdate?.("ready_to_pay", "सुरक्षित UPI AutoPay विंडो खुल रही है...");
-          cashfree.subscriptionsCheckout({
-            subsSessionId: subscriptionSessionId,
-            redirectTarget: "_modal",
-          });
-          return { success: true, orderId, subscriptionId, isAutoPay };
-        }
-
-        if (!isAutoPay && typeof cashfree.checkout === "function") {
-          onStatusUpdate?.("ready_to_pay", "सुरक्षित Cashfree पेमेंट विंडो खुल रही है...");
-          cashfree.checkout({
-            paymentSessionId,
-            redirectTarget: "_modal",
-          });
-          return { success: true, orderId, isAutoPay };
-        }
-      }
-
-      // 2C. Fallback: Hosted checkout bridge on verified public domain
-      const fallbackUrl = isAutoPay
-        ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
-        : getDirectCashfreeCheckoutUrl(paymentSessionId, mode);
-
       if (Capacitor.isNativePlatform()) {
-        await Browser.open({ url: fallbackUrl, toolbarColor: "#7045D8" });
-      } else {
-        window.location.href = fallbackUrl;
+        await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
+      } else if (typeof window !== "undefined") {
+        window.location.href = bridgeUrl;
       }
-      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: fallbackUrl };
-    } catch (sdkErr: any) {
-      console.warn("[Cashfree] In-app checkout error:", sdkErr);
+      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+    } catch (openErr: any) {
+      console.warn("[Cashfree] Error opening checkout page via Browser plugin:", openErr);
+      if (typeof window !== "undefined") {
+        window.location.href = bridgeUrl;
+      }
+      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     }
-
-    return { success: true, orderId, isAutoPay };
   } catch (err: any) {
     console.error("[Cashfree] Payment initiation error:", err);
     onStatusUpdate?.("failed", err.message || "कुछ गड़बड़ हुई");

@@ -2,11 +2,19 @@
 import { describe, test, expect, beforeEach, vi } from "vitest";
 import * as cashfreeService from "../src/services/payment/cashfreeService";
 import { Capacitor } from "@capacitor/core";
-import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
+import { Browser } from "@capacitor/browser";
 
 // Mock canvas-confetti
 vi.mock("canvas-confetti", () => ({
   default: vi.fn(),
+}));
+
+// Mock @capacitor/browser
+vi.mock("@capacitor/browser", () => ({
+  Browser: {
+    open: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  },
 }));
 
 // Mock native Cashfree Capacitor plugin
@@ -56,7 +64,7 @@ describe("In-App Cashfree Checkout Flow", () => {
     vi.clearAllMocks();
   });
 
-  test("initiateCashfreePayment launches native Cashfree Android plugin on native platform", async () => {
+  test("initiateCashfreePayment opens website checkout bridge in Browser on native platform", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
 
     const statusUpdates: string[] = [];
@@ -70,18 +78,14 @@ describe("In-App Cashfree Checkout Flow", () => {
 
     expect(res.success).toBe(true);
     expect(res.orderId).toBe("DPYQ_TEST_123");
-    expect(CFPaymentGateway.doWebCheckoutPayment).toHaveBeenCalledWith(
+    expect(Browser.open).toHaveBeenCalledWith(
       expect.objectContaining({
-        session: expect.objectContaining({
-          payment_session_id: "session_test_456",
-          orderID: "DPYQ_TEST_123",
-          environment: "PRODUCTION",
-        }),
+        url: expect.stringContaining("/checkout.html?session_id=session_test_456&order_id=DPYQ_TEST_123"),
       })
     );
   });
 
-  test("initiateCashfreePayment launches native doSubscriptionPayment for AutoPay on native platform", async () => {
+  test("initiateCashfreePayment opens AutoPay bridge in Browser on native platform", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
 
     // Mock create-cashfree-order returning an AutoPay plan
@@ -105,13 +109,9 @@ describe("In-App Cashfree Checkout Flow", () => {
 
     expect(res.success).toBe(true);
     expect(res.orderId).toBe("DPYQ_AUTOPAY_123");
-    expect(CFPaymentGateway.doSubscriptionPayment).toHaveBeenCalledWith(
+    expect(Browser.open).toHaveBeenCalledWith(
       expect.objectContaining({
-        session: expect.objectContaining({
-          subscription_id: "sub_123",
-          subscription_session_id: "sub_sess_789",
-          environment: "PRODUCTION",
-        }),
+        url: expect.stringContaining("/checkout.html?subs_session_id=sub_sess_789&subscription_id=sub_123&order_id=DPYQ_AUTOPAY_123&autopay=1"),
       })
     );
   });
