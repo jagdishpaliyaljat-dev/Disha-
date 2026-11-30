@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   Zap,
   Lock,
+  Crown,
+  Sparkles,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Capacitor } from "@capacitor/core";
@@ -27,6 +29,8 @@ import {
   DEFAULT_PREMIUM_PLANS,
   fetchPremiumConfigFromCloud,
   fetchPaymentGatewayConfigFromCloud,
+  formatPlanSubtitle,
+  getRecommendedPlan,
 } from "../../services/payment/premiumConfigService";
 import {
   initiateCashfreePayment,
@@ -598,16 +602,18 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 bg-purple-300/30 dark:bg-[#7045D8]/30 rounded-full blur-[80px] pointer-events-none" />
           <div className="absolute top-1/3 -right-20 w-48 h-48 bg-amber-400/20 dark:bg-amber-500/15 rounded-full blur-[70px] pointer-events-none" />
 
-          {/* Top Bar: Centered title with right close button */}
-          <div className="relative flex items-center justify-between w-full mb-6 z-10">
-            <div className="w-8" />
-            <h1 className="text-sm font-semibold tracking-wide text-slate-600 dark:text-purple-100/90">
-              Pricing
-            </h1>
+          {/* Top Bar: Centered Brand VIP Badge with close button */}
+          <div className="relative flex items-center justify-between w-full mb-3.5 z-10">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#7045D8]/15 via-amber-500/15 to-[#7045D8]/10 border border-[#7045D8]/30 dark:border-amber-400/30 shadow-xs">
+              <Crown className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+              <span className="text-[11px] font-black tracking-wider bg-gradient-to-r from-[#7045D8] to-amber-600 dark:from-purple-300 dark:to-amber-300 bg-clip-text text-transparent uppercase">
+                Disha VIP Pass
+              </span>
+            </div>
             <button
               onClick={handleDismiss}
               disabled={isBusy}
-              className="w-9 h-9 min-w-[40px] min-h-[40px] rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 active:scale-90 text-slate-500 hover:text-slate-800 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/80 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 active:scale-90 text-slate-500 hover:text-slate-800 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/80 dark:hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
               aria-label="Close"
             >
               <X size={15} />
@@ -615,47 +621,47 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           </div>
 
           {/* Hero Headline & Subtitle */}
-          <div className="text-center px-2 mb-6 z-10">
-            <h2 className="text-2xl sm:text-[27px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
-              Get unlimited
+          <div className="text-center px-1 mb-4 z-10">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-snug">
+              RPSC व RSMSSB सम्पूर्ण VIP एक्सेस
             </h2>
-            <p className="text-sm sm:text-[15px] text-purple-700/80 dark:text-purple-200/80 font-normal mt-1 leading-snug">
-              access to all features
+            <p className="text-xs text-slate-500 dark:text-purple-200/80 font-medium mt-0.5">
+              परीक्षा की सटीक तैयारी, बिना किसी रुकावट व विज्ञापन के
             </p>
           </div>
 
-          {/* 3 Subscription Plan Options Card */}
+          {/* 3 Subscription Plan Options */}
           <div
             role="radiogroup"
             aria-label="Subscription Plans"
-            className="w-full rounded-2xl sm:rounded-3xl bg-white/95 dark:bg-[#130E26]/90 border border-purple-200 dark:border-[#7045D8]/30 backdrop-blur-xl shadow-lg dark:shadow-2xl divide-y divide-purple-100 dark:divide-[#7045D8]/20 overflow-hidden mb-6 z-10"
+            className="space-y-2.5 mb-4 z-10"
           >
             {displayPlans.map((plan) => {
               const isSelected = plan.id === selectedPlan?.id;
+              const isYearly = plan.id === "yearly";
+              const isTrial = plan.id === "trial_weekly" || plan.isAutoPay;
               const isBestValue =
-                plan.id === "yearly" ||
+                isYearly ||
                 plan.isPopular ||
                 /बेस्ट|बेस्ट वैल्यू|best\s*value/i.test(plan.tag || "");
 
-              // Format title & periodic price
-              let displayTitle = plan.name;
-              let displayPrice = `₹${plan.amount}`;
-              let strikePrice = plan.originalAmount && plan.originalAmount > plan.amount ? `₹${plan.originalAmount}` : null;
+              let displayTitle = plan.hindiName || plan.name;
+              if (isTrial) displayTitle = "7 दिन स्पेशल ट्रायल";
+              else if (plan.id === "monthly") displayTitle = "1 माह पास";
+              else if (isYearly) displayTitle = "12 माह वार्षिक पास";
 
-              if (plan.id === "monthly") {
-                displayTitle = "Monthly";
-                displayPrice = `₹${plan.amount} / month`;
-              } else if (plan.id === "yearly") {
-                displayTitle = "Yearly";
-                displayPrice = `₹${plan.amount} / year (सिर्फ ₹12/माह)`;
-                strikePrice = strikePrice || "₹499";
-              } else if (plan.id === "lifetime") {
-                displayTitle = "Lifetime Pass";
-                displayPrice = `₹${plan.amount} एक बार (आजीवन)`;
-                strikePrice = strikePrice || "₹999";
-              } else if (plan.duration) {
-                displayPrice = `₹${plan.amount} / ${plan.duration}`;
-              }
+              const subtitle = formatPlanSubtitle(plan);
+              const strikePrice =
+                plan.originalAmount && plan.originalAmount > plan.amount
+                  ? `₹${plan.originalAmount}`
+                  : isYearly
+                  ? "₹499"
+                  : null;
+
+              let badgeLabel = "";
+              if (isBestValue) badgeLabel = "⭐ सर्वोत्तम मूल्य (Best Value)";
+              else if (isTrial) badgeLabel = "⚡ ₹1 टेस्ट ड्राइव";
+              else if (plan.id === "monthly") badgeLabel = "रिवीजन पास";
 
               return (
                 <button
@@ -671,69 +677,89 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     setError("");
                   }}
                   disabled={isBusy}
-                  className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-all cursor-pointer disabled:opacity-50 ${
+                  className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer relative disabled:opacity-50 flex items-center justify-between gap-3 ${
                     isSelected
-                      ? "bg-purple-100/70 dark:bg-[#7045D8]/20 ring-1 ring-inset ring-[#7045D8]/40 dark:ring-[#A78BFA]/30"
-                      : "hover:bg-purple-50/40 dark:hover:bg-[#7045D8]/5"
+                      ? isBestValue
+                        ? "bg-gradient-to-r from-amber-500/10 via-[#7045D8]/10 to-amber-500/10 dark:from-amber-500/15 dark:to-[#7045D8]/20 border-amber-400 dark:border-amber-400 shadow-[0_4px_20px_rgba(245,158,11,0.15)] ring-2 ring-amber-400/40"
+                        : "bg-purple-50 dark:bg-[#7045D8]/20 border-[#7045D8] dark:border-[#A78BFA] shadow-[0_4px_15px_rgba(112,69,216,0.15)] ring-2 ring-[#7045D8]/30"
+                      : "bg-white/80 dark:bg-[#1B1536]/80 border-slate-200/90 dark:border-[#31275E] hover:border-purple-300 dark:hover:border-[#7045D8]/50"
                   }`}
                 >
-                  <div className="flex items-center gap-3.5">
-                    {/* Checkbox indicator */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    {/* Custom Radio Check Circle */}
                     <div
-                      className={`w-5 h-5 rounded-[6px] flex items-center justify-center transition-all shrink-0 ${
+                      className={`w-5 h-5 rounded-full flex items-center justify-center transition-all shrink-0 ${
                         isSelected
-                          ? "bg-gradient-to-br from-[#7045D8] to-[#5B32BF] text-white border border-[#7045D8] shadow-xs"
-                          : "border border-purple-300 dark:border-purple-300/30 bg-white/80 dark:bg-transparent"
+                          ? isBestValue
+                            ? "bg-gradient-to-tr from-amber-500 to-amber-400 text-white shadow-xs"
+                            : "bg-[#7045D8] text-white shadow-xs"
+                          : "border-2 border-slate-300 dark:border-purple-400/40 bg-white dark:bg-transparent"
                       }`}
                     >
-                      {isSelected && <Check size={13} strokeWidth={3.5} />}
+                      {isSelected && <Check size={12} strokeWidth={3.5} />}
                     </div>
 
                     {/* Plan Name & Price */}
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white tracking-wide flex items-center gap-2">
-                        <span>{displayTitle}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight truncate">
+                          {displayTitle}
+                        </span>
                         {strikePrice && (
-                          <span className="text-[11px] line-through text-slate-400 dark:text-purple-300/40 font-normal">
+                          <span className="text-[11px] line-through text-slate-400 dark:text-purple-300/50">
                             {strikePrice}
                           </span>
                         )}
                       </div>
-                      <div className="text-[12px] text-slate-500 dark:text-purple-200/60 font-normal mt-0.5">
-                        {displayPrice}
-                      </div>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-purple-200/70 mt-0.5">
+                        {subtitle}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Highlight Badge */}
-                  {isBestValue && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase text-amber-950 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_2px_12px_rgba(245,158,11,0.5)] shrink-0">
-                      BEST VALUE
-                    </span>
-                  )}
+                  {/* Price & Highlight Badge */}
+                  <div className="flex flex-col items-end shrink-0 gap-1">
+                    <div className="text-base font-black text-[#7045D8] dark:text-amber-400 font-mono">
+                      ₹{plan.amount}
+                    </div>
+                    {badgeLabel && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                          isBestValue
+                            ? "bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 shadow-xs"
+                            : "bg-[#7045D8]/10 text-[#7045D8] dark:bg-purple-900/50 dark:text-purple-200 border border-[#7045D8]/20"
+                        }`}
+                      >
+                        {badgeLabel}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {/* "What's included" Benefits Section */}
-          <div className="w-full mb-6 z-10">
-            <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400/90 tracking-wider uppercase mb-3">
-              What&apos;s included
-            </div>
-            <div className="space-y-2.5">
-              {WHAT_IS_INCLUDED.map((item, idx) => (
-                <div key={idx} className="flex items-start gap-3">
-                  <Check
-                    size={14}
-                    strokeWidth={3}
-                    className="text-amber-500 dark:text-amber-400 shrink-0 mt-0.5"
-                  />
-                  <span className="text-xs text-slate-700 dark:text-purple-100/90 font-medium leading-relaxed">
-                    {item}
-                  </span>
-                </div>
-              ))}
+          {/* 4 Core VIP Highlights */}
+          <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-[#17112E] border border-slate-200/80 dark:border-[#31275E]/80 mb-4 z-10">
+            <div className="space-y-2">
+              {[
+                { icon: CheckCircle2, text: "20,000+ Previous Year Questions (सम्पूर्ण हल सहित)" },
+                { icon: ShieldCheck, text: "100% विज्ञापन-मुक्त (Ad-Free) अध्ययन अनुभव" },
+                { icon: Zap, text: "Disha AI Tutor 24×7 व Live 1v1 बैटल अनलॉक" },
+                { icon: Sparkles, text: "स्टेट मेरिट रैंक व असीमित PDF एक्सपोर्ट" },
+              ].map((item, idx) => {
+                const Icon = item.icon;
+                return (
+                  <div key={idx} className="flex items-center gap-2.5">
+                    <div className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <Icon size={11} strokeWidth={2.5} />
+                    </div>
+                    <span className="text-[11.5px] font-bold text-slate-700 dark:text-purple-100 leading-tight">
+                      {item.text}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -898,7 +924,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 ) : isAlreadyActiveAndLocked ? (
                   <span>प्रीमियम सक्रिय ({premium.daysLeft} दिन शेष)</span>
                 ) : (
-                  <span>Get Full Access</span>
+                  <>
+                    <span>₹{selectedPlan?.amount} में VIP पास अनलॉक करें</span>
+                    <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                  </>
                 )}
               </button>
             )}
