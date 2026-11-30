@@ -14,6 +14,7 @@ import {
   Lock,
   Crown,
   Sparkles,
+  Tag,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Capacitor } from "@capacitor/core";
@@ -21,6 +22,8 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { UserProfile } from "../../types";
 import { supabase } from "../../lib/supabase";
 import { triggerHaptic, playClickSound } from "../../utils/audioFeedback";
+import { validateCouponCode } from "../../services/payment/couponService";
+import { CouponValidationResult } from "../../types/monetization";
 import {
   AdminPremiumPlan,
   PaymentGatewayConfig,
@@ -112,28 +115,27 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   // Listen to Realtime updates dispatched when Admin saves changes
   useEffect(() => {
     const handler = (e: any) => {
-      if (e.detail?.plans && Array.isArray(e.detail.plans)) {
-        const filtered = e.detail.plans.filter((p: any) => p.enabled !== false && Number(p.amount) > 0);
+      const incoming = e.detail?.plans || (Array.isArray(e.detail) ? e.detail : null);
+      if (Array.isArray(incoming)) {
+        const filtered = incoming.filter((p: any) => p.enabled !== false && p.isActive !== false && !p.isArchived && Number(p.amount) > 0);
         if (filtered.length > 0) setPlans(filtered);
       }
     };
     window.addEventListener("disha_premium_config_updated", handler);
-    return () => window.removeEventListener("disha_premium_config_updated", handler);
+    window.addEventListener("disha_plans_updated", handler);
+    return () => {
+      window.removeEventListener("disha_premium_config_updated", handler);
+      window.removeEventListener("disha_plans_updated", handler);
+    };
   }, []);
 
-  // Ensure we present exactly 3 clean plans matching the reference structure
+  // Present all active configured plans dynamically
   const displayPlans = useMemo(() => {
-    if (plans.length >= 3) return plans.slice(0, 3);
-    const defaults = DEFAULT_PREMIUM_PLANS.filter((p) =>
+    const active = plans.filter((p) => p.enabled !== false && (p as any).isActive !== false && !(p as any).isArchived && Number(p.amount) > 0);
+    if (active.length > 0) return active;
+    return DEFAULT_PREMIUM_PLANS.filter((p) =>
       ["monthly", "yearly", "lifetime"].includes(p.id)
     );
-    const combined = [...plans];
-    for (const d of defaults) {
-      if (combined.length < 3 && !combined.some((p) => p.id === d.id)) {
-        combined.push(d);
-      }
-    }
-    return combined;
   }, [plans]);
 
   // Default selection: Yearly (recommended / best value) or first available
@@ -164,8 +166,20 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   // Legal overlay view
   const [legalModal, setLegalModal] = useState<"none" | "terms" | "privacy">("none");
 
+  // Coupon and promo state
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidationResult | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
+  const [showCouponField, setShowCouponField] = useState(false);
+
   const selectedPlan =
     displayPlans.find((p) => p.id === selectedPlanId) || displayPlans[0] || null;
+
+  const effectiveAmount =
+    appliedCoupon?.final_amount != null
+      ? appliedCoupon.final_amount
+      : Number(selectedPlan?.amount || 0);
 
   const premium = usePremium(currentUser);
   const isAlreadyActiveAndLocked = premium.isPremium && !premium.isInRenewalWindow;
@@ -175,6 +189,77 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     status === "verifying" ||
     status === "submitted" ||
     isRestoring;
+
+  // Re-validate coupon if user changes plan
+  useEffect(() => {
+    if (appliedCoupon && selectedPlan) {
+      validateCouponCode(
+        appliedCoupon.code || couponInput,
+        selectedPlan.id,
+        Number(selectedPlan.amount),
+        currentUser?.id
+      ).then((res) => {
+        if (res.valid) {
+          setAppliedCoupon(res);
+        } else {
+          setAppliedCoupon(null);
+          setCouponError(res.error || "यह कूपन इस प्लान पर लागू नहीं है।");
+        }
+      });
+    }
+  }, [selectedPlanId]);
+
+  // Track checkout funnel step (abandoned checkout tracking)
+  useEffect(() => {
+    if (isOpen && currentUser?.id && selectedPlan) {
+      Promise.resolve(
+        supabase
+          .from("abandoned_checkouts")
+          .insert({
+            user_id: currentUser.id,
+            user_email: currentUser.email || null,
+            user_name: currentUser.name || null,
+            plan_id: selectedPlan.id,
+            amount: Number(selectedPlan.amount),
+            checkout_step: "opened_modal",
+            device_platform: Capacitor.isNativePlatform() ? "android" : "web",
+          })
+      ).catch(() => {});
+    }
+  }, [isOpen, currentUser?.id]);
+
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim() || !selectedPlan) return;
+    setIsCheckingCoupon(true);
+    setCouponError("");
+    try {
+      const res = await validateCouponCode(
+        couponInput.trim(),
+        selectedPlan.id,
+        Number(selectedPlan.amount),
+        currentUser?.id
+      );
+      if (res.valid) {
+        setAppliedCoupon(res);
+        setCouponError("");
+        triggerHaptic("success");
+      } else {
+        setCouponError(res.error || "अमान्य कूपन कोड");
+        triggerHaptic("warning");
+      }
+    } catch (err: any) {
+      setCouponError(err?.message || "कूपन कोड की पुष्टि नहीं हो सकी");
+    } finally {
+      setIsCheckingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponError("");
+    triggerHaptic("light");
+  };
 
   // Keyboard close listener
   useEffect(() => {
@@ -320,7 +405,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             setStatus("failed");
             setError(msg || "पेमेंट शुरू नहीं हो सका।");
           }
-        }
+        },
+        appliedCoupon?.code
       );
 
       if (res.orderId) setCashfreeOrderId(res.orderId);
@@ -743,10 +829,12 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                       ? "₹499"
                       : null;
 
-                  let badgeLabel = "";
-                  if (isBestValue) badgeLabel = "⭐ सबसे लोकप्रिय (Best Value • Save 70%)";
-                  else if (isTrial) badgeLabel = "⚡ ₹1 टेस्ट ड्राइव";
-                  else if (plan.id === "monthly") badgeLabel = "रिवीजन पास";
+                  let badgeLabel = plan.tag || "";
+                  if (!badgeLabel) {
+                    if (isBestValue) badgeLabel = "⭐ सबसे लोकप्रिय (Best Value • Save 70%)";
+                    else if (isTrial) badgeLabel = "⚡ ₹1 टेस्ट ड्राइव";
+                    else if (plan.id === "monthly") badgeLabel = "रिवीजन पास";
+                  }
 
                   return (
                     <button
@@ -1016,26 +1104,117 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handlePrimaryAction}
-                    disabled={isBusy || isAlreadyActiveAndLocked}
-                    className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-base sm:text-lg tracking-wide transition-all shadow-[0_6px_25px_rgba(112,69,216,0.4)] dark:shadow-[0_6px_30px_rgba(112,69,216,0.6)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin text-white" />
-                        <span>कृपया प्रतीक्षा करें...</span>
-                      </>
-                    ) : isAlreadyActiveAndLocked ? (
-                      <span>प्रीमियम सक्रिय ({premium.daysLeft} दिन शेष)</span>
-                    ) : (
-                      <>
-                        <span>₹{selectedPlan?.amount} में VIP पास अनलॉक करें</span>
-                        <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
-                      </>
+                  <div className="space-y-3 w-full">
+                    {/* Promo Code / Coupon Section */}
+                    {!isAlreadyActiveAndLocked && (
+                      <div className="rounded-2xl border border-purple-200/60 dark:border-purple-800/40 bg-purple-50/50 dark:bg-purple-950/20 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-purple-200">
+                            <Tag className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                            <span>कूपन कोड / Promo Code</span>
+                          </div>
+                          {!showCouponField && !appliedCoupon && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCouponField(true)}
+                              className="text-xs text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer"
+                            >
+                              कूपन जोड़ें
+                            </button>
+                          )}
+                        </div>
+
+                        {appliedCoupon ? (
+                          <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 rounded-xl px-3 py-2">
+                            <div className="flex items-center gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-300 tracking-wider">
+                                    {appliedCoupon.code}
+                                  </span>
+                                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-bold px-1.5 py-0.5 rounded-full">
+                                    ₹{appliedCoupon.discount_amount} की छूट लागू
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                  {appliedCoupon.discount_type === "PERCENTAGE"
+                                    ? `${appliedCoupon.discount_value}% प्रतिशत छूट`
+                                    : `₹${appliedCoupon.discount_value} फ्लैट छूट`}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleRemoveCoupon}
+                              className="text-slate-400 hover:text-red-500 transition-colors p-1"
+                              title="कूपन हटाएं"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : showCouponField ? (
+                          <div className="space-y-1.5">
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={couponInput}
+                                onChange={(e) => {
+                                  setCouponInput(e.target.value.toUpperCase());
+                                  if (couponError) setCouponError("");
+                                }}
+                                placeholder="कूपन कोड दर्ज करें (उदा. DISHA20)"
+                                className="flex-1 px-3 py-2 text-xs font-mono font-bold rounded-xl border border-purple-200 dark:border-purple-800 bg-white dark:bg-purple-950/60 text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 uppercase"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleApplyCoupon}
+                                disabled={isCheckingCoupon || !couponInput.trim()}
+                                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-bold text-xs disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                              >
+                                {isCheckingCoupon ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  "लागू करें"
+                                )}
+                              </button>
+                            </div>
+                            {couponError && (
+                              <p className="text-[11px] text-red-500 dark:text-red-400 font-medium">
+                                {couponError}
+                              </p>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
                     )}
-                  </button>
+
+                    <button
+                      type="button"
+                      onClick={handlePrimaryAction}
+                      disabled={isBusy || isAlreadyActiveAndLocked}
+                      className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-base sm:text-lg tracking-wide transition-all shadow-[0_6px_25px_rgba(112,69,216,0.4)] dark:shadow-[0_6px_30px_rgba(112,69,216,0.6)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin text-white" />
+                          <span>कृपया प्रतीक्षा करें...</span>
+                        </>
+                      ) : isAlreadyActiveAndLocked ? (
+                        <span>प्रीमियम सक्रिय ({premium.daysLeft} दिन शेष)</span>
+                      ) : (
+                        <>
+                          <span>₹{effectiveAmount} में VIP पास अनलॉक करें</span>
+                          {appliedCoupon && appliedCoupon.discount_amount && appliedCoupon.discount_amount > 0 && (
+                            <span className="text-xs line-through text-white/70 font-normal">
+                              ₹{selectedPlan?.amount}
+                            </span>
+                          )}
+                          <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
               </motion.div>
             </AnimatePresence>

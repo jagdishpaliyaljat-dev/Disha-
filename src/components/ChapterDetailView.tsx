@@ -26,6 +26,9 @@ import { showAppToast } from "../utils/adminToast";
 import { TopicInteractionModal } from "./TopicInteractionModal";
 import { getChapterDisplayName, getTopicDisplayName } from "../utils/curriculumUtils";
 import { getCombinedSubjects } from "../utils/questionsStorage";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
+import { loadUserProfile } from "../utils/userProfileStorage";
+import { triggerHaptic } from "../utils/audioFeedback";
 
 interface ChapterDetailViewProps {
   chapterId: string;
@@ -111,6 +114,23 @@ export const ChapterDetailView: React.FC<ChapterDetailViewProps> = ({
   };
 
   const handleStartTopic = async (topic: Topic, isTestMode: boolean = false) => {
+    // Check topic test access
+    const userProfile = loadUserProfile();
+    const access = canAccess("topic_tests", userProfile);
+    if (!access.allowed && !isAdmin) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("open_premium_modal", {
+          detail: {
+            trigger: "topic_tests",
+            message: access.message || "दैनिक टॉपिक टेस्ट सीमा पूर्ण। असीमित टॉपिक टेस्ट हेतु VIP पास लें।",
+          },
+        })
+      );
+      return;
+    }
+    trackFeatureUsage("topic_tests", userProfile?.id).catch(() => {});
+
     let extraQs: Question[] = [];
 
     if (Array.isArray(topic.questions) && topic.questions.length > 0) {

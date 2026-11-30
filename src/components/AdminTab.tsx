@@ -7,7 +7,7 @@ import {
   FileCode, Archive, LogOut, Timer, FileSpreadsheet, Home, Bot, Swords, ShieldAlert,
   ArchiveRestore, FileCheck, CalendarClock,
   Search, Stethoscope, BarChart3, Sun, Moon, Layers, HardDrive, Wrench,
-  CreditCard, Wallet
+  CreditCard, Wallet, Crown
 } from "lucide-react";
 import { Subject, Chapter, Topic, UserQuestionsStore, UserProfile } from "../types";
 import { ConfirmDialog } from "./admin/ConfirmDialog";
@@ -92,6 +92,8 @@ const AppConfigMaintenanceSection = adminSafeLazy<any>(() => import("./admin/App
 const SubjectTopicAccuracyHeatmap = adminSafeLazy<any>(() => import("./admin/SubjectTopicAccuracyHeatmap"), "SubjectTopicAccuracyHeatmap");
 const AdminPremiumPlansSection = adminSafeLazy<any>(() => import("./admin/AdminPremiumPlansSection"), "AdminPremiumPlansSection");
 const AdminFeatureAccessSection = adminSafeLazy<any>(() => import("./admin/AdminFeatureAccessSection").then(m => ({ default: m.AdminFeatureAccessSection })), "AdminFeatureAccessSection");
+const PlanManagementDashboard = adminSafeLazy<any>(() => import("./admin/planManagement/PlanManagementDashboard"), "PlanManagementDashboard");
+const MonetizationHub = adminSafeLazy<any>(() => import("./admin/monetization/MonetizationHub"), "MonetizationHub");
 
 interface AdminTabProps {
   userProfile: UserProfile | null;
@@ -260,6 +262,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
   const [subTabAI, setSubTabAI] = React.useState<"tokens" | "keys">(
     initialNav.pillar === "ai" && initialNav.subTab ? (initialNav.subTab as any) : "tokens"
   );
+  const [subTabRevenue, setSubTabRevenue] = React.useState<"hub" | "plans" | "gateway">("hub");
   const [subTabSystem, setSubTabSystem] = React.useState<"database" | "features" | "staff" | "crashes" | "backups">(
     initialNav.pillar === "system" && initialNav.subTab ? (initialNav.subTab as any) : "database"
   );
@@ -1569,21 +1572,65 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             )}
 
             {/* ============================================================== */}
-            {/* PILLAR: VIP & PAYMENTS (CASHFREE COMMAND CENTER)               */}
+            {/* PILLAR: VIP & PAYMENTS (PLAN MANAGEMENT & CASHFREE COMMAND)     */}
             {/* ============================================================== */}
             {activePillar === "revenue" && (
               <div className="space-y-6">
-                <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Feature Access Control..." />}>
-                  <AdminFeatureAccessSection
-                    adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
-                  />
-                </React.Suspense>
+                <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-x-auto no-scrollbar">
+                  <button
+                    onClick={() => setSubTabRevenue("hub")}
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      subTabRevenue === "hub"
+                        ? "bg-violet-600 text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Monetization Suite</span>
+                  </button>
+                  <button
+                    onClick={() => setSubTabRevenue("plans")}
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      subTabRevenue === "plans"
+                        ? "bg-violet-600 text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Dynamic Plan & Feature System</span>
+                  </button>
+                  <button
+                    onClick={() => setSubTabRevenue("gateway")}
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      subTabRevenue === "gateway"
+                        ? "bg-violet-600 text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <Wallet className="w-3.5 h-3.5" />
+                    <span>Cashfree Gateway & Webhook Desk</span>
+                  </button>
+                </div>
 
-                <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Payments Command Center..." />}>
-                  <AdminPremiumPlansSection
-                    adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
-                  />
-                </React.Suspense>
+                {subTabRevenue === "hub" ? (
+                  <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Monetization Suite..." />}>
+                    <MonetizationHub
+                      adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                    />
+                  </React.Suspense>
+                ) : subTabRevenue === "plans" ? (
+                  <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Plan Management..." />}>
+                    <PlanManagementDashboard
+                      adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Payments Command Center..." />}>
+                    <AdminPremiumPlansSection
+                      adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                    />
+                  </React.Suspense>
+                )}
               </div>
             )}
 

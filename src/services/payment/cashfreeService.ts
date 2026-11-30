@@ -314,7 +314,8 @@ export async function prewarmPaymentSession(
 export async function initiateCashfreePayment(
   planId: string,
   userProfile?: { id?: string; email?: string; name?: string; phone?: string } | null,
-  onStatusUpdate?: (status: "creating_order" | "ready_to_pay" | "verifying" | "success" | "failed", msg?: string) => void
+  onStatusUpdate?: (status: "creating_order" | "ready_to_pay" | "verifying" | "success" | "failed", msg?: string) => void,
+  couponCode?: string
 ): Promise<{
   success: boolean;
   orderId?: string;
@@ -325,9 +326,9 @@ export async function initiateCashfreePayment(
   error?: string;
 }> {
   try {
-    // 0. Check for valid prewarmed session or an in-flight background creation
-    let prewarmed = getCachedPrewarmedSession(planId);
-    if (!prewarmed && inFlightPrewarmMap.has(planId)) {
+    // 0. Check for valid prewarmed session or an in-flight background creation (only if no coupon)
+    let prewarmed = !couponCode ? getCachedPrewarmedSession(planId) : null;
+    if (!couponCode && !prewarmed && inFlightPrewarmMap.has(planId)) {
       onStatusUpdate?.("creating_order", "ऑर्डर तैयार किया जा रहा है...");
       try {
         prewarmed = await inFlightPrewarmMap.get(planId)!;
@@ -375,6 +376,7 @@ export async function initiateCashfreePayment(
       body: { 
         planId, 
         returnUrl,
+        couponCode: couponCode || undefined,
       },
     });
 

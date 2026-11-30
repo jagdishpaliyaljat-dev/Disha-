@@ -57,6 +57,7 @@ import {
   playClickSound,
   triggerHaptic,
 } from "../utils/audioFeedback";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
 
 interface FullExamModalProps {
   isOpen: boolean;
@@ -240,6 +241,22 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
 
   // Start Exam generator
   const handleStartExam = () => {
+    // Check feature access for full_length_tests
+    const access = canAccess("full_length_tests", userProfile);
+    if (!access.allowed) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("open_premium_modal", {
+          detail: {
+            trigger: "full_length_tests",
+            message: access.message || "फुल-लेंथ परीक्षा सिमुलेटर VIP पास में शामिल है।",
+          },
+        })
+      );
+      return;
+    }
+    trackFeatureUsage("full_length_tests", userProfile?.id).catch(() => {});
+
     const { selectedQuestionIds } = generateFullExamQuestionIds({
       allQuestions,
       chapters,

@@ -369,6 +369,22 @@ export const WrongTab: React.FC<WrongTabProps> = ({
 
   // Start practice of all bookmarked questions (filtered by active reason tag)
   const handleStartAllBookmarksPractice = (startFromQuestionId?: string) => {
+    const profile = loadUserProfile();
+    const access = canAccess("bookmarks", profile);
+    if (!access.allowed) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("disha_open_premium_modal", {
+          detail: {
+            trigger: "bookmarks",
+            message: access.message || "बुकमार्क अभ्यास सीमा पूर्ण। असीमित बुकमार्क्स हेतु VIP पास प्राप्त करें।",
+          },
+        })
+      );
+      return;
+    }
+    trackFeatureUsage("bookmarks", profile?.id);
+
     const session = buildBookmarkTagSession(
       bookmarkedQuestions,
       progressStore,

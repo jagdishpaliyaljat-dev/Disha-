@@ -10,6 +10,8 @@ import {
 } from "../utils/pyqStorage";
 import { exportQuestionsToPDF } from "../utils/pdfGenerator";
 import { triggerHaptic, playClickSound } from "../utils/audioFeedback";
+import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
+import { loadUserProfile } from "../utils/userProfileStorage";
 import { RichText } from "./RichText";
 import { ParsedQuestion } from "./ParsedQuestion";
 import {
@@ -131,6 +133,24 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
   // Handler to Start Full PYQ Exam Mode
   const handleStartPYQExam = async (paper: PYQPaper) => {
     if (fetchingPaperId) return;
+
+    // Feature Access Check for PYQ Practice
+    const userProfile = loadUserProfile();
+    const access = canAccess("pyq_practice", userProfile);
+    if (!access.allowed && !isAdmin) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("open_premium_modal", {
+          detail: {
+            trigger: "pyq_practice",
+            message: access.message || "दैनिक PYQ अभ्यास सीमा पूर्ण। असीमित PYQ हेतु VIP पास लें।",
+          },
+        })
+      );
+      return;
+    }
+    trackFeatureUsage("pyq_practice", userProfile?.id).catch(() => {});
+
     triggerHaptic("light");
     playClickSound();
 
@@ -220,6 +240,22 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
 
   // Handler to Export or View PDF
   const handleExportPDF = (paper: PYQPaper) => {
+    const userProfile = loadUserProfile();
+    const pdfAccess = canAccess("pdf_export", userProfile);
+    if (!pdfAccess.allowed && !isAdmin) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("open_premium_modal", {
+          detail: {
+            trigger: "pdf_export",
+            message: pdfAccess.message || "PDF टेस्ट पेपर डाउनलोड केवल VIP पास में उपलब्ध है।",
+          },
+        })
+      );
+      return;
+    }
+    trackFeatureUsage("pdf_export", userProfile?.id).catch(() => {});
+
     triggerHaptic("light");
     playClickSound();
 

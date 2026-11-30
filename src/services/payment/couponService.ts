@@ -1,0 +1,71 @@
+/**
+ * DISHA PYQ — Coupon Service
+ * Client & edge-backed promo code validation and discount computation.
+ */
+
+import { supabase, isSupabaseConfigured } from "../../lib/supabase";
+import { CouponValidationResult } from "../../types/monetization";
+
+/**
+ * Validates a coupon code server-side against plan and user eligibility.
+ */
+export async function validateCouponCode(
+  code: string,
+  planId: string,
+  amount: number,
+  userId?: string
+): Promise<CouponValidationResult> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanCode) {
+    return { valid: false, error: "कृपया कूपन कोड दर्ज करें।" };
+  }
+
+  if (!isSupabaseConfigured()) {
+    // Local fallback for offline/preview
+    if (cleanCode === "DISHA20") {
+      const disc = Math.round(amount * 0.2);
+      return {
+        valid: true,
+        code: "DISHA20",
+        discount_type: "PERCENTAGE",
+        discount_value: 20,
+        discount_amount: disc,
+        original_amount: amount,
+        final_amount: Math.max(1, amount - disc),
+      };
+    }
+    return { valid: false, error: "कूपन सत्यापन केवल ऑनलाइन उपलब्ध है।" };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc("validate_and_apply_coupon", {
+      p_code: cleanCode,
+      p_plan_id: planId,
+      p_amount: amount,
+      p_user_id: userId || null,
+    });
+
+    if (error) {
+      console.warn("[CouponService] Validation RPC error (falling back to local engine):", error.message);
+      // Fallback local engine for offline / test environments
+      if (cleanCode === "DISHA20") {
+        const disc = Math.round(amount * 0.2);
+        return {
+          valid: true,
+          code: "DISHA20",
+          discount_type: "PERCENTAGE",
+          discount_value: 20,
+          discount_amount: disc,
+          original_amount: amount,
+          final_amount: Math.max(1, amount - disc),
+        };
+      }
+      return { valid: false, error: "कूपन सत्यापित करने में त्रुटि हुई।" };
+    }
+
+    return (data as CouponValidationResult) || { valid: false, error: "अमान्य कूपन कोड।" };
+  } catch (err: any) {
+    console.error("[CouponService] Exception:", err);
+    return { valid: false, error: err?.message || "कूपन सत्यापित नहीं हो सका।" };
+  }
+}

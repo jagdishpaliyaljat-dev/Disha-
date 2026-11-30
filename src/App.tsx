@@ -65,7 +65,7 @@ import {
   fetchMonetizationConfigFromCloud,
 } from './services/payment/premiumConfigService';
 import { usePremium } from './hooks/usePremium';
-import { canAccess, fetchFeatureRulesFromCloud } from './services/payment/featureAccessService';
+import { canAccess, fetchFeatureRulesFromCloud, setupFeatureAccessRealtimeSubscription } from './services/payment/featureAccessService';
 import { loadUserProfile, saveUserProfile, isUserAdmin, isProfileAuthenticated } from './utils/userProfileStorage';
 import { createGuestUserProfile } from './utils/guestManager';
 import { setSentryUser, clearSentryUser } from './utils/sentryInit';
@@ -914,13 +914,18 @@ export default function App() {
     window.addEventListener('disha2020-user-tier-updated', handleTierUpdated);
     window.addEventListener('quizpro-user-tier-updated', handleTierUpdated);
     window.addEventListener('disha_open_premium_modal', handleOpenPremium);
+    window.addEventListener('open_premium_modal', handleOpenPremium);
     window.addEventListener('disha_subscription_updated', handleSubscriptionUpdated);
+
+    const cleanupRealtime = setupFeatureAccessRealtimeSubscription();
 
     return () => {
       window.removeEventListener('disha2020-user-tier-updated', handleTierUpdated);
       window.removeEventListener('quizpro-user-tier-updated', handleTierUpdated);
       window.removeEventListener('disha_open_premium_modal', handleOpenPremium);
+      window.removeEventListener('open_premium_modal', handleOpenPremium);
       window.removeEventListener('disha_subscription_updated', handleSubscriptionUpdated);
+      if (typeof cleanupRealtime === 'function') cleanupRealtime();
     };
   }, [userProfile?.id]);
 

@@ -327,6 +327,26 @@ Deno.serve(async (req: Request) => {
       ? "https://sandbox.cashfree.com/pg"
       : "https://api.cashfree.com/pg";
 
+    // ---- Optional Coupon Validation & Discount ----
+    let couponCode: string | null = null;
+    let discountAmount: number = 0;
+    const requestedCoupon = typeof body?.couponCode === "string" ? body.couponCode.trim().toUpperCase() : "";
+
+    if (requestedCoupon) {
+      const { data: couponRes, error: couponErr } = await supabaseAdmin.rpc("validate_and_apply_coupon", {
+        p_code: requestedCoupon,
+        p_plan_id: planId,
+        p_amount: plan.amount,
+        p_user_id: user.id,
+      });
+
+      if (!couponErr && couponRes?.valid === true) {
+        couponCode = couponRes.code;
+        discountAmount = Number(couponRes.discount_amount) || 0;
+        plan.amount = Number(couponRes.final_amount) || plan.amount;
+      }
+    }
+
     const customerEmail = user.email || `student_${user.id.slice(0, 8)}@disha-pyq.app`;
     const customerName = user.user_metadata?.full_name || user.user_metadata?.name || "Student Aspirant";
     const customerPhone = user.phone || "9999999999";
@@ -547,7 +567,31 @@ Deno.serve(async (req: Request) => {
       plan_id: planId,
       status: "PENDING",
       payment_session_id: cfData.payment_session_id,
+      coupon_code: couponCode,
+      discount_amount: discountAmount,
     });
+
+    if (couponCode && discountAmount > 0) {
+      // Record coupon usage
+      const { data: cRow } = await supabaseAdmin
+        .from("coupons")
+        .select("id, times_used")
+        .eq("code", couponCode)
+        .maybeSingle();
+      if (cRow) {
+        await supabaseAdmin.from("coupon_usages").insert({
+          coupon_id: cRow.id,
+          coupon_code: couponCode,
+          user_id: user.id,
+          order_id: orderId,
+          discount_applied: discountAmount,
+        });
+        await supabaseAdmin
+          .from("coupons")
+          .update({ times_used: (cRow.times_used || 0) + 1, updated_at: new Date().toISOString() })
+          .eq("id", cRow.id);
+      }
+    }
 
     if (dbError) {
       console.error("[create-cashfree-order] Failed to persist order:", dbError.message);
@@ -564,6 +608,9 @@ Deno.serve(async (req: Request) => {
         orderId,
         paymentSessionId: cfData.payment_session_id,
         amount: plan.amount,
+        originalAmount: hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0),
+        discountAmount,
+        couponCode,
         currency: "INR",
         planId,
         planName: plan.name,

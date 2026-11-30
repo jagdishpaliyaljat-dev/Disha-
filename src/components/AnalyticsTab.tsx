@@ -37,6 +37,7 @@ import {
   Activity,
   Calendar,
   Clock,
+  Lock,
 } from "lucide-react";
 import { getLast7DaysStudyData, loadStudyHistoryFromStorage } from "../utils/storage";
 import { isDueToday, getTodayDateString } from "../utils/revision";
@@ -48,6 +49,7 @@ import {
   diagnoseStudentWeaknesses,
   createRemedialTestSession,
 } from "../services/aiWeaknessPrescriptionService";
+import { canAccess } from "../services/payment/featureAccessService";
 
 interface AnalyticsTabProps {
   progressStore: ProgressStore;
@@ -390,8 +392,32 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
   const circumference = 2 * Math.PI * circleRadius;
   const strokeDashoffset = circumference - (readiness.score / 100) * circumference;
 
+  const analyticsAccess = canAccess("performance_analytics", userProfile);
+
   return (
     <div className="min-h-full bg-[#F8FAFC] dark:bg-[#130E26] pb-28 selection:bg-[#7045D8] selection:text-white">
+      {!analyticsAccess.allowed && (
+        <div className="max-w-3xl mx-auto px-4 pt-3">
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+              <div className="text-xs">
+                <span className="font-bold">परफॉर्मेंस एनालिटिक्स केवल VIP पास में उपलब्ध है।</span>
+                <span className="block text-[11px] opacity-80">{analyticsAccess.message}</span>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                triggerHaptic("medium");
+                window.dispatchEvent(new CustomEvent("open_premium_modal", { detail: { trigger: "performance_analytics" } }));
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+            >
+              अनलॉक करें
+            </button>
+          </div>
+        </div>
+      )}
       {/* ─── STICKY HEADER ────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#130E26]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#31275E] transition-colors">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">

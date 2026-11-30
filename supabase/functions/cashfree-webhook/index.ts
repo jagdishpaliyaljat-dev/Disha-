@@ -433,6 +433,34 @@ Deno.serve(async (req: Request) => {
       if (response) return await doneResponse(response);
     }
 
+    // ---- 3b. Refund events ----
+    if (eventType.includes("REFUND")) {
+      const refundData = payload.data?.refund || payload.refund || {};
+      const refundId = String(refundData.cf_refund_id || refundData.refund_id || payload.data?.cf_refund_id || "");
+      const rfdOrderId = String(payload.data?.order?.order_id || payload.orderId || payload.order_id || "");
+      const refundStatus = String(refundData.refund_status || payload.data?.refund_status || "SUCCESS").toUpperCase();
+
+      if (rfdOrderId && refundId) {
+        await supabaseAdmin
+          .from("payment_refunds")
+          .update({
+            status: refundStatus === "SUCCESS" ? "SUCCESS" : refundStatus === "FAILED" ? "FAILED" : "PENDING",
+            gateway_response: payload,
+            processed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .or(`cf_refund_id.eq.${refundId},refund_id.eq.${refundId}`);
+
+        await supabaseAdmin.from("payment_audit_logs").insert({
+          event_type: "WEBHOOK_REFUND_" + refundStatus,
+          order_id: rfdOrderId,
+          source: "WEBHOOK",
+          details: { refund_id: refundId, status: refundStatus },
+        });
+      }
+      return await done({ status: "refund_processed", refundId, orderId: rfdOrderId }, 200, cors);
+    }
+
     // ---- 4. Ordinary one-time payment events ----
     const orderId = payload.data?.order?.order_id || payload.orderId || payload.order_id;
     const isSuccess = [

@@ -15,11 +15,14 @@ import {
   TrendingUp,
   Target,
   Zap,
-  Calendar
+  Calendar,
+  Lock,
 } from "lucide-react";
 import { UserProfile } from "../types";
 import { ContentLoader } from "./ui/LoadingScreen";
 import { UserAvatar } from "./ui/UserAvatar";
+import { canAccess } from "../services/payment/featureAccessService";
+import { triggerHaptic } from "../utils/audioFeedback";
 
 function getStartOfWeekId(): string {
   const d = new Date();
@@ -82,6 +85,31 @@ export const WeeklyLeaderboard: React.FC<WeeklyLeaderboardProps> = ({
 
   const userRankIndex = entries.findIndex((e) => e.userId === currentUserId);
   const userRank = userRankIndex !== -1 ? userRankIndex + 1 : null;
+
+  const access = canAccess("leaderboard", userProfile);
+  if (!access.allowed) {
+    return (
+      <div className={`bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-3xl p-5 shadow-sm text-center space-y-3 ${className}`}>
+        <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+          <Lock size={20} />
+        </div>
+        <h3 className="text-sm font-bold text-slate-800 dark:text-white">साप्ताहिक लीडरबोर्ड लॉक है</h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+          {access.message || "साप्ताहिक लीडरबोर्ड रैंकिंग देखने हेतु VIP पास में अपग्रेड करें।"}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("medium");
+            window.dispatchEvent(new CustomEvent("open_premium_modal", { detail: { trigger: "leaderboard" } }));
+          }}
+          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-md cursor-pointer transition-colors"
+        >
+          VIP अनलॉक करें
+        </button>
+      </div>
+    );
+  }
 
   const getRankBadge = (rank: number) => {
     if (rank === 1) return <span className="text-xl">🥇</span>;

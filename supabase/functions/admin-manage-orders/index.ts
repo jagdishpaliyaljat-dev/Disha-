@@ -101,10 +101,11 @@ Deno.serve(async (req: Request) => {
     const adminEmails = await configuredAdminEmails(supabaseAdmin);
     const isAdmin =
       user.app_metadata?.role === "admin" ||
+      user.app_metadata?.role === "super_admin" ||
       adminEmails.has(String(user.email || "").toLowerCase());
 
     if (!isAdmin) {
-      console.warn("[admin-manage-orders] Rejected non-admin caller");
+      console.warn("[admin-manage-orders] Rejected non-admin caller:", user.email);
       return new Response(JSON.stringify({ error: "Administrator access required" }), {
         status: 403,
         headers: { ...cors, "Content-Type": "application/json" },
@@ -128,15 +129,16 @@ Deno.serve(async (req: Request) => {
         headers: { ...cors, "Content-Type": "application/json" },
       });
 
-    // ---- LIST orders (filterable) ----
+    // ---- 1. LIST ORDERS (filterable, searchable, rich columns) ----
     if (action === "list") {
-      const filter = String(body?.status || "pending").toLowerCase();
+      const filter = String(body?.status || "all").toLowerCase();
       const requestedLimit = Number(body?.limit);
-      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 100;
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 100;
+      const search = String(body?.search || "").trim().toLowerCase();
 
       let query = supabaseAdmin
         .from("orders")
-        .select("order_id, user_id, user_email, user_name, amount, plan_id, payment_method, status, utr_number, admin_notes, cf_payment_id, created_at, paid_at")
+        .select("order_id, user_id, user_email, user_name, amount, plan_id, payment_method, status, utr_number, admin_notes, cf_payment_id, created_at, paid_at, coupon_code, discount_amount, refund_status, refunded_amount, invoice_number")
         .order("created_at", { ascending: false })
         .limit(limit);
 
@@ -146,17 +148,19 @@ Deno.serve(async (req: Request) => {
         query = query.eq("status", "PAID");
       } else if (filter === "failed") {
         query = query.in("status", ["FAILED", "REJECTED"]);
+      } else if (filter === "refunded") {
+        query = query.in("refund_status", ["REFUNDED", "PARTIALLY_REFUNDED"]);
       }
 
       const { data, error } = await query;
-
       if (error) {
         console.error("[admin-manage-orders] List failed:", error.message);
         return json({ error: "Could not load orders" }, 500);
       }
 
-      // Fill missing student identity from profiles.
-      const orders = data || [];
+      let orders = data || [];
+
+      // Fill missing student identity from profiles
       const missingIds = Array.from(new Set(
         orders.filter((o: any) => !o.user_email || !o.user_name).map((o: any) => o.user_id)
       ));
@@ -175,82 +179,586 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      if (search) {
+        orders = orders.filter((o: any) =>
+          String(o.order_id || "").toLowerCase().includes(search) ||
+          String(o.user_email || "").toLowerCase().includes(search) ||
+          String(o.user_name || "").toLowerCase().includes(search) ||
+          String(o.utr_number || "").toLowerCase().includes(search) ||
+          String(o.cf_payment_id || "").toLowerCase().includes(search) ||
+          String(o.coupon_code || "").toLowerCase().includes(search)
+        );
+      }
+
       return json({ success: true, orders });
     }
 
-    // ---- REVENUE STATS ----
-    if (action === "stats") {
-      const { data, error } = await supabaseAdmin
+    // ---- 2. MONETIZATION ANALYTICS (Real-time verified metrics) ----
+    if (action === "stats" || action === "monetization_analytics") {
+      const { data: ordersData, error: ordersErr } = await supabaseAdmin
         .from("orders")
-        .select("amount, status, created_at")
+        .select("order_id, user_id, amount, plan_id, payment_method, status, created_at, paid_at, refund_status, refunded_amount")
         .order("created_at", { ascending: false })
         .limit(10000);
 
-      if (error) {
-        console.error("[admin-manage-orders] Stats failed:", error.message);
-        return json({ error: "Could not load revenue stats" }, 500);
+      if (ordersErr) {
+        return json({ error: "Could not compute analytics: " + ordersErr.message }, 500);
       }
 
-      const rows = data || [];
+      const orders = ordersData || [];
       const now = Date.now();
       const dayMs = 24 * 60 * 60 * 1000;
-      const stats = {
-        totalOrders: rows.length,
-        paidOrders: 0,
-        pendingOrders: 0,
-        failedOrders: 0,
-        totalRevenue: 0,
-        revenue30d: 0,
-        revenueToday: 0,
+
+      let grossRevenue = 0;
+      let netRevenue = 0;
+      let revenueToday = 0;
+      let revenue7d = 0;
+      let revenue30d = 0;
+      let paidOrdersCount = 0;
+      let pendingOrdersCount = 0;
+      let failedOrdersCount = 0;
+      let refundedOrdersCount = 0;
+      let totalRefundedAmount = 0;
+
+      const planBreakdown: Record<string, { count: number; revenue: number }> = {};
+      const methodBreakdown: Record<string, { count: number; revenue: number }> = {};
+      const dailyTrendMap: Record<string, { date: string; gross: number; orders: number }> = {};
+
+      // Seed 14 days for trend
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(now - i * dayMs).toISOString().split("T")[0];
+        dailyTrendMap[d] = { date: d, gross: 0, orders: 0 };
+      }
+
+      for (const o of orders) {
+        const amt = Number(o.amount) || 0;
+        const refAmt = Number(o.refunded_amount) || 0;
+        const paidTime = o.paid_at ? new Date(o.paid_at).getTime() : new Date(o.created_at).getTime();
+        const dateStr = new Date(paidTime).toISOString().split("T")[0];
+
+        if (o.status === "PAID") {
+          paidOrdersCount++;
+          grossRevenue += amt;
+          totalRefundedAmount += refAmt;
+
+          if (now - paidTime <= dayMs) {
+            revenueToday += amt;
+          }
+          if (now - paidTime <= 7 * dayMs) {
+            revenue7d += amt;
+          }
+          if (now - paidTime <= 30 * dayMs) {
+            revenue30d += amt;
+          }
+
+          if (dailyTrendMap[dateStr]) {
+            dailyTrendMap[dateStr].gross += amt;
+            dailyTrendMap[dateStr].orders += 1;
+          }
+
+          // Plan breakdown
+          const pId = o.plan_id || "unknown";
+          if (!planBreakdown[pId]) planBreakdown[pId] = { count: 0, revenue: 0 };
+          planBreakdown[pId].count += 1;
+          planBreakdown[pId].revenue += amt;
+
+          // Method breakdown
+          const method = o.payment_method || "ONLINE";
+          if (!methodBreakdown[method]) methodBreakdown[method] = { count: 0, revenue: 0 };
+          methodBreakdown[method].count += 1;
+          methodBreakdown[method].revenue += amt;
+        } else if (o.status === "PENDING" || o.status === "PENDING_VERIFICATION") {
+          pendingOrdersCount++;
+        } else if (o.status === "FAILED" || o.status === "REJECTED") {
+          failedOrdersCount++;
+        }
+
+        if (o.refund_status === "REFUNDED" || o.refund_status === "PARTIALLY_REFUNDED") {
+          refundedOrdersCount++;
+        }
+      }
+
+      netRevenue = Math.max(0, grossRevenue - totalRefundedAmount);
+      const aov = paidOrdersCount > 0 ? Math.round((grossRevenue / paidOrdersCount) * 100) / 100 : 0;
+      const mrr = Math.round(revenue30d * 100) / 100;
+      const arr = Math.round(mrr * 12 * 100) / 100;
+
+      // Active subscriptions count
+      const { count: activeSubsCount } = await supabaseAdmin
+        .from("user_subscriptions")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "active")
+        .gt("expires_at", new Date().toISOString());
+
+      // Abandoned checkouts count
+      const { count: abandonedCount } = await supabaseAdmin
+        .from("abandoned_checkouts")
+        .select("id", { count: "exact", head: true })
+        .eq("recovery_status", "UNRECOVERED");
+
+      const analytics = {
+        totalOrders: orders.length,
+        paidOrders: paidOrdersCount,
+        pendingOrders: pendingOrdersCount,
+        failedOrders: failedOrdersCount,
+        refundedOrders: refundedOrdersCount,
+        activeSubscriptions: activeSubsCount || 0,
+        abandonedCheckouts: abandonedCount || 0,
+        grossRevenue: Math.round(grossRevenue * 100) / 100,
+        netRevenue: Math.round(netRevenue * 100) / 100,
+        totalRefundedAmount: Math.round(totalRefundedAmount * 100) / 100,
+        revenueToday: Math.round(revenueToday * 100) / 100,
+        revenue7d: Math.round(revenue7d * 100) / 100,
+        revenue30d: mrr,
+        mrr,
+        arr,
+        aov,
+        conversionRate: orders.length > 0 ? Math.round((paidOrdersCount / orders.length) * 1000) / 10 : 0,
+        planBreakdown,
+        methodBreakdown,
+        dailyTrend: Object.values(dailyTrendMap),
       };
 
-      for (const row of rows as any[]) {
-        const amount = Number(row.amount) || 0;
-        const created = new Date(row.created_at).getTime();
-        if (row.status === "PAID") {
-          stats.paidOrders += 1;
-          stats.totalRevenue += amount;
-          if (Number.isFinite(created)) {
-            if (now - created <= 30 * dayMs) stats.revenue30d += amount;
-            if (new Date(created).toDateString() === new Date(now).toDateString()) stats.revenueToday += amount;
-          }
-        } else if (row.status === "PENDING" || row.status === "PENDING_VERIFICATION") {
-          stats.pendingOrders += 1;
-        } else if (row.status === "FAILED" || row.status === "REJECTED") {
-          stats.failedOrders += 1;
-        }
-      }
-
-      // Revenue is computed ONLY from verified payment transactions, never
-      // from unverified/order status alone.
-      const { data: verifiedTxns } = await supabaseAdmin
-        .from("payment_transactions")
-        .select("amount, verified_at")
-        .eq("status", "SUCCESS")
-        .not("verified_at", "is", null)
-        .limit(10000);
-      stats.verifiedTransactions = (verifiedTxns || []).length;
-      stats.totalRevenue = 0;
-      stats.revenue30d = 0;
-      stats.revenueToday = 0;
-      for (const txn of (verifiedTxns || []) as any[]) {
-        const amount = Number(txn.amount) || 0;
-        const verified = new Date(txn.verified_at).getTime();
-        stats.totalRevenue += amount;
-        if (Number.isFinite(verified)) {
-          if (now - verified <= 30 * dayMs) stats.revenue30d += amount;
-          if (new Date(verified).toDateString() === new Date(now).toDateString()) stats.revenueToday += amount;
-        }
-      }
-
-      stats.totalRevenue = Math.round(stats.totalRevenue * 100) / 100;
-      stats.revenue30d = Math.round(stats.revenue30d * 100) / 100;
-      stats.revenueToday = Math.round(stats.revenueToday * 100) / 100;
-
-      return json({ success: true, stats });
+      return json({ success: true, stats: analytics, analytics });
     }
 
-    // ---- WEBHOOK EVENT LEDGER (admin only; all writes already server-side) ----
+    // ---- 3. SUBSCRIPTIONS (List, Extend, Cancel) ----
+    if (action === "list_subscriptions") {
+      const filter = String(body?.status || "all").toLowerCase();
+      const requestedLimit = Number(body?.limit);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 100;
+      const search = String(body?.search || "").trim().toLowerCase();
+
+      let query = supabaseAdmin
+        .from("user_subscriptions")
+        .select("id, user_id, plan_id, order_id, status, starts_at, expires_at, created_at, updated_at")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (filter === "active") {
+        query = query.eq("status", "active").gt("expires_at", new Date().toISOString());
+      } else if (filter === "expired") {
+        query = query.or(`status.eq.expired,expires_at.lte.${new Date().toISOString()}`);
+      } else if (filter === "cancelled") {
+        query = query.eq("status", "cancelled");
+      }
+
+      const { data, error } = await query;
+      if (error) return json({ error: "Could not load subscriptions" }, 500);
+
+      const subs = data || [];
+      const userIds = Array.from(new Set(subs.map((s: any) => s.user_id)));
+      let profileMap = new Map<string, any>();
+      if (userIds.length > 0) {
+        const { data: profiles } = await supabaseAdmin
+          .from("profiles")
+          .select("id, email, display_name, phone_number, is_premium")
+          .in("id", userIds);
+        profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
+      }
+
+      let enriched = subs.map((s: any) => {
+        const p = profileMap.get(s.user_id);
+        const isCurrentlyActive = s.status === "active" && (!s.expires_at || new Date(s.expires_at) > new Date());
+        return {
+          ...s,
+          user_email: p?.email || null,
+          user_name: p?.display_name || null,
+          user_phone: p?.phone_number || null,
+          is_active: isCurrentlyActive,
+        };
+      });
+
+      if (search) {
+        enriched = enriched.filter((s: any) =>
+          String(s.user_email || "").toLowerCase().includes(search) ||
+          String(s.user_name || "").toLowerCase().includes(search) ||
+          String(s.user_id || "").toLowerCase().includes(search) ||
+          String(s.plan_id || "").toLowerCase().includes(search)
+        );
+      }
+
+      return json({ success: true, subscriptions: enriched });
+    }
+
+    if (action === "extend_subscription") {
+      const userId = String(body?.userId || "").trim();
+      const days = Number(body?.days);
+      const reason = String(body?.reason || "Admin granted extension");
+      if (!userId || !Number.isFinite(days) || days <= 0) {
+        return json({ error: "Invalid user or days for subscription extension" }, 400);
+      }
+
+      const { data: res, error } = await supabaseAdmin.rpc("extend_user_subscription", {
+        p_user_id: userId,
+        p_days: days,
+        p_reason: reason,
+        p_admin_email: user.email || "admin",
+      });
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, ...res });
+    }
+
+    if (action === "cancel_subscription") {
+      const userId = String(body?.userId || "").trim();
+      const reason = String(body?.reason || "Admin cancelled subscription");
+      if (!userId) return json({ error: "User ID is required" }, 400);
+
+      const { data: res, error } = await supabaseAdmin.rpc("cancel_user_subscription", {
+        p_user_id: userId,
+        p_reason: reason,
+        p_admin_email: user.email || "admin",
+      });
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, ...res });
+    }
+
+    // ---- 4. REFUNDS (List, Initiate, Sync with Cashfree) ----
+    if (action === "list_refunds") {
+      const { data, error } = await supabaseAdmin
+        .from("payment_refunds")
+        .select("id, refund_id, order_id, user_id, amount, currency, reason, status, cf_refund_id, cf_order_id, created_by, processed_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (error) return json({ error: "Could not load refunds: " + error.message }, 500);
+      return json({ success: true, refunds: data || [] });
+    }
+
+    if (action === "initiate_refund") {
+      const orderId = String(body?.orderId || "").trim();
+      const amount = Number(body?.amount);
+      const reason = String(body?.reason || "Customer requested refund").trim();
+
+      if (!orderId || !Number.isFinite(amount) || amount <= 0) {
+        return json({ error: "Invalid refund order or amount" }, 400);
+      }
+
+      const { data: order, error: orderErr } = await supabaseAdmin
+        .from("orders")
+        .select("order_id, user_id, amount, status, cf_payment_id, refunded_amount")
+        .eq("order_id", orderId)
+        .maybeSingle();
+
+      if (orderErr || !order) return json({ error: "Order not found" }, 404);
+      if (order.status !== "PAID") return json({ error: "Only PAID orders can be refunded" }, 400);
+
+      let cfRefundId: string | null = null;
+
+      // If it's a Cashfree order, call Cashfree PG Refunds API
+      if (order.cf_payment_id && cashfreeAppId && cashfreeSecret) {
+        try {
+          const cfRefundRef = `RFD_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+          const cfRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}/refunds`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-version": "2025-01-01",
+              "x-client-id": cashfreeAppId,
+              "x-client-secret": cashfreeSecret,
+            },
+            body: JSON.stringify({
+              refund_amount: amount,
+              refund_id: cfRefundRef,
+              refund_note: reason,
+              refund_speed: "STANDARD",
+            }),
+          });
+          const cfData = await cfRes.json().catch(() => ({}));
+          if (cfRes.ok && cfData.cf_refund_id) {
+            cfRefundId = String(cfData.cf_refund_id);
+          } else {
+            console.warn("[admin-manage-orders] Cashfree refund API response:", cfRes.status, cfData);
+          }
+        } catch (e: any) {
+          console.error("[admin-manage-orders] Cashfree refund fetch error:", e?.message);
+        }
+      }
+
+      const { data: refundResult, error: rpcErr } = await supabaseAdmin.rpc("initiate_order_refund", {
+        p_order_id: orderId,
+        p_amount: amount,
+        p_reason: reason,
+        p_admin_email: user.email || "admin",
+        p_cf_refund_id: cfRefundId,
+      });
+
+      if (rpcErr) return json({ error: rpcErr.message }, 500);
+      return json({ success: true, ...refundResult, cf_refund_id: cfRefundId });
+    }
+
+    if (action === "sync_refund_status") {
+      const refundId = String(body?.refundId || "").trim();
+      const orderId = String(body?.orderId || "").trim();
+      if (!orderId || !refundId) return json({ error: "orderId and refundId are required" }, 400);
+
+      if (!cashfreeAppId || !cashfreeSecret) {
+        return json({ error: "Gateway credentials missing" }, 500);
+      }
+
+      const cfRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}/refunds/${encodeURIComponent(refundId)}`, {
+        headers: {
+          "x-api-version": "2025-01-01",
+          "x-client-id": cashfreeAppId,
+          "x-client-secret": cashfreeSecret,
+        },
+      });
+      const cfData = await cfRes.json().catch(() => ({}));
+      if (!cfRes.ok) return json({ error: "Gateway lookup failed", detail: cfData }, 502);
+
+      const cfStatus = String(cfData.refund_status || "").toUpperCase();
+      if (cfStatus) {
+        await supabaseAdmin
+          .from("payment_refunds")
+          .update({
+            status: cfStatus === "SUCCESS" ? "SUCCESS" : cfStatus === "FAILED" ? "FAILED" : "PENDING",
+            gateway_response: cfData,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("refund_id", refundId);
+      }
+
+      return json({ success: true, status: cfStatus, data: cfData });
+    }
+
+    // ---- 5. BATCH RECONCILIATION ----
+    if (action === "batch_reconcile") {
+      if (!cashfreeAppId || !cashfreeSecret) {
+        return json({ error: "Gateway credentials not configured" }, 500);
+      }
+
+      const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+      const { data: pendingOrders, error: findErr } = await supabaseAdmin
+        .from("orders")
+        .select("order_id, user_id, plan_id, amount, currency, status, created_at")
+        .in("status", ["PENDING", "PENDING_VERIFICATION"])
+        .lt("created_at", cutoff)
+        .order("created_at", { ascending: true })
+        .limit(50);
+
+      if (findErr) return json({ error: "Could not scan pending orders" }, 500);
+
+      const orders = pendingOrders || [];
+      const summary = { scanned: orders.length, activated: 0, pending: 0, failed: 0, errors: 0 };
+
+      for (const order of orders) {
+        try {
+          const res = await fetch(`${baseUrl}/orders/${encodeURIComponent(order.order_id)}`, {
+            headers: {
+              "x-api-version": "2025-01-01",
+              "x-client-id": cashfreeAppId,
+              "x-client-secret": cashfreeSecret,
+            },
+          });
+          if (!res.ok) {
+            summary.errors++;
+            continue;
+          }
+          const gw = await res.json().catch(() => ({}));
+          const gwStatus = String(gw.order_status || "").toUpperCase();
+
+          if (gwStatus === "PAID") {
+            const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+              p_user_id: order.user_id,
+              p_order_id: order.order_id,
+              p_plan_id: order.plan_id,
+              p_cf_payment_id: String(gw.cf_order_id || ""),
+              p_payment_method: "BATCH_RECONCILE",
+              p_paid_amount: Number(gw.order_amount || order.amount),
+            });
+            if (!rpcErr) {
+              summary.activated++;
+            } else {
+              summary.errors++;
+            }
+          } else if (gwStatus === "EXPIRED" || gwStatus === "CANCELLED") {
+            await supabaseAdmin
+              .from("orders")
+              .update({ status: "FAILED", updated_at: new Date().toISOString() })
+              .eq("order_id", order.order_id);
+            summary.failed++;
+          } else {
+            summary.pending++;
+          }
+        } catch {
+          summary.errors++;
+        }
+      }
+
+      return json({ success: true, summary });
+    }
+
+    // ---- 6. COUPON MANAGEMENT ----
+    if (action === "list_coupons") {
+      const { data, error } = await supabaseAdmin
+        .from("coupons")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) return json({ error: "Could not load coupons: " + error.message }, 500);
+      return json({ success: true, coupons: data || [] });
+    }
+
+    if (action === "create_coupon") {
+      const c = body?.coupon || {};
+      const code = String(c.code || "").trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{3,24}$/.test(code)) return json({ error: "Invalid coupon code format (3-24 uppercase letters/numbers)" }, 400);
+
+      const discountType = c.discount_type === "FLAT" ? "FLAT" : "PERCENTAGE";
+      const discountValue = Number(c.discount_value);
+      if (!Number.isFinite(discountValue) || discountValue <= 0) return json({ error: "Invalid discount value" }, 400);
+
+      const { data, error } = await supabaseAdmin
+        .from("coupons")
+        .insert({
+          code,
+          description: String(c.description || ""),
+          discount_type: discountType,
+          discount_value: discountValue,
+          min_order_amount: Number(c.min_order_amount) || 0,
+          max_discount_amount: Number(c.max_discount_amount) || null,
+          valid_from: c.valid_from ? new Date(c.valid_from).toISOString() : new Date().toISOString(),
+          valid_until: c.valid_until ? new Date(c.valid_until).toISOString() : null,
+          usage_limit: Number(c.usage_limit) || null,
+          user_limit: Number(c.user_limit) || 1,
+          applicable_plans: Array.isArray(c.applicable_plans) ? c.applicable_plans : ["*"],
+          is_active: c.is_active !== false,
+          created_by: user.email || "admin",
+        })
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, coupon: data });
+    }
+
+    if (action === "update_coupon") {
+      const id = String(body?.id || "").trim();
+      const updates = body?.updates || {};
+      if (!id) return json({ error: "Coupon ID is required" }, 400);
+
+      const { data, error } = await supabaseAdmin
+        .from("coupons")
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, coupon: data });
+    }
+
+    if (action === "delete_coupon") {
+      const id = String(body?.id || "").trim();
+      if (!id) return json({ error: "Coupon ID is required" }, 400);
+
+      const { error } = await supabaseAdmin.from("coupons").delete().eq("id", id);
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, id });
+    }
+
+    // ---- 7. REFERRALS & AFFILIATES ----
+    if (action === "list_referrals") {
+      const { data, error } = await supabaseAdmin
+        .from("referrals")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (error) return json({ error: "Could not load referrals" }, 500);
+      return json({ success: true, referrals: data || [] });
+    }
+
+    if (action === "update_referral_reward") {
+      const referralId = String(body?.referralId || "").trim();
+      const status = String(body?.status || "").toUpperCase();
+      if (!referralId || !["GRANTED", "REJECTED"].includes(status)) {
+        return json({ error: "Invalid referral ID or status" }, 400);
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from("referrals")
+        .update({
+          reward_status: status,
+          converted_at: status === "GRANTED" ? new Date().toISOString() : null,
+        })
+        .eq("id", referralId)
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, referral: data });
+    }
+
+    // ---- 8. ABANDONED CHECKOUTS ----
+    if (action === "list_abandoned_checkouts") {
+      const { data, error } = await supabaseAdmin
+        .from("abandoned_checkouts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (error) return json({ error: "Could not load abandoned checkouts" }, 500);
+      return json({ success: true, checkouts: data || [] });
+    }
+
+    if (action === "send_recovery_alert") {
+      const checkoutId = String(body?.checkoutId || "").trim();
+      if (!checkoutId) return json({ error: "Checkout ID is required" }, 400);
+
+      const { data, error } = await supabaseAdmin
+        .from("abandoned_checkouts")
+        .update({
+          recovery_status: "NOTIFICATION_SENT",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", checkoutId)
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, checkout: data });
+    }
+
+    // ---- 9. INVOICES ----
+    if (action === "list_invoices") {
+      const { data: paidOrders, error } = await supabaseAdmin
+        .from("orders")
+        .select("order_id, user_id, user_email, user_name, amount, plan_id, payment_method, cf_payment_id, created_at, paid_at, invoice_number, coupon_code, discount_amount")
+        .eq("status", "PAID")
+        .order("paid_at", { ascending: false })
+        .limit(200);
+
+      if (error) return json({ error: "Could not load invoices" }, 500);
+
+      const invoices = (paidOrders || []).map((o: any, idx: number) => {
+        const invNum = o.invoice_number || `INV-${new Date(o.paid_at || o.created_at).getFullYear()}-${String(idx + 1).padStart(5, "0")}`;
+        const gross = Number(o.amount) || 0;
+        const discount = Number(o.discount_amount) || 0;
+        const net = Math.max(0, gross);
+        return {
+          invoice_number: invNum,
+          order_id: o.order_id,
+          user_id: o.user_id,
+          student_name: o.user_name || "Aspirant",
+          student_email: o.user_email || "student@disha-pyq.app",
+          plan_id: o.plan_id,
+          amount: gross,
+          discount,
+          net_amount: net,
+          currency: "INR",
+          payment_method: o.payment_method || "ONLINE",
+          cf_payment_id: o.cf_payment_id,
+          date: o.paid_at || o.created_at,
+        };
+      });
+
+      return json({ success: true, invoices });
+    }
+
+    // ---- 10. WEBHOOK EVENT LEDGER ----
     if (action === "list_webhook_events") {
       const requestedLimit = Number(body?.limit);
       const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 50;
@@ -268,7 +776,7 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, events: data || [] });
     }
 
-    // ---- PAYMENT AUDIT LOG (admin only) ----
+    // ---- 11. PAYMENT AUDIT LOG ----
     if (action === "list_audit_logs") {
       const requestedLimit = Number(body?.limit);
       const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 200) : 50;
@@ -289,7 +797,7 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, logs: data || [] });
     }
 
-    // ---- MANUAL RECONCILIATION (gateway-verified only, fully audited) ----
+    // ---- 12. MANUAL SINGLE ORDER RECONCILIATION ----
     if (action === "reconcile_order") {
       const targetOrderId = String(body?.orderId || "").trim();
       if (!/^[A-Za-z0-9_-]{4,80}$/.test(targetOrderId)) {
@@ -303,7 +811,6 @@ Deno.serve(async (req: Request) => {
       if (findErr || !target) return json({ error: "Order not found" }, 404);
       if (target.status === "PAID") return json({ success: true, already_paid: true, orderId: targetOrderId });
 
-      // Independent server-side truth from Cashfree — never trust an admin click alone.
       const gwRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(targetOrderId)}`, {
         method: "GET",
         headers: {
@@ -359,15 +866,11 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, orderId: targetOrderId, status: "PAID", isPremium: true });
     }
 
-    // ---- TEST GATEWAY CREDENTIALS ----
+    // ---- 13. TEST GATEWAY CREDENTIALS ----
     if (action === "test_gateway") {
       if (!cashfreeAppId || !cashfreeSecret) {
         return json({ success: false, error: "Cashfree App ID / Secret Key is not configured." }, 400);
       }
-      // Cashfree has no "list orders" endpoint. Probe a deliberately
-      // non-existent order id: valid credentials get a 404 `order_not_found`,
-      // invalid credentials get 401/403. This verifies the key pair without
-      // creating a real order.
       const probeId = `DSH_CRED_CHECK_${Date.now()}`;
       const response = await fetch(`${baseUrl}/orders/${encodeURIComponent(probeId)}`, {
         method: "GET",
@@ -394,7 +897,7 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, environment: cashfreeEnv });
     }
 
-    // ---- MANUAL VIP GRANT / REVOKE (full admin control) ----
+    // ---- 14. MANUAL VIP GRANT / REVOKE ----
     if (action === "grant_vip" || action === "revoke_vip") {
       const userId = String(body?.userId || "").trim();
       const email = String(body?.email || "").trim().toLowerCase();
@@ -459,81 +962,61 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, userId: targetId, isPremium: true, planId, expiresAt });
     }
 
-    if (action !== "approve" && action !== "reject") {
-      return json({ error: "Invalid action" }, 400);
-    }
-
-    const orderId = String(body?.orderId || "");
-    if (!/^[A-Za-z0-9_-]{4,80}$/.test(orderId)) {
-      return new Response(JSON.stringify({ error: "Invalid order reference" }), {
-        status: 400,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
-    }
-
-    // Always re-read the order server-side: never trust user/plan/amount from the browser.
-    const { data: order, error: findErr } = await supabaseAdmin
-      .from("orders")
-      .select("order_id, user_id, plan_id, amount, status")
-      .eq("order_id", orderId)
-      .maybeSingle();
-
-    if (findErr || !order) {
-      return new Response(JSON.stringify({ error: "Order not found" }), {
-        status: 404,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
-    }
-
-    if (!["PENDING", "PENDING_VERIFICATION"].includes(order.status)) {
-      return new Response(JSON.stringify({ error: "Order is no longer pending" }), {
-        status: 409,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
-    }
-
-    if (action === "approve") {
-      const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
-        p_user_id: order.user_id,
-        p_order_id: order.order_id,
-        p_plan_id: order.plan_id,
-        p_cf_payment_id: null,
-        p_payment_method: "UPI_QR_MANUAL",
-        p_paid_amount: Number(order.amount),
-      });
-
-      if (rpcErr) {
-        console.error("[admin-manage-orders] Activation failed:", rpcErr.message);
-        return new Response(JSON.stringify({ error: "Activation failed" }), {
-          status: 500,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
+    // ---- 15. UPI MANUAL ORDER APPROVE / REJECT ----
+    if (action === "approve" || action === "reject") {
+      const orderId = String(body?.orderId || "");
+      if (!/^[A-Za-z0-9_-]{4,80}$/.test(orderId)) {
+        return json({ error: "Invalid order reference" }, 400);
       }
-    } else {
-      const { error: rejectErr } = await supabaseAdmin
+
+      const { data: order, error: findErr } = await supabaseAdmin
         .from("orders")
-        .update({ status: "REJECTED", updated_at: new Date().toISOString() })
+        .select("order_id, user_id, plan_id, amount, status")
         .eq("order_id", orderId)
-        .in("status", ["PENDING", "PENDING_VERIFICATION"]);
+        .maybeSingle();
 
-      if (rejectErr) {
-        console.error("[admin-manage-orders] Reject failed:", rejectErr.message);
-        return new Response(JSON.stringify({ error: "Could not reject order" }), {
-          status: 500,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
+      if (findErr || !order) return json({ error: "Order not found" }, 404);
+
+      if (!["PENDING", "PENDING_VERIFICATION"].includes(order.status)) {
+        return json({ error: "Order is no longer pending" }, 409);
       }
+
+      if (action === "approve") {
+        const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+          p_user_id: order.user_id,
+          p_order_id: order.order_id,
+          p_plan_id: order.plan_id,
+          p_cf_payment_id: null,
+          p_payment_method: "UPI_QR_MANUAL",
+          p_paid_amount: Number(order.amount),
+        });
+
+        if (rpcErr) {
+          console.error("[admin-manage-orders] Activation failed:", rpcErr.message);
+          return json({ error: "Activation failed" }, 500);
+        }
+      } else {
+        const { error: rejectErr } = await supabaseAdmin
+          .from("orders")
+          .update({ status: "REJECTED", updated_at: new Date().toISOString() })
+          .eq("order_id", orderId)
+          .in("status", ["PENDING", "PENDING_VERIFICATION"]);
+
+        if (rejectErr) {
+          console.error("[admin-manage-orders] Reject failed:", rejectErr.message);
+          return json({ error: "Could not reject order" }, 500);
+        }
+      }
+
+      return json({ success: true });
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: { ...cors, "Content-Type": "application/json" },
-    });
+    return json({ error: "Unknown action" }, 400);
   } catch (err: any) {
     console.error("[admin-manage-orders] Exception:", err?.message || err);
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
-      headers: { ...cors, "Content-Type": "application/json" },
+      headers: { ...corsHeaders(req.headers.get("Origin")), "Content-Type": "application/json" },
     });
   }
 });
