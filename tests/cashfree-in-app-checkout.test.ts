@@ -135,6 +135,34 @@ describe("In-App Cashfree Checkout Flow", () => {
     );
   });
 
+  test("prewarmPaymentSession caches session and initiateCashfreePayment launches instantly", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    cashfreeService.clearPrewarmedSession();
+
+    // 1. Prewarm session
+    const prewarmed = await cashfreeService.prewarmPaymentSession("monthly", {
+      id: "user_prewarm",
+      email: "prewarm@example.com",
+    });
+
+    expect(prewarmed).not.toBeNull();
+    expect(prewarmed?.orderId).toBe("DPYQ_TEST_123");
+    expect(cashfreeService.getCachedPrewarmedSession("monthly")).not.toBeNull();
+
+    // 2. Initiate checkout - should use cached session and open Browser immediately
+    const res = await cashfreeService.initiateCashfreePayment("monthly");
+    expect(res.success).toBe(true);
+    expect(res.orderId).toBe("DPYQ_TEST_123");
+    expect(Browser.open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining("/checkout.html?session_id=session_test_456&order_id=DPYQ_TEST_123"),
+      })
+    );
+
+    // Cache should be consumed
+    expect(cashfreeService.getCachedPrewarmedSession("monthly")).toBeNull();
+  });
+
   test("pending order recovery clears storage key upon successful verification", async () => {
     cashfreeService.savePendingOrder("DPYQ_PENDING_ORDER_001");
     expect(cashfreeService.getPendingOrder()).toBe("DPYQ_PENDING_ORDER_001");

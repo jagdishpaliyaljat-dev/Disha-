@@ -39,6 +39,8 @@ import {
   verifyCashfreeSubscription,
   triggerSuccessCelebration,
   prewarmCashfreeSdk,
+  prewarmPaymentSession,
+  getCachedPrewarmedSession,
 } from "../../services/payment/cashfreeService";
 import { usePremium } from "../../hooks/usePremium";
 import {
@@ -235,10 +237,31 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setLegalModal("none");
     setUtr("");
     setUpiOrderId("");
-    // Pre-warm Cashfree JS SDK in the background immediately so checkout opens without delay
+    // Pre-warm Cashfree JS SDK and payment order session in the background
+    // immediately so checkout opens with 0ms delay when the student taps unlock!
     prewarmCashfreeSdk();
+    if (defaultSelectedId && currentUser?.id) {
+      prewarmPaymentSession(defaultSelectedId, {
+        id: currentUser.id,
+        email: currentUser.email,
+        name: currentUser.name,
+        phone: (currentUser as any).phone,
+      });
+    }
     fetchPaymentGatewayConfigFromCloud().then(setGateway).catch(() => {});
-  }, [isOpen, defaultSelectedId, premium.isPremium]);
+  }, [isOpen, defaultSelectedId, premium.isPremium, currentUser]);
+
+  // Pre-warm newly selected plan when user switches tabs (1 Week / 1 Month / 12 Months)
+  useEffect(() => {
+    if (isOpen && selectedPlanId && currentUser?.id) {
+      prewarmPaymentSession(selectedPlanId, {
+        id: currentUser.id,
+        email: currentUser.email,
+        name: currentUser.name,
+        phone: (currentUser as any).phone,
+      });
+    }
+  }, [isOpen, selectedPlanId, currentUser]);
 
   if (!isOpen) return null;
 
@@ -264,7 +287,12 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setError("");
     setStatus("creating_order");
     setMessage("सुरक्षित पेमेंट शुरू किया जा रहा है...");
-    setIsOpeningGateway(true);
+
+    // Check if order session was pre-warmed in background
+    const isPrewarmed = !!getCachedPrewarmedSession(selectedPlan.id);
+    if (!isPrewarmed) {
+      setIsOpeningGateway(true);
+    }
 
     // Guaranteed timeout to ensure loading curtain never traps the user screen
     const curtainTimer = window.setTimeout(() => setIsOpeningGateway(false), 2000);

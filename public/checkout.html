@@ -4,7 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>दिशा PYQ - सुरक्षित पेमेंट गेटवे</title>
-  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+  <!-- Preconnect & Preload Cashfree CDN & API endpoints for zero-latency checkout -->
+  <link rel="dns-prefetch" href="https://sdk.cashfree.com">
+  <link rel="dns-prefetch" href="https://api.cashfree.com">
+  <link rel="dns-prefetch" href="https://payments.cashfree.com">
+  <link rel="preconnect" href="https://sdk.cashfree.com" crossorigin>
+  <link rel="preconnect" href="https://api.cashfree.com" crossorigin>
+  <link rel="preconnect" href="https://payments.cashfree.com" crossorigin>
+  <link rel="preload" href="https://sdk.cashfree.com/js/v3/cashfree.js" as="script">
+  <script id="cashfree-script" src="https://sdk.cashfree.com/js/v3/cashfree.js" async></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -166,7 +174,15 @@
           return false;
         }
 
-        // Wait for SDK script to load and launch checkout
+        // Launch checkout as soon as SDK loads, without polling delay
+        var cfScript = document.getElementById("cashfree-script");
+        if (cfScript) {
+          cfScript.addEventListener("load", function() {
+            launchCheckout();
+          });
+        }
+
+        // Check immediately or fallback to tight poll
         if (!launchCheckout()) {
           var checkCount = 0;
           var interval = setInterval(function() {
@@ -179,7 +195,7 @@
                 if (fb) fb.style.display = "block";
               }
             }
-          }, 100);
+          }, 50);
         }
 
         var retryBtn = document.getElementById("retry-btn");

@@ -190,11 +190,126 @@ export async function recoverPendingOrder(): Promise<{ success: boolean; orderId
   return { success: false, orderId: pendingId };
 }
 
+export interface PrewarmedPaymentSession {
+  planId: string;
+  orderId: string;
+  paymentSessionId?: string;
+  subscriptionSessionId?: string;
+  subscriptionId?: string;
+  isAutoPay: boolean;
+  bridgeUrl: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+const PREWARM_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes validity
+const prewarmedSessionCache = new Map<string, PrewarmedPaymentSession>();
+const inFlightPrewarmMap = new Map<string, Promise<PrewarmedPaymentSession | null>>();
+
+export function getCachedPrewarmedSession(planId: string): PrewarmedPaymentSession | null {
+  const cached = prewarmedSessionCache.get(planId);
+  if (!cached) return null;
+  if (Date.now() > cached.expiresAt) {
+    prewarmedSessionCache.delete(planId);
+    return null;
+  }
+  return cached;
+}
+
+export function clearPrewarmedSession(planId?: string): void {
+  if (planId) {
+    prewarmedSessionCache.delete(planId);
+    inFlightPrewarmMap.delete(planId);
+  } else {
+    prewarmedSessionCache.clear();
+    inFlightPrewarmMap.clear();
+  }
+}
+
+/**
+ * Pre-warms an order session for the given plan in the background.
+ * When the student taps the CTA button, the payment window opens in 0ms!
+ */
+export async function prewarmPaymentSession(
+  planId: string,
+  userProfile?: { id?: string; email?: string; name?: string; phone?: string } | null
+): Promise<PrewarmedPaymentSession | null> {
+  if (!planId) return null;
+
+  // 1. If already validly cached, return immediately
+  const existing = getCachedPrewarmedSession(planId);
+  if (existing) {
+    return existing;
+  }
+
+  // 2. If a background request is already in-flight for this plan, await the same promise
+  const inFlight = inFlightPrewarmMap.get(planId);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  // Also pre-warm the Cashfree JS SDK in parallel
+  prewarmCashfreeSdk();
+
+  const prewarmPromise = (async (): Promise<PrewarmedPaymentSession | null> => {
+    try {
+      const returnUrl = buildCashfreeReturnUrl();
+      const { data: orderData, error: orderError } = await supabase.functions.invoke("create-cashfree-order", {
+        body: { planId, returnUrl },
+      });
+
+      if (orderError || !orderData?.success) {
+        console.warn("[Cashfree Prewarm] Order creation failed:", orderData?.error || orderError?.message);
+        return null;
+      }
+
+      const isAutoPay = orderData.isAutoPay === true;
+      const paymentSessionId = String(orderData.paymentSessionId || "");
+      const subscriptionSessionId = String(orderData.subscriptionSessionId || "");
+      const subscriptionId = String(orderData.subscriptionId || "");
+      const orderId = String(orderData.orderId || "");
+      const mode = getCashfreeMode(orderData.environment);
+
+      if (!orderId || (isAutoPay ? (!subscriptionSessionId || !subscriptionId) : !paymentSessionId)) {
+        return null;
+      }
+
+      const bridgeUrl = isAutoPay
+        ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
+        : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
+
+      const session: PrewarmedPaymentSession = {
+        planId,
+        orderId,
+        paymentSessionId: isAutoPay ? undefined : paymentSessionId,
+        subscriptionSessionId: isAutoPay ? subscriptionSessionId : undefined,
+        subscriptionId: isAutoPay ? subscriptionId : undefined,
+        isAutoPay,
+        bridgeUrl,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + PREWARM_EXPIRY_MS,
+      };
+
+      prewarmedSessionCache.set(planId, session);
+      return session;
+    } catch (err) {
+      console.warn("[Cashfree Prewarm] Exception during background order creation:", err);
+      return null;
+    } finally {
+      inFlightPrewarmMap.delete(planId);
+    }
+  })();
+
+  inFlightPrewarmMap.set(planId, prewarmPromise);
+  return prewarmPromise;
+}
+
 /**
  * Initiates complete Cashfree checkout flow:
- * 1. Calls Edge function to create order & get paymentSessionId
- * 2. Launches Cashfree in-app checkout (Android Native SDK or Web Modal)
- * 3. Automatic verification handles activation without manual verify button
+ * 1. Checks for a pre-warmed order session (instant launch in 0ms)
+ * 2. Falls back to sequential Edge function creation if not pre-warmed
+ * 3. Launches Cashfree in-app checkout via Chrome Custom Tabs on verified domain
+ * 4. Automatic verification handles activation without manual verify button
  */
 export async function initiateCashfreePayment(
   planId: string,
@@ -210,6 +325,47 @@ export async function initiateCashfreePayment(
   error?: string;
 }> {
   try {
+    // 0. Check for valid prewarmed session or an in-flight background creation
+    let prewarmed = getCachedPrewarmedSession(planId);
+    if (!prewarmed && inFlightPrewarmMap.has(planId)) {
+      onStatusUpdate?.("creating_order", "ऑर्डर तैयार किया जा रहा है...");
+      try {
+        prewarmed = await inFlightPrewarmMap.get(planId)!;
+      } catch {}
+    }
+
+    if (prewarmed) {
+      // Consume the session from cache so subsequent retries create a fresh session
+      prewarmedSessionCache.delete(planId);
+
+      const { orderId, subscriptionId, isAutoPay, bridgeUrl } = prewarmed;
+      savePendingOrder(orderId);
+
+      onStatusUpdate?.(
+        "ready_to_pay",
+        isAutoPay
+          ? "₹1 ट्रायल के लिए UPI AutoPay मैंडेट शुरू किया जा रहा है..."
+          : "सुरक्षित वेबसाइट पेमेंट पेज खोला जा रहा है..."
+      );
+
+      console.log("[Cashfree] Instant launch via pre-warmed session:", bridgeUrl);
+
+      try {
+        if (Capacitor.isNativePlatform()) {
+          await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
+        } else if (typeof window !== "undefined") {
+          window.open(bridgeUrl, "_blank") || (window.location.href = bridgeUrl);
+        }
+        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+      } catch (openErr: any) {
+        console.warn("[Cashfree] Browser.open failed, trying _system fallback:", openErr);
+        if (typeof window !== "undefined") {
+          window.open(bridgeUrl, "_system");
+        }
+        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+      }
+    }
+
     onStatusUpdate?.("creating_order", "ऑर्डर तैयार किया जा रहा है...");
 
     // 1. Call create-cashfree-order Edge function.
