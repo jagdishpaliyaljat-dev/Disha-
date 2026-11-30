@@ -1011,6 +1011,148 @@ Deno.serve(async (req: Request) => {
       return json({ success: true });
     }
 
+    // ---- 15. ADVANCED CAMPAIGN INTELLIGENCE ----
+    if (action === "list_campaigns") {
+      const { data, error } = await supabaseAdmin
+        .from("monetization_campaigns")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.warn("[admin-manage-orders] list_campaigns error:", error.message);
+        return json({ success: true, campaigns: [] });
+      }
+      return json({ success: true, campaigns: data || [] });
+    }
+
+    if (action === "create_campaign") {
+      const camp = body?.campaign || {};
+      if (!camp.name) return json({ error: "Campaign name is required" }, 400);
+
+      const { data, error } = await supabaseAdmin
+        .from("monetization_campaigns")
+        .insert({
+          name: String(camp.name).trim(),
+          description: camp.description || null,
+          exam_target: camp.examTarget || camp.exam_target || "ALL",
+          coupon_code: camp.couponCode || camp.coupon_code || null,
+          discount_type: camp.discountType || camp.discount_type || "PERCENTAGE",
+          discount_value: Number(camp.discountValue || camp.discount_value || 10),
+          applicable_plans: camp.applicablePlans || camp.applicable_plans || ["*"],
+          banner_title: camp.bannerTitle || camp.banner_title || null,
+          banner_subtitle: camp.bannerSubtitle || camp.banner_subtitle || null,
+          badge_text: camp.badgeText || camp.badge_text || "SPECIAL OFFER",
+          starts_at: camp.startsAt || camp.starts_at || new Date().toISOString(),
+          ends_at: camp.endsAt || camp.ends_at || null,
+          is_active: camp.isActive !== undefined ? Boolean(camp.isActive) : true,
+          created_by: user.email || "ADMIN",
+        })
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, campaign: data });
+    }
+
+    if (action === "update_campaign") {
+      const id = String(body?.id || "").trim();
+      const updates = body?.updates || {};
+      if (!id) return json({ error: "Campaign ID is required" }, 400);
+
+      const payload: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (updates.name !== undefined) payload.name = String(updates.name).trim();
+      if (updates.description !== undefined) payload.description = updates.description;
+      if (updates.exam_target !== undefined || updates.examTarget !== undefined) payload.exam_target = updates.exam_target || updates.examTarget;
+      if (updates.coupon_code !== undefined || updates.couponCode !== undefined) payload.coupon_code = updates.coupon_code || updates.couponCode;
+      if (updates.discount_type !== undefined || updates.discountType !== undefined) payload.discount_type = updates.discount_type || updates.discountType;
+      if (updates.discount_value !== undefined || updates.discountValue !== undefined) payload.discount_value = Number(updates.discount_value || updates.discountValue);
+      if (updates.is_active !== undefined || updates.isActive !== undefined) payload.is_active = Boolean(updates.is_active ?? updates.isActive);
+      if (updates.ends_at !== undefined || updates.endsAt !== undefined) payload.ends_at = updates.ends_at || updates.endsAt;
+
+      const { data, error } = await supabaseAdmin
+        .from("monetization_campaigns")
+        .update(payload)
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, campaign: data });
+    }
+
+    if (action === "delete_campaign") {
+      const id = String(body?.id || "").trim();
+      if (!id) return json({ error: "Campaign ID is required" }, 400);
+
+      const { error } = await supabaseAdmin.from("monetization_campaigns").delete().eq("id", id);
+      if (error) return json({ error: error.message }, 500);
+      return json({ success: true, id });
+    }
+
+    // ---- 16. BUSINESS ALERTS & RENEWAL REMINDERS ----
+    if (action === "list_business_alerts") {
+      const { data, error } = await supabaseAdmin
+        .from("monetization_alerts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (error) {
+        console.warn("[admin-manage-orders] list_business_alerts error:", error.message);
+        return json({ success: true, alerts: [] });
+      }
+      return json({ success: true, alerts: data || [] });
+    }
+
+    if (action === "acknowledge_alert") {
+      const alertId = String(body?.alertId || "").trim();
+      const statusAction = String(body?.statusAction || "ACKNOWLEDGE").toUpperCase();
+      if (!alertId) return json({ error: "Alert ID is required" }, 400);
+
+      const { data, error } = await supabaseAdmin.rpc("acknowledge_business_alert", {
+        p_alert_id: alertId,
+        p_admin_email: user.email || "admin",
+        p_action: statusAction,
+      });
+
+      if (error) {
+        // Direct update fallback
+        await supabaseAdmin
+          .from("monetization_alerts")
+          .update({
+            status: statusAction === "RESOLVE" ? "RESOLVED" : "ACKNOWLEDGED",
+            resolved_at: statusAction === "RESOLVE" ? new Date().toISOString() : null,
+            resolved_by: user.email || "admin",
+          })
+          .eq("id", alertId);
+      }
+      return json({ success: true, alertId });
+    }
+
+    if (action === "queue_renewal_reminder") {
+      const userId = String(body?.userId || "").trim();
+      const planId = String(body?.planId || "monthly").trim();
+      const daysRemaining = Number(body?.daysRemaining || 3);
+      const reminderType = String(body?.reminderType || "EXPIRES_IN_3D");
+      const couponCode = String(body?.couponCode || "RENEW20");
+
+      if (!userId) return json({ error: "User ID is required" }, 400);
+
+      const { data, error } = await supabaseAdmin.rpc("queue_renewal_reminder", {
+        p_user_id: userId,
+        p_plan_id: planId,
+        p_days_remaining: daysRemaining,
+        p_reminder_type: reminderType,
+        p_coupon_code: couponCode,
+      });
+
+      if (error) {
+        console.warn("[admin-manage-orders] queue_renewal_reminder error:", error.message);
+        return json({ error: error.message }, 500);
+      }
+      return json({ success: true, result: data });
+    }
+
     return json({ error: "Unknown action" }, 400);
   } catch (err: any) {
     console.error("[admin-manage-orders] Exception:", err?.message || err);

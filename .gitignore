@@ -15,7 +15,10 @@ backups/*.json
 backups/*.zip
 opencode-antigravity-auth
 *.apk
+*.aab
 apk-build/
+playstore-release*/
+release-*/
 
 # Android signing material is supplied via CI secrets, never committed.
 android/app/release.keystore
