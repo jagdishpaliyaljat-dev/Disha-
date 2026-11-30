@@ -806,6 +806,38 @@ export async function savePaymentGatewayConfigToCloud(
   }
 }
 
+/**
+ * Formats a clean, high-conversion subtitle for a premium plan.
+ */
+export function formatPlanSubtitle(plan: AdminPremiumPlan): string {
+  if (!plan) return "";
+  if (plan.id === "trial_weekly" || plan.isAutoPay) {
+    return `₹${plan.amount} ऑटो-पे (${plan.duration || "7 दिन"})`;
+  }
+  if (plan.id === "monthly") {
+    return `₹${plan.amount} / माह (30 दिन एक्सेस)`;
+  }
+  if (plan.id === "yearly") {
+    return `₹${plan.amount} / वर्ष (सिर्फ ₹12/माह)`;
+  }
+  if (plan.id === "lifetime") {
+    return `₹${plan.amount} एक बार (आजीवन एक्सेस)`;
+  }
+  return `₹${plan.amount} / ${plan.duration || "अवधि"}`;
+}
+
+/**
+ * Returns the recommended plan (Yearly or Popular) from available plans.
+ */
+export function getRecommendedPlan(plans: AdminPremiumPlan[]): AdminPremiumPlan {
+  if (!plans || plans.length === 0) return DEFAULT_PREMIUM_PLANS[0];
+  const yearly = plans.find((p) => p.id === "yearly");
+  if (yearly) return yearly;
+  const popular = plans.find((p) => p.isPopular);
+  if (popular) return popular;
+  return plans[0];
+}
+
 // Auto-fetch on module load in browser
 if (typeof window !== "undefined") {
   // Hydrate the master switch synchronously so the first render is not free-mode
