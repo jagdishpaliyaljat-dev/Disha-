@@ -20,9 +20,9 @@ android {
         release {
             if (file('release.keystore').exists()) {
                 storeFile file('release.keystore')
-                storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'disha2020'
+                storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'DishaApp2020Pass'
                 keyAlias System.getenv('KEYSTORE_ALIAS') ?: 'disha'
-                keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: 'disha2020'
+                keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: 'DishaApp2020Pass'
             }
         }
     }
