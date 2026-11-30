@@ -41,6 +41,7 @@ import {
   Target,
   Clock,
   Sparkle,
+  Lock,
 } from "lucide-react";
 import ShareModal, { ShareData } from "./ShareModal";
 import { buildTopicShareData } from "../utils/shareService";
@@ -78,6 +79,8 @@ interface TopicsTabProps {
   }) => void;
   onBack?: () => void;
   isAdmin?: boolean;
+  isPremiumUser?: boolean;
+  onOpenPremium?: () => void;
   onEditTopic?: (topic: Topic) => void;
 }
 
@@ -122,6 +125,8 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
   onOpenPDFExport,
   onBack,
   isAdmin = false,
+  isPremiumUser = false,
+  onOpenPremium,
   onEditTopic,
 }) => {
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -249,6 +254,8 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                   key={`${topic.id || 'topic'}-${idx}`}
                   topic={topic}
                   idx={idx}
+                  isLocked={Boolean(topic.isPremium) && !isPremiumUser && !isAdmin}
+                  onOpenPremium={onOpenPremium}
                   onClickTopic={() => handleSelectTopic(topic.id)}
                 />
               ))}
@@ -317,15 +324,31 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.99 }}
-                    onClick={() => onSelectChapter(chapter.id)}
-                    className="w-full min-h-[64px] bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-xl p-3.5 flex items-center gap-3.5 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all text-left shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                    onClick={() => {
+                      if (chapter.isPremium && !isPremiumUser && !isAdmin) {
+                        onOpenPremium?.();
+                        return;
+                      }
+                      onSelectChapter(chapter.id);
+                    }}
+                    className={`w-full min-h-[64px] bg-white dark:bg-[#1B1536] border rounded-xl p-3.5 flex items-center gap-3.5 group transition-all text-left shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8] ${
+                      chapter.isPremium && !isPremiumUser && !isAdmin
+                        ? "border-amber-300 dark:border-amber-700/60 opacity-80 cursor-pointer"
+                        : "border-slate-200 dark:border-[#31275E] cursor-pointer hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60"
+                    }`}
                   >
                     <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-xs font-black text-[#7045D8] dark:text-[#A78BFA] shrink-0 font-mono tabular-nums">
                       {chNum}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors font-hindi truncate">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors font-hindi truncate flex items-center gap-1.5">
+                        {chapter.isPremium && !isPremiumUser && !isAdmin && <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                         {getChapterDisplayName(chapter)}
+                        {chapter.isPremium && !isPremiumUser && !isAdmin && (
+                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-black uppercase tracking-wider">
+                            Premium
+                          </span>
+                        )}
                       </h4>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                         {(chapter.topics || []).length} Topics · {chQuestionCount} {chQuestionCount === 1 ? "Question" : "Questions"}
@@ -446,8 +469,18 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => onSelectSubject(subject.id)}
-                    className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl py-3.5 px-4 flex items-center justify-between gap-3 sm:gap-4 group hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60 transition-all shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                    onClick={() => {
+                      if (subject.isPremium && !isPremiumUser && !isAdmin) {
+                        onOpenPremium?.();
+                        return;
+                      }
+                      onSelectSubject(subject.id);
+                    }}
+                    className={`bg-white dark:bg-[#1B1536] border rounded-2xl py-3.5 px-4 flex items-center justify-between gap-3 sm:gap-4 group transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8] ${
+                      subject.isPremium && !isPremiumUser && !isAdmin
+                        ? "border-amber-300 dark:border-amber-700/60 opacity-80 cursor-pointer"
+                        : "border-slate-200 dark:border-[#31275E] cursor-pointer hover:border-[#7045D8]/60 dark:hover:border-[#A78BFA]/60"
+                    }`}
                   >
                     <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] font-mono font-black text-xs sm:text-sm shrink-0 tabular-nums">
@@ -455,8 +488,14 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                       </div>
                       <div className="text-left min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="text-[14.5px] sm:text-base font-extrabold text-slate-900 dark:text-slate-50 truncate group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors leading-snug">
+                          <h4 className="text-[14.5px] sm:text-base font-extrabold text-slate-900 dark:text-slate-50 truncate group-hover:text-[#7045D8] dark:group-hover:text-[#A78BFA] transition-colors leading-snug flex items-center gap-1.5">
+                            {subject.isPremium && !isPremiumUser && !isAdmin && <Lock className="w-4 h-4 text-amber-500 shrink-0" />}
                             {getSubjectDisplayName(subject)}
+                            {subject.isPremium && !isPremiumUser && !isAdmin && (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-black uppercase tracking-wider">
+                                Premium
+                              </span>
+                            )}
                           </h4>
                           {isSubjectRecommendedForExam(subject.name || subject.hindiName || '', targetExam) && (
                             <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/20 dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider">
@@ -495,12 +534,16 @@ interface TopicListItemProps {
   topic: Topic;
   idx: number;
   onClickTopic: () => void;
+  isLocked?: boolean;
+  onOpenPremium?: () => void;
 }
 
 function TopicListItem({
   topic,
   idx,
   onClickTopic,
+  isLocked = false,
+  onOpenPremium,
 }: TopicListItemProps) {
   const topicNum = idx + 1;
   const qCount =
@@ -520,16 +563,26 @@ function TopicListItem({
           onClickTopic();
         }
       }}
-      onClick={onClickTopic}
-      className="w-full bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 group cursor-pointer select-none hover:border-[#7045D8]/50 dark:hover:border-[#A78BFA]/60 transition-all shadow-xs"
+      onClick={isLocked ? (onOpenPremium || (() => {})) : onClickTopic}
+      className={`w-full bg-white dark:bg-[#1B1536] border rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 group select-none transition-all shadow-xs ${
+        isLocked
+          ? "border-amber-300 dark:border-amber-700/60 opacity-80 cursor-pointer"
+          : "border-slate-200 dark:border-[#31275E] cursor-pointer hover:border-[#7045D8]/50 dark:hover:border-[#A78BFA]/60"
+      }`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/15 border border-[#7045D8]/20 dark:border-[#A78BFA]/30 flex items-center justify-center text-xs font-black text-[#7045D8] dark:text-[#A78BFA] shrink-0 font-mono tabular-nums">
           {topicNum}
         </div>
         <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#7045D8] transition-colors font-hindi truncate">
+          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 group-hover:text-[#7045D8] dark:group-hover:text-[#7045D8] transition-colors font-hindi truncate flex items-center gap-1.5">
+            {isLocked && <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
             {getTopicDisplayName(topic)}
+            {isLocked && (
+              <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-black uppercase tracking-wider">
+                Premium
+              </span>
+            )}
           </h4>
           <div className="flex flex-wrap items-center gap-1.5 mt-1">
             {qCount > 0 ? (

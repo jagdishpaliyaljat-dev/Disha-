@@ -139,9 +139,9 @@ export async function syncCurriculumAuthoritative(options?: { force?: boolean })
     await openLocalDatabase();
 
     try {
-      const qSubs = supabase.from("subjects").select("id, name, hindi_name, description, icon, color, order_index").order("order_index", { ascending: true });
-      const qChaps = supabase.from("chapters").select("id, subject_id, name, hindi_name, order_index").order("order_index", { ascending: true });
-      const qTops = supabase.from("topics").select("id, chapter_id, subject_id, name, hindi_name, order_index").order("order_index", { ascending: true });
+      const qSubs = supabase.from("subjects").select("id, name, hindi_name, description, icon, color, order_index, is_premium").order("order_index", { ascending: true });
+      const qChaps = supabase.from("chapters").select("id, subject_id, name, hindi_name, order_index, is_premium").order("order_index", { ascending: true });
+      const qTops = supabase.from("topics").select("id, chapter_id, subject_id, name, hindi_name, order_index, is_premium").order("order_index", { ascending: true });
 
       const [subsRes, chapsRes, topsRes, serverQuestions] = await Promise.all([
         typeof (qSubs as any).range === "function" ? (qSubs as any).range(0, 9999) : qSubs,
@@ -242,6 +242,7 @@ export async function syncCurriculumAuthoritative(options?: { force?: boolean })
           order: s.order_index || 0,
           questionCount: subjectQuestionCounts[s.id] || 0,
           isUserAdded: false,
+          isPremium: s.is_premium === true,
         });
         result.subjectsCount++;
       }
@@ -273,6 +274,7 @@ export async function syncCurriculumAuthoritative(options?: { force?: boolean })
           questionCount: chapterQuestionCounts[c.id] || 0,
           topics: [],
           isUserAdded: false,
+          isPremium: c.is_premium === true,
         });
         result.chaptersCount++;
       }
@@ -306,6 +308,7 @@ export async function syncCurriculumAuthoritative(options?: { force?: boolean })
           questionCount: topicQuestionCounts[t.id] || 0,
           questions: [],
           isUserAdded: false,
+          isPremium: t.is_premium === true,
         });
         result.topicsCount++;
       }

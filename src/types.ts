@@ -133,6 +133,8 @@ export interface Subject {
   seoTitle?: string;
   seoDescription?: string;
   isUserAdded?: boolean;
+  /** When true, only premium users can access this subject's content. */
+  isPremium?: boolean;
 }
 
 export interface Topic {
@@ -149,6 +151,8 @@ export interface Topic {
   seoDescription?: string;
   introText?: string;
   isUserAdded?: boolean;
+  /** When true, only premium users can access this topic's content. */
+  isPremium?: boolean;
 }
 
 export interface Chapter {
@@ -161,6 +165,8 @@ export interface Chapter {
   questionCount?: number;
   isPublished?: boolean;
   isUserAdded?: boolean;
+  /** When true, only premium users can access this chapter's content. */
+  isPremium?: boolean;
 }
 
 export type BookmarkReasonTag =

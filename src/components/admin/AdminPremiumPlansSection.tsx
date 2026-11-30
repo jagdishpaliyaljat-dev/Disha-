@@ -60,6 +60,7 @@ import {
   getLocalPaymentGatewayConfig,
   getLocalMonetizationConfig,
 } from "../../services/payment/premiumConfigService";
+import { supabase, isSupabaseConfigured } from "../../lib/supabase";
 import {
   StudentOrderRecord,
   OrderRevenueStats,
@@ -78,6 +79,7 @@ import {
   revokeVipAccess,
 } from "../../services/payment/upiPaymentService";
 import { triggerHaptic, playClickSound } from "../../utils/audioFeedback";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface AdminPremiumPlansSectionProps {
   adminEmail?: string;
@@ -97,6 +99,8 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   const [orderFilter, setOrderFilter] = useState<AdminOrderFilter>("pending");
   const [orderStats, setOrderStats] = useState<OrderRevenueStats | null>(null);
   const [orderSearch, setOrderSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -111,11 +115,28 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [reconcileOrderId, setReconcileOrderId] = useState("");
   const [isReconciling, setIsReconciling] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+  const [paidSubjects, setPaidSubjects] = useState<{ id: string; name: string; isPremium: boolean }[]>([]);
+  const [paidChapters, setPaidChapters] = useState<{ id: string; name: string; isPremium: boolean }[]>([]);
+  const [paidTopics, setPaidTopics] = useState<{ id: string; name: string; isPremium: boolean }[]>([]);
+  const [paidContentLoading, setPaidContentLoading] = useState(false);
 
   const showToast = (text: string, type: "success" | "error" = "success") => {
     setToast({ text, type });
     setTimeout(() => setToast(null), 3500);
   };
+
+  // Debounce order search to avoid re-filtering on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(orderSearch.trim().toLowerCase()), 250);
+    return () => clearTimeout(t);
+  }, [orderSearch]);
 
   // Load from Supabase on mount
   useEffect(() => {
@@ -184,10 +205,79 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
       setOrderStats(stats);
       setWebhookEvents(events);
       setAuditLogs(logs);
+      await loadPaidContent();
+      setLastRefreshedAt(new Date());
     } catch (e) {
       console.warn("Orders/GW load note:", e);
     } finally {
       setIsLoadingOrders(false);
+    }
+  };
+
+  const loadPaidContent = async () => {
+    if (!isSupabaseConfigured()) return;
+    setPaidContentLoading(true);
+    try {
+      const [s, c, t] = await Promise.all([
+        supabase.from("subjects").select("id, name, is_premium").order("order_index", { ascending: true }),
+        supabase.from("chapters").select("id, name, is_premium").order("order_index", { ascending: true }),
+        supabase.from("topics").select("id, name, is_premium").order("order_index", { ascending: true }),
+      ]);
+      setPaidSubjects((s.data || []).map((r: any) => ({ id: r.id, name: r.name || r.id, isPremium: Boolean(r.is_premium) })));
+      setPaidChapters((c.data || []).map((r: any) => ({ id: r.id, name: r.name || r.id, isPremium: Boolean(r.is_premium) })));
+      setPaidTopics((t.data || []).map((r: any) => ({ id: r.id, name: r.name || r.id, isPremium: Boolean(r.is_premium) })));
+    } catch (e) {
+      console.warn("Paid content load note:", e);
+    } finally {
+      setPaidContentLoading(false);
+    }
+  };
+
+  const exportOrdersCsv = () => {
+    const rows = visibleOrders.length ? visibleOrders : pendingOrders;
+    if (!rows.length) {
+      showToast("एक्सपोर्ट करने के लिए कोई ऑर्डर नहीं है।", "error");
+      return;
+    }
+    const header = ["order_id", "user_name", "user_email", "plan_id", "amount", "status", "utr_number", "cf_payment_id", "created_at"];
+    const csv = [header.join(",")]
+      .concat(
+        rows.map((o) =>
+          header
+            .map((h) => {
+              const v = (o as any)[h] ?? "";
+              const s = String(v).replace(/"/g, '""');
+              return /[,\n"]/.test(s) ? `"${s}"` : s;
+            })
+            .join(",")
+        )
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `disha-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("CSV डाउनलोड हो गया।", "success");
+  };
+
+  const togglePaidContent = async (table: "subjects" | "chapters" | "topics", id: string, next: boolean) => {
+    if (!isSupabaseConfigured()) return;
+    const setter =
+      table === "subjects" ? setPaidSubjects : table === "chapters" ? setPaidChapters : setPaidTopics;
+    // optimistic
+    setter((prev) => prev.map((r) => (r.id === id ? { ...r, isPremium: next } : r)));
+    const { error } = await supabase.from(table).update({ is_premium: next }).eq("id", id);
+    if (error) {
+      // rollback
+      setter((prev) => prev.map((r) => (r.id === id ? { ...r, isPremium: !next } : r)));
+      triggerHaptic("warning");
+      showToast(`Paid टॉगल विफल: ${error.message}`, "error");
+    } else {
+      triggerHaptic("success");
+      showToast(next ? "आइटम Paid में जोड़ दिया गया।" : "आइटम Free में बदल दिया गया।", "success");
     }
   };
 
@@ -336,28 +426,43 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   // Approve student UPI payment
   const handleApproveOrder = async (order: StudentOrderRecord) => {
     triggerHaptic("medium");
-    if (!window.confirm(`क्या आप ${order.user_name || order.user_email || "छात्र"} का VIP प्लान मंजूर करना चाहते हैं?`)) return;
-    const res = await approveStudentOrder(order);
-    if (res.success) {
-      triggerHaptic("success");
-      showToast("VIP पास सफलतापूर्वक सक्रिय कर दिया गया!", "success");
-      setPendingOrders((prev) => prev.filter((o) => o.order_id !== order.order_id));
-    } else {
-      triggerHaptic("warning");
-      showToast(`स्वीकृत करने में त्रुटि: ${res.error}`, "error");
-    }
+    setConfirmDialog({
+      isOpen: true,
+      title: "VIP मंजूर करें",
+      message: `क्या आप ${order.user_name || order.user_email || "छात्र"} का VIP प्लान मंजूर करना चाहते हैं?`,
+      confirmText: "मंजूर करें",
+      onConfirm: async () => {
+        setConfirmDialog((d) => ({ ...d, isOpen: false }));
+        const res = await approveStudentOrder(order);
+        if (res.success) {
+          triggerHaptic("success");
+          showToast("VIP पास सफलतापूर्वक सक्रिय कर दिया गया!", "success");
+          setPendingOrders((prev) => prev.filter((o) => o.order_id !== order.order_id));
+        } else {
+          triggerHaptic("warning");
+          showToast(`स्वीकृत करने में त्रुटि: ${res.error}`, "error");
+        }
+      },
+    });
   };
 
   // Reject student payment
   const handleRejectOrder = async (orderId: string) => {
     triggerHaptic("warning");
-    const reason = window.prompt("खारिज करने का कारण दर्ज करें (वैकल्पिक):", "अमान्य UTR या भुगतान नहीं मिला");
-    if (reason === null) return;
-    const res = await rejectStudentOrder(orderId, reason);
-    if (res.success) {
-      showToast("ऑर्डर खारिज कर दिया गया।", "error");
-      setPendingOrders((prev) => prev.filter((o) => o.order_id !== orderId));
-    }
+    setConfirmDialog({
+      isOpen: true,
+      title: "ऑर्डर खारिज करें",
+      message: "खारिज करने का कारण दर्ज करें (वैकल्पिक)",
+      confirmText: "खारिज करें",
+      onConfirm: async () => {
+        setConfirmDialog((d) => ({ ...d, isOpen: false }));
+        const res = await rejectStudentOrder(orderId, "अमान्य UTR या भुगतान नहीं मिला");
+        if (res.success) {
+          showToast("ऑर्डर खारिज कर दिया गया।", "error");
+          setPendingOrders((prev) => prev.filter((o) => o.order_id !== orderId));
+        }
+      },
+    });
   };
 
   // Manual reconciliation — backend re-verifies with Cashfree before any activation.
@@ -441,7 +546,7 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
   };
 
   const visibleOrders = pendingOrders.filter((order) => {
-    const q = orderSearch.trim().toLowerCase();
+    const q = debouncedSearch;
     if (!q) return true;
     return (
       String(order.order_id || "").toLowerCase().includes(q) ||
@@ -526,6 +631,7 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             onClick={handleResetDefaults}
             disabled={isSaving}
             title="फ़ैक्ट्री डिफ़ॉल्ट पर रीसेट करें"
+            aria-label="फ़ैक्ट्री डिफ़ॉल्ट पर रीसेट करें"
             className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white transition-all cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
@@ -637,13 +743,19 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
       </div>
 
       {/* 3. Sub-Tab Switcher */}
-      <div className="flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-fit">
+      <div
+        role="tablist"
+        aria-label="पेमेंट और VIP टैब्स"
+        className="flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-fit"
+      >
         <button
           type="button"
           onClick={() => {
             triggerHaptic("light");
             setActiveTab("paywall");
           }}
+          role="tab"
+          aria-selected={activeTab === "paywall"}
           className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
             activeTab === "paywall"
               ? "bg-[#7045D8] text-white shadow-md shadow-[#7045D8]/30"
@@ -660,6 +772,8 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             triggerHaptic("light");
             setActiveTab("plans");
           }}
+          role="tab"
+          aria-selected={activeTab === "plans"}
           className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
             activeTab === "plans"
               ? "bg-[#7045D8] text-white shadow-md shadow-[#7045D8]/30"
@@ -676,6 +790,8 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             triggerHaptic("light");
             setActiveTab("gateway");
           }}
+          role="tab"
+          aria-selected={activeTab === "gateway"}
           className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
             activeTab === "gateway"
               ? "bg-[#7045D8] text-white shadow-md shadow-[#7045D8]/30"
@@ -692,6 +808,8 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             triggerHaptic("light");
             setActiveTab("orders");
           }}
+          role="tab"
+          aria-selected={activeTab === "orders"}
           className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
             activeTab === "orders"
               ? "bg-[#7045D8] text-white shadow-md shadow-[#7045D8]/30"
@@ -1530,6 +1648,59 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
             </div>
           </div>
 
+          {/* Paid content (subjects/chapters/topics) management */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#1E2330] border border-amber-500/30 shadow-sm space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Paid (Premium) Content Management</h3>
+                <p className="text-[11px] text-slate-500">
+                  Subject / Chapter / Topic को Paid बनाएं — non-premium छात्रों को वे locked दिखेंगे।
+                </p>
+              </div>
+            </div>
+
+            {paidContentLoading ? (
+              <div className="p-6 text-center text-slate-400">
+                <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#7045D8]" />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {[
+                  { title: "Subjects", list: paidSubjects, table: "subjects" as const },
+                  { title: "Chapters", list: paidChapters, table: "chapters" as const },
+                  { title: "Topics", list: paidTopics, table: "topics" as const },
+                ].map((group) => (
+                  <div key={group.title} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <p className="text-[11px] font-black text-slate-700 dark:text-slate-200 mb-2">
+                      {group.title} ({group.list.filter((x) => x.isPremium).length} paid)
+                    </p>
+                    <div className="space-y-1 max-h-48 overflow-y-auto">
+                      {group.list.map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate text-slate-700 dark:text-slate-200">{item.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => togglePaidContent(group.table, item.id, !item.isPremium)}
+                            className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer ${
+                              item.isPremium
+                                ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                : "bg-slate-200 dark:bg-slate-700 text-slate-500"
+                            }`}
+                          >
+                            {item.isPremium ? "PAID" : "FREE"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Manual VIP grant / revoke */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#1E2330] border border-[#7045D8]/30 shadow-sm space-y-3">
             <div className="flex items-center gap-2.5">
@@ -1649,6 +1820,11 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
               />
             </div>
 
+            {lastRefreshedAt && (
+              <span className="text-[10px] text-slate-400 font-bold whitespace-nowrap">
+                अंतिम अपडेट: {lastRefreshedAt.toLocaleTimeString("hi-IN")}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1657,9 +1833,20 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
               }}
               disabled={isLoadingOrders}
               className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              aria-label="रिफ्रेश करें"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOrders ? "animate-spin" : ""}`} />
               <span>रिफ्रेश</span>
+            </button>
+            <button
+              type="button"
+              onClick={exportOrdersCsv}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              aria-label="CSV एक्सपोर्ट"
+              title="ऑर्डर्स CSV में एक्सपोर्ट करें"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>CSV</span>
             </button>
           </div>
 
@@ -1753,9 +1940,23 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-slate-400 font-bold">
-                                {order.status === "PAID" ? "पूर्ण" : "—"}
-                              </span>
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(order.order_id);
+                                    showToast("Order ID कॉपी हो गया।", "success");
+                                  }}
+                                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-[#7045D8] cursor-pointer"
+                                  aria-label="Copy Order ID"
+                                  title="Order ID कॉपी करें"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="text-[11px] text-slate-400 font-bold">
+                                  {order.status === "PAID" ? "पूर्ण" : "—"}
+                                </span>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -1855,6 +2056,15 @@ export const AdminPremiumPlansSection: React.FC<AdminPremiumPlansSectionProps> =
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDialog.isOpen}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        onConfirm={confirmDialog.onConfirm}
+        onClose={() => setConfirmDialog((d) => ({ ...d, isOpen: false }))}
+      />
     </div>
   );
 };

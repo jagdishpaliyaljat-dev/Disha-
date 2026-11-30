@@ -2771,6 +2771,8 @@ export default function App() {
               setIsPDFOpen(true);
             }}
             isAdmin={isAdmin}
+            isPremiumUser={premium.isPremium}
+            onOpenPremium={() => setIsPremiumModalOpen(true)}
             onEditTopic={(topic: Topic) => handleEditTopic(topic)}
             onBack={() => {
               // Hierarchical state-aware back navigation

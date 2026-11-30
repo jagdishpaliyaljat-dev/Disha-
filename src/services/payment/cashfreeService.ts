@@ -129,23 +129,20 @@ export function openCashfreeHostedCheckout(paymentSessionId: string, mode: "prod
 
 export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
   if (!url) return;
-  try {
-    if (Capacitor.isNativePlatform()) {
-      await Promise.race([
-        Browser.open({ url, toolbarColor: "#7045D8" }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000)),
-      ]);
-      return;
-    }
-  } catch (err) {
-    console.warn("[Cashfree] Browser.open failed or timed out:", err);
-  }
-  if (typeof window !== "undefined") {
+  if (Capacitor.isNativePlatform()) {
+    // Always use Browser plugin (Chrome Custom Tabs) on Android — never window.location.href
+    // which opens inside the WebView with https://localhost/ origin that Cashfree rejects.
     try {
-      window.open(url, "_system") || window.open(url, "_blank");
-    } catch {
-      window.location.href = url;
+      await Browser.open({ url, toolbarColor: "#7045D8" });
+    } catch (err) {
+      console.warn("[Cashfree] Browser.open failed, trying window.open _system:", err);
+      if (typeof window !== "undefined") {
+        window.open(url, "_system");
+      }
     }
+  } else if (typeof window !== "undefined") {
+    // Web mode: open in new tab
+    window.open(url, "_blank") || (window.location.href = url);
   }
 }
 
@@ -270,35 +267,28 @@ export async function initiateCashfreePayment(
 
     console.log("[Cashfree] Opening website checkout page:", bridgeUrl);
 
+    // Open bridge URL — MUST use Chrome Custom Tabs (Browser.open) on Android.
+    // window.location.href is FORBIDDEN here: it opens inside the WebView which
+    // has https://localhost/ origin, causing "Broken Link! https://localhost/ is
+    // not enabled or approved" from Cashfree. Chrome Custom Tabs use the real
+    // disha-2020.vercel.app domain which is whitelisted.
     try {
       if (Capacitor.isNativePlatform()) {
-        try {
-          await Promise.race([
-            Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Browser open timeout")), 2000)),
-          ]);
-        } catch (bErr) {
-          console.warn("[Cashfree] Browser.open failed or timed out, using fallback window.open:", bErr);
-          if (typeof window !== "undefined") {
-            try {
-              window.open(bridgeUrl, "_system") || window.open(bridgeUrl, "_blank");
-            } catch {
-              window.location.href = bridgeUrl;
-            }
-          }
-        }
+        // No timeout race — let Browser.open run. Chrome Custom Tabs opens async
+        // in background; the promise resolves when the tab is dismissed, not when
+        // it opens. A 2s race was causing false-timeouts and triggering the
+        // window.location.href fallback (which breaks Cashfree).
+        await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
       } else if (typeof window !== "undefined") {
-        window.location.href = bridgeUrl;
+        // Web mode only — safe to use location.href since origin is real HTTPS.
+        window.open(bridgeUrl, "_blank") || (window.location.href = bridgeUrl);
       }
       return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     } catch (openErr: any) {
-      console.warn("[Cashfree] Error opening checkout page:", openErr);
+      console.warn("[Cashfree] Browser.open failed, trying _system fallback:", openErr);
+      // Last resort: _system asks Android OS to open URL in default browser
       if (typeof window !== "undefined") {
-        try {
-          window.open(bridgeUrl, "_system") || window.open(bridgeUrl, "_blank");
-        } catch {
-          window.location.href = bridgeUrl;
-        }
+        window.open(bridgeUrl, "_system");
       }
       return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     }
