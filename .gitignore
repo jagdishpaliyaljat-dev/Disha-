@@ -4,6 +4,7 @@ dist
 .env*
 !.env.example
 .cashfree-production.env
+.cashfree-test.env
 *.local
 .agent
 .agents
