@@ -65,8 +65,8 @@ export const ToastNotificationContainer: React.FC<ToastNotificationProps> = ({
     const now = Date.now();
     const lastTimestamp = recentFingerprintsRef.current.get(fingerprint);
 
-    // Suppress duplicates emitted within 1800ms
-    if (lastTimestamp && now - lastTimestamp < 1800) {
+    // Suppress duplicates emitted within 5000ms
+    if (lastTimestamp && now - lastTimestamp < 5000) {
       return;
     }
     recentFingerprintsRef.current.set(fingerprint, now);
@@ -185,13 +185,15 @@ interface ItemProps {
 const CompactToastItem: React.FC<ItemProps> = ({ toast, onDismiss }) => {
   // Required: Auto-dismiss 2s for success/info/delete/add/update, 4s for error
   const duration = toast.duration || (toast.type === "error" ? 4000 : 2000);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      onDismiss(toast.id);
+      onDismissRef.current(toast.id);
     }, duration);
     return () => clearTimeout(timer);
-  }, [toast.id, duration, onDismiss]);
+  }, [toast.id, duration]);
 
   const isDelete = toast.type === "delete";
   const isError = toast.type === "error";

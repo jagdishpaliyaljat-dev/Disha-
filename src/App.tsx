@@ -1954,6 +1954,8 @@ export default function App() {
     const currentUserId = userProfile.id;
     let channel: any = null;
     let isDisposed = false;
+    let lastKnownRole = userProfile?.role;
+    let promotionToastShown = lastKnownRole === "admin";
 
     import('./lib/supabase').then(({ supabase, isSupabaseConfigured }) => {
       if (isDisposed || !isSupabaseConfigured() || !supabase) return;
@@ -1967,6 +1969,9 @@ export default function App() {
           const { isSuperAdmin, saveUserProfile: saveProfile } = await import('./utils/userProfileStorage');
           const isSuper = isSuperAdmin(remote.email) || isSuperAdmin(remote.id);
           const authoritativeRole = (isSuper || remote.role === "admin") ? "admin" : "student";
+
+          const wasAdmin = lastKnownRole === "admin";
+          lastKnownRole = authoritativeRole;
 
           setUserProfile((prev) => {
             if (!prev) return null;
@@ -1986,7 +1991,8 @@ export default function App() {
             return updated;
           });
 
-          if (authoritativeRole === "admin" && userProfile.role !== "admin") {
+          if (authoritativeRole === "admin" && !wasAdmin && !promotionToastShown) {
+            promotionToastShown = true;
             try {
               const { showAdminToast } = await import('./utils/adminToast');
               showAdminToast("Congratulations! You have been granted Admin privileges. Admin Panel is now active.", "success");
