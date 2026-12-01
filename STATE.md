@@ -58,6 +58,9 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 | SP-3 | [BUILDER] Edge Functions (create-cashfree-order, verify-cashfree-order, cashfree-webhook) repaired for dynamic plans, pending reuse, full subscription payload & refund revocation | Payments Agent | DONE | Verified |
 | SP-4 | [BUILDER] Frontend Single Source of Truth: SubscriptionContext, usePremium shared state & expiry guard, bidirectional Matrix<->FreePlan Supabase sync, App.tsx isAuthReady payment return & PremiumUpgradeModal/PlanOverviewTab diagnostics | Builder Agent | DONE | Verified |
 | SP-5 | [REVIEWER] Monetization E2E repair suite (tests/monetization-e2e-repair.test.ts 6/6, total 83/83 across 6 monetization/plan suites) & Vite build verified | Reviewer Agent | DONE | Verified |
+| AU-1 | [AUDIT] Full 15-Phase Application Audit (Frontend, 7-Pillar Admin, Supabase DB/RLS/13 Edge Functions, Android/PWA, Exam Engine, Security) | Principal Architect + Subagents | DONE | Verified |
+| AU-2 | [BUILDER] Fixed Free/Premium plan sync, PDF gates, Free Plan UI/SQL 42804, Toast loop, Usage Limits, `DishaAITutorModal`, `MCQSessionModal` Option E, `FullExamModal` timer/back guard, DOMPurify XSS, `window.open` `noopener`, Edge Function tolerance/whitelist & reconciled 22 stale DB profiles | Builder Agent | DONE | Pending Re-Reviewer |
+| AU-3 | [DOCS] Created `BUG_REGISTER.md`, `AUDIT_REPORT.md`, `TEST_REPORT.md`, `RELEASE_READINESS.md` | Principal Architect | DONE | Verified |
 
 ## Decisions
 - 2026-12-01: Audited and reused `app_settings`, `feature_access`, `profiles`, `orders`, `user_subscriptions`, `subscription_audit_logs`, `quiz_attempts`, `attempts`, `bookmarks`, `question_reports`, `contact_messages`, `user_direct_notifications`, and `smartNotificationService` without creating duplicate student or config tables.

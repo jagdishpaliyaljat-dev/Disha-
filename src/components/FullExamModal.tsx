@@ -187,26 +187,51 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
     };
   }, []);
 
-  // Countdown Timer Hook
+  // Timestamp-based Countdown Timer Hook (drift-free on Android background/resume)
   useEffect(() => {
     if (screen !== "active-exam") {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       return;
     }
 
-    timerIntervalRef.current = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-          handleTimeExpired();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const examEndMs = Date.now() + remainingSeconds * 1000;
+    const syncRemaining = () => {
+      const next = Math.max(0, Math.ceil((examEndMs - Date.now()) / 1000));
+      setRemainingSeconds(next);
+      if (next <= 0) {
+        if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+        handleTimeExpired();
+      }
+    };
+
+    timerIntervalRef.current = setInterval(syncRemaining, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncRemaining();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [screen]);
+
+  // Active exam back-button & accidental tab-close protection
+  useEffect(() => {
+    if (screen !== "active-exam") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onHardwareBack = (e: Event) => {
+      e.preventDefault();
+      setExitWarningModal(true);
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("disha:sessionHardwareBack", onHardwareBack);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("disha:sessionHardwareBack", onHardwareBack);
     };
   }, [screen]);
 

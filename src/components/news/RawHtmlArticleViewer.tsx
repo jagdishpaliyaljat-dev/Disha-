@@ -213,18 +213,24 @@ export const RawHtmlArticleViewer: React.FC<RawHtmlArticleViewerProps> = ({
                 current.classList.add("is-open");
               }
 
+              const safeQuestionText = question
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+              const safeAnswerHtml = DOMPurify.sanitize(answerHtml);
               current.innerHTML = `
                 <button type="button" class="rx-faq-header" aria-expanded="${faqIndex === 1 ? "true" : "false"}">
                   <span class="rx-faq-header-left">
                     <span class="rx-faq-badge">Q${faqIndex}</span>
-                    <span class="rx-faq-q-text">${question}</span>
+                    <span class="rx-faq-q-text">${safeQuestionText}</span>
                   </span>
                   <svg class="rx-faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </button>
                 <div class="rx-faq-body">
-                  ${answerHtml}
+                  ${safeAnswerHtml}
                 </div>
               `;
 

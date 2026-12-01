@@ -1220,9 +1220,10 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
       setSessionResults((prev) => ({ ...prev, [currentQuestion.id]: currentResults[currentQuestion.id] }));
     }
 
-    const totalAttempted = Object.keys(currentResults).length;
-    const totalCorrect = Object.values(currentResults).filter((r) => r.isCorrect).length;
-    const totalWrong = totalAttempted - totalCorrect;
+    const resultEntries = Object.values(currentResults);
+    const totalAttempted = resultEntries.filter((r) => r.selectedIndex !== 4).length;
+    const totalCorrect = resultEntries.filter((r) => r.isCorrect).length;
+    const totalWrong = resultEntries.filter((r) => !r.isCorrect && r.selectedIndex !== 4).length;
     const totalSkipped = Math.max(0, questions.length - totalAttempted);
     const sessionAccuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 

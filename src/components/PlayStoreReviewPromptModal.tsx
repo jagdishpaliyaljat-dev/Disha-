@@ -39,10 +39,10 @@ export const PlayStoreReviewPromptModal: React.FC<PlayStoreReviewPromptModalProp
     try {
       window.location.href = playStoreUrl;
       setTimeout(() => {
-        window.open(webFallbackUrl, "_blank");
+        window.open(webFallbackUrl, "_blank", "noopener,noreferrer");
       }, 500);
     } catch {
-      window.open(webFallbackUrl, "_blank");
+      window.open(webFallbackUrl, "_blank", "noopener,noreferrer");
     }
 
     onClose();

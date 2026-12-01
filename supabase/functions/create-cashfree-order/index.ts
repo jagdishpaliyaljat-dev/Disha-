@@ -359,7 +359,10 @@ Deno.serve(async (req: Request) => {
       if (!couponErr && couponRes?.valid === true) {
         couponCode = couponRes.code;
         discountAmount = Number(couponRes.discount_amount) || 0;
-        plan.amount = Number(couponRes.final_amount) || plan.amount;
+        const parsedFinal = Number(couponRes.final_amount);
+        if (couponRes.final_amount !== undefined && couponRes.final_amount !== null && Number.isFinite(parsedFinal) && parsedFinal >= 0) {
+          plan.amount = parsedFinal;
+        }
       }
     }
 

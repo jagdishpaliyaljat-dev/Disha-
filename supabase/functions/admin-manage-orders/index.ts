@@ -633,13 +633,32 @@ Deno.serve(async (req: Request) => {
 
     if (action === "update_coupon") {
       const id = String(body?.id || "").trim();
-      const updates = body?.updates || {};
+      const rawUpdates = body?.updates && typeof body.updates === "object" ? body.updates : {};
       if (!id) return json({ error: "Coupon ID is required" }, 400);
+
+      const allowedKeys = new Set([
+        "code",
+        "discount_type",
+        "discount_value",
+        "max_discount_amount",
+        "min_order_amount",
+        "usage_limit",
+        "user_limit",
+        "valid_from",
+        "valid_until",
+        "is_active",
+        "applicable_plans",
+        "description",
+      ]);
+      const sanitizedUpdates: Record<string, any> = {};
+      for (const [k, v] of Object.entries(rawUpdates)) {
+        if (allowedKeys.has(k)) sanitizedUpdates[k] = v;
+      }
 
       const { data, error } = await supabaseAdmin
         .from("coupons")
         .update({
-          ...updates,
+          ...sanitizedUpdates,
           updated_at: new Date().toISOString(),
         })
         .eq("id", id)

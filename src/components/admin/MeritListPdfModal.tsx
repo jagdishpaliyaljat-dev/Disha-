@@ -86,7 +86,7 @@ export const MeritListPdfModal: React.FC<MeritListPdfModalProps> = ({
 
   const handleWhatsAppShare = () => {
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(sharePostText)}`;
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleGeneratePdf = () => {

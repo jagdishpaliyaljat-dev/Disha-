@@ -161,9 +161,16 @@ Deno.serve(async (req: Request) => {
       }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
     }
 
-    // ---- 5. Amount reconciliation ----
+    // ---- 5. Amount & currency reconciliation (zero tolerance for <= ₹1 trial plans) ----
     const paidAmount = Number(cfOrder.order_amount);
-    if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(localOrder.amount)) > 1) {
+    const expectedOrderAmount = Number(localOrder.amount);
+    const maxTolerance = expectedOrderAmount <= 1 ? 0 : 1;
+    if (
+      !Number.isFinite(paidAmount) ||
+      !Number.isFinite(expectedOrderAmount) ||
+      Math.abs(paidAmount - expectedOrderAmount) > maxTolerance ||
+      (cfOrder.order_currency && cfOrder.order_currency !== "INR")
+    ) {
       console.error("[verify-cashfree-order] Amount mismatch for order:", orderId);
       return new Response(JSON.stringify({ error: "Payment amount does not match this order." }), {
         status: 409,

@@ -551,7 +551,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic("light");
-                window.open("https://t.me/disha2020_official", "_blank");
+                window.open("https://t.me/disha2020_official", "_blank", "noopener,noreferrer");
               }}
               className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >

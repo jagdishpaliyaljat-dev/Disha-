@@ -1,24 +1,24 @@
+import DOMPurify from "dompurify";
+
 /**
  * Utility for client-side SVG validation and security sanitization.
  */
 export function sanitizeSvgContent(svgText: string): string {
   if (!svgText) return "";
 
+  if (typeof window !== "undefined" && typeof DOMPurify?.sanitize === "function") {
+    return DOMPurify.sanitize(svgText.trim(), {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ["script", "foreignobject", "iframe", "object", "embed"],
+    });
+  }
+
   let clean = svgText.trim();
-
-  // Strip script tags
   clean = clean.replace(/<script[\s\S]*?<\/script>/gi, "");
-
-  // Strip foreignObject tags which can embed HTML
   clean = clean.replace(/<foreignobject[\s\S]*?<\/foreignobject>/gi, "");
-
-  // Strip inline event attributes (e.g. onload, onerror, onclick)
   clean = clean.replace(/\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, "");
-
-  // Replace dangerous javascript: URLs in href/xlink:href
   clean = clean.replace(/href\s*=\s*["']?\s*javascript:[^"'>\s]+/gi, 'href="#"');
   clean = clean.replace(/xlink:href\s*=\s*["']?\s*javascript:[^"'>\s]+/gi, 'xlink:href="#"');
-
   return clean;
 }
 

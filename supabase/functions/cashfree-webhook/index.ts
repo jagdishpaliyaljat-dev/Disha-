@@ -441,15 +441,17 @@ Deno.serve(async (req: Request) => {
       const refundStatus = String(refundData.refund_status || payload.data?.refund_status || "SUCCESS").toUpperCase();
 
       if (rfdOrderId && refundId) {
-        await supabaseAdmin
-          .from("payment_refunds")
-          .update({
-            status: refundStatus === "SUCCESS" ? "SUCCESS" : refundStatus === "FAILED" ? "FAILED" : "PENDING",
-            gateway_response: payload,
-            processed_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .or(`cf_refund_id.eq.${refundId},refund_id.eq.${refundId}`);
+        if (refundId && /^[A-Za-z0-9_-]{3,80}$/.test(String(refundId))) {
+          await supabaseAdmin
+            .from("payment_refunds")
+            .update({
+              status: refundStatus === "SUCCESS" ? "SUCCESS" : refundStatus === "FAILED" ? "FAILED" : "PENDING",
+              gateway_response: payload,
+              processed_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .or(`cf_refund_id.eq.${refundId},refund_id.eq.${refundId}`);
+        }
 
         if (refundStatus === "SUCCESS") {
           await supabaseAdmin
