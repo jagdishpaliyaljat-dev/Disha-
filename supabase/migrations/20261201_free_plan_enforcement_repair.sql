@@ -286,7 +286,7 @@ BEGIN
     'status', CASE WHEN p_publish THEN 'published' ELSE 'draft' END,
     'updatedAt', now(),
     'updatedBy', v_admin_email,
-    'lastPublishedAt', CASE WHEN p_publish THEN now() ELSE (p_config -> 'lastPublishedAt') END
+    'lastPublishedAt', CASE WHEN p_publish THEN to_jsonb(now()) ELSE (p_config -> 'lastPublishedAt') END
   );
 
   IF p_publish THEN

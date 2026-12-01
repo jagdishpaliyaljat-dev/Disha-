@@ -300,6 +300,20 @@ export default function App() {
 
   const [userProfile, setUserProfile] = React.useState<UserProfile | null>(() => loadUserProfile());
   const premium = usePremium(userProfile);
+  const [, setConfigSyncTick] = React.useState(0);
+
+  // Force immediate UI re-evaluation when Admin updates Free Plan or Feature Matrix
+  React.useEffect(() => {
+    const bump = () => setConfigSyncTick((t) => t + 1);
+    window.addEventListener('disha_features_updated', bump);
+    window.addEventListener('disha_free_config_updated', bump);
+    window.addEventListener('disha_plans_updated', bump);
+    return () => {
+      window.removeEventListener('disha_features_updated', bump);
+      window.removeEventListener('disha_free_config_updated', bump);
+      window.removeEventListener('disha_plans_updated', bump);
+    };
+  }, []);
 
   // Keep userProfile state synchronized with authoritative subscription state
   React.useEffect(() => {

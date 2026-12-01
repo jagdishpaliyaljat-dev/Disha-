@@ -52,6 +52,7 @@ export const ALL_DISHA_FEATURE_OPTIONS = [
   { key: "state_merit_rank", label: "All-Rajasthan मेरिट रैंकिंग" },
   { key: "pdf_export", label: "PDF टेस्ट पेपर डाउनलोड" },
   { key: "ad_free", label: "विज्ञापन-मुक्त अनुभव" },
+  { key: "ai_tutor", label: "दिशा AI ट्यूटर (24x7 डाउट सॉल्वर)" },
 ];
 
 export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
