@@ -312,12 +312,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       ───────────────────────────────────────────────────────────── */}
       <main className="px-4 sm:px-6 pt-4 space-y-5 max-w-2xl mx-auto w-full">
         {/* HERO ASPIRANT IDENTITY CARD */}
-        <section className="bg-white dark:bg-[#1B1536] p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs relative overflow-hidden">
-          <div className="flex items-start gap-4">
+        <section className="bg-white dark:bg-[#1B1536] p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs relative overflow-hidden">
+          <div className="flex items-start gap-3">
             {/* Avatar with Disha Royal Ring */}
             <div className="relative shrink-0">
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl p-0.5 bg-gradient-to-tr from-[#7045D8] via-[#5B32BF] to-[#A78BFA] shadow-xs">
-                <div className="w-full h-full rounded-[14px] overflow-hidden bg-slate-100 dark:bg-[#130E26] flex items-center justify-center">
+              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl p-0.5 bg-gradient-to-tr from-[#7045D8] via-[#5B32BF] to-[#A78BFA] shadow-xs">
+                <div className="w-full h-full rounded-[10px] overflow-hidden bg-slate-100 dark:bg-[#130E26] flex items-center justify-center">
                   <UserAvatar
                     name={userName}
                     photoURL={activeProfile?.photoURL}
@@ -335,17 +335,17 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   triggerHaptic("light");
                   setShowSettingsModal(true);
                 }}
-                className="absolute -bottom-1 -right-1 w-7 h-7 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
                 aria-label="Edit Profile & Settings"
               >
-                <Edit2 size={12} />
+                <Edit2 size={11} />
               </button>
             </div>
 
             {/* Profile Info */}
-            <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-50 tracking-tight truncate leading-tight">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-50 tracking-tight truncate leading-tight">
                   {userName}
                 </h2>
                 {isAdmin ? (
@@ -373,16 +373,16 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               )}
 
               {/* Target Exam Chip */}
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E] text-xs font-semibold text-[#7045D8] dark:text-[#A78BFA] max-w-full">
-                <Target size={12} className="text-[#7045D8] shrink-0" />
+              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E] text-[11px] font-semibold text-[#7045D8] dark:text-[#A78BFA] max-w-full">
+                <Target size={11} className="text-[#7045D8] shrink-0" />
                 <span className="truncate">{activeProfile?.targetExam || "RPSC RAS Pre"}</span>
               </div>
             </div>
           </div>
 
           {/* Level & XP Mini Bar */}
-          <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-[#31275E]/60">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-[#31275E]/60">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
               <span className="flex items-center gap-1.5">
                 <Zap size={12} className="text-amber-500" />
                 Level {currentLevel} Aspirant
@@ -401,7 +401,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           {/* Guest Mode Sign-In Banner */}
           {!isAuthenticated && (
-            <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-[#31275E]/60 flex items-center justify-between gap-3">
+            <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-[#31275E]/60 flex items-center justify-between gap-3">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Sign in to sync your bookmarks, streaks &amp; live ranks.
               </p>
