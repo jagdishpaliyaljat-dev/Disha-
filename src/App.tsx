@@ -55,8 +55,8 @@ import { AdminErrorBoundary } from './components/admin/AdminErrorBoundary';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { OverlayErrorBoundary } from './components/OverlayErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
-import { CheckoutBridgeView } from './components/payment/CheckoutBridgeView';
-import { PaymentReturnView } from './components/payment/PaymentReturnView';
+const CheckoutBridgeView = safeLazy<typeof import('./components/payment/CheckoutBridgeView').CheckoutBridgeView>(() => import('./components/payment/CheckoutBridgeView').then((m) => ({ default: m.CheckoutBridgeView })), 'CheckoutBridgeView');
+const PaymentReturnView = safeLazy<typeof import('./components/payment/PaymentReturnView').PaymentReturnView>(() => import('./components/payment/PaymentReturnView').then((m) => ({ default: m.PaymentReturnView })), 'PaymentReturnView');
 import { useNavigation } from './hooks/useNavigation';
 import { useCurriculumManager } from './hooks/useCurriculumManager';
 import { useAppFeatures } from './utils/featureControlService';
@@ -303,13 +303,30 @@ export default function App() {
   const premium = usePremium(userProfile);
   const [, setConfigSyncTick] = React.useState(0);
 
-  // Force immediate UI re-evaluation when Admin updates Free Plan or Feature Matrix
+  // Force immediate UI re-evaluation when Admin updates Free Plan or Feature Matrix (debounced & deduplicated)
   React.useEffect(() => {
-    const bump = () => setConfigSyncTick((t) => t + 1);
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const lastPayloads: Record<string, string> = {};
+    const bump = (e: Event) => {
+      const custom = e as CustomEvent;
+      let sig = "";
+      try {
+        sig = custom?.detail !== undefined ? JSON.stringify(custom.detail) : "";
+      } catch {
+        sig = String(Date.now());
+      }
+      if (sig && lastPayloads[e.type] === sig) return;
+      if (sig) lastPayloads[e.type] = sig;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        setConfigSyncTick((t) => t + 1);
+      }, 200);
+    };
     window.addEventListener('disha_features_updated', bump);
     window.addEventListener('disha_free_config_updated', bump);
     window.addEventListener('disha_plans_updated', bump);
     return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
       window.removeEventListener('disha_features_updated', bump);
       window.removeEventListener('disha_free_config_updated', bump);
       window.removeEventListener('disha_plans_updated', bump);
@@ -626,23 +643,28 @@ export default function App() {
     }
   }, [activeTab, notifications, syncAllNotifications]);
 
-  // Periodic background heartbeat (30s fallback when Realtime is unavailable)
+  // Periodic background heartbeat (2m fallback when Realtime is unavailable; skips when hidden)
   React.useEffect(() => {
     const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       syncAllNotifications();
       if (typeof navigator === "undefined" || navigator.onLine !== false) {
         import("./services/payment/entitlementEngine")
           .then(({ refreshUserEntitlements }) => refreshUserEntitlements().catch(() => {}))
           .catch(() => {});
       }
-    }, 30000);
+    }, 120000);
     return () => clearInterval(timer);
   }, [syncAllNotifications]);
 
-  // Re-sync on app foreground / focus resume & trigger App Open Ad if eligible
+  // Re-sync on app foreground / focus resume (15s cooldown to prevent focus+visibilitychange double-fire lag)
+  const lastForegroundSyncRef = React.useRef<number>(0);
   React.useEffect(() => {
     const handleForeground = () => {
       if (document.visibilityState === "visible") {
+        const now = Date.now();
+        if (now - lastForegroundSyncRef.current < 15000) return;
+        lastForegroundSyncRef.current = now;
         syncAllNotifications();
         import("./services/payment/entitlementEngine")
           .then(({ refreshUserEntitlements }) => refreshUserEntitlements().catch(() => {}))

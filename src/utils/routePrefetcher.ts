@@ -11,15 +11,11 @@ export function prefetchCoreRoutes(): void {
   prefetchScheduled = true;
 
   const runPrefetch = () => {
-    // Stagger module imports using micro-delays to guarantee zero frame drops
+    // Stagger core tab imports gently during idle time to avoid Android WebView JS parse lag
     const tasks: Array<() => Promise<any>> = [
       () => import("../components/TopicsTab"),
       () => import("../components/LiveTestsTab"),
       () => import("../components/PYQVaultTab"),
-      () => import("../components/ProfileTab"),
-      () => import("../components/MCQSessionModal"),
-      () => import("../components/ChapterDetailView"),
-      () => import("../components/FullExamModal"),
     ];
 
     let current = 0;
@@ -32,7 +28,7 @@ export function prefetchCoreRoutes(): void {
         })
         .finally(() => {
           if (typeof window !== "undefined") {
-            window.setTimeout(executeNext, 300);
+            window.setTimeout(executeNext, 1000);
           }
         });
     };
@@ -40,10 +36,10 @@ export function prefetchCoreRoutes(): void {
     executeNext();
   };
 
-  // Schedule during browser idle time or fallback after initial render
+  // Schedule during browser idle time or fallback well after initial render
   if (typeof (window as any).requestIdleCallback === "function") {
-    (window as any).requestIdleCallback(runPrefetch, { timeout: 3500 });
+    (window as any).requestIdleCallback(runPrefetch, { timeout: 5000 });
   } else {
-    setTimeout(runPrefetch, 1800);
+    setTimeout(runPrefetch, 3500);
   }
 }
