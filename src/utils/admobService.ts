@@ -295,6 +295,7 @@ function incrementDailyAdCount(format: AdFormat): void {
 export function isUserExemptFromAds(isProOrVipUser: boolean, config: AdMobConfig = currentConfig): boolean {
   if (config.emergencyKillSwitch) return true;
   if (!config.enabled) return true;
+  if (config.targetAudience === 'all') return false;
   if (config.premiumUsersExempt && isProOrVipUser) return true;
   if (config.targetAudience === 'free_only' && isProOrVipUser) return true;
   return false;
@@ -383,21 +384,33 @@ export function getEffectiveAdUnitId(
   format: AdFormat,
   config: AdMobConfig = currentConfig
 ): string {
-  const isIos = Capacitor.getPlatform() === 'ios';
+  const isIos = typeof Capacitor?.getPlatform === 'function' && Capacitor.getPlatform() === 'ios';
 
   if (config.testMode) {
     return isIos ? GOOGLE_TEST_AD_UNITS.ios[format] : GOOGLE_TEST_AD_UNITS.android[format];
   }
 
+  const legacyUnitId =
+    format === 'appOpen'
+      ? config.appOpen?.adUnitId
+      : format === 'native'
+        ? config.nativeInFeed?.adUnitId
+        : (config as any)[format]?.adUnitId;
+
   const platformUnits = isIos ? config.adUnits?.ios : config.adUnits?.android;
-  if (platformUnits && platformUnits[format]) {
-    return platformUnits[format];
+  const platformUnitId = platformUnits?.[format];
+  const testUnitId = isIos ? GOOGLE_TEST_AD_UNITS.ios[format] : GOOGLE_TEST_AD_UNITS.android[format];
+
+  // Prefer legacy format-level custom adUnitId when platformUnits still holds the default Google test ID
+  if (legacyUnitId && (!platformUnitId || platformUnitId === testUnitId)) {
+    return legacyUnitId;
   }
 
-  // Fallback to legacy single fields or test IDs
-  if (format === 'appOpen') return config.appOpen?.adUnitId || GOOGLE_TEST_AD_UNITS.appOpen;
-  if (format === 'native') return config.nativeInFeed?.adUnitId || GOOGLE_TEST_AD_UNITS.native;
-  return config[format]?.adUnitId || GOOGLE_TEST_AD_UNITS[format];
+  if (platformUnitId) {
+    return platformUnitId;
+  }
+
+  return testUnitId || GOOGLE_TEST_AD_UNITS[format];
 }
 
 /**
@@ -407,9 +420,14 @@ export function checkCanShowAppOpen(
   lastAppOpenTime: number = lastAppOpenShownAt,
   config: AdMobConfig = currentConfig
 ): boolean {
-  if (config.emergencyKillSwitch || !config.enabled || !config.formats?.appOpen?.enabled) return false;
+  const legacyAppOpen = (config as any).appOpen;
+  const appOpenEnabled =
+    legacyAppOpen?.enabled !== undefined
+      ? Boolean(legacyAppOpen.enabled)
+      : Boolean(config.formats?.appOpen?.enabled);
+  if (config.emergencyKillSwitch || !config.enabled || !appOpenEnabled) return false;
   if (lastAppOpenTime === 0) return true;
-  const cooldownHours = config.frequencyControl?.appOpenCooldownHours || config.appOpen?.cooldownHours || 4;
+  const cooldownHours = legacyAppOpen?.cooldownHours ?? config.frequencyControl?.appOpenCooldownHours ?? 4;
   const cooldownMs = cooldownHours * 60 * 60 * 1000;
   return Date.now() - lastAppOpenTime >= cooldownMs;
 }
@@ -422,12 +440,17 @@ export function checkCanShowInterstitial(
   lastAdTimestamp: number,
   config: AdMobConfig = currentConfig
 ): boolean {
-  if (config.emergencyKillSwitch || !config.enabled || !config.formats?.interstitial?.enabled) return false;
+  const legacyInterstitial = (config as any).interstitial;
+  const interstitialEnabled =
+    legacyInterstitial?.enabled !== undefined
+      ? Boolean(legacyInterstitial.enabled)
+      : Boolean(config.formats?.interstitial?.enabled);
+  if (config.emergencyKillSwitch || !config.enabled || !interstitialEnabled) return false;
 
-  const freq = config.frequencyControl?.quizzesPerInterstitial || config.interstitial?.frequencyEveryNQuizzes || 2;
+  const freq = legacyInterstitial?.frequencyEveryNQuizzes ?? config.frequencyControl?.quizzesPerInterstitial ?? 2;
   if (quizCounter % freq !== 0) return false;
 
-  const minInterval = config.frequencyControl?.minInterstitialIntervalSeconds || config.interstitial?.cooldownSeconds || 180;
+  const minInterval = legacyInterstitial?.cooldownSeconds ?? config.frequencyControl?.minInterstitialIntervalSeconds ?? 180;
   const elapsedSeconds = (Date.now() - lastAdTimestamp) / 1000;
   return elapsedSeconds >= minInterval;
 }

@@ -165,8 +165,8 @@ CREATE POLICY "Admins can view all reward logs"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role = 'admin' OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role = 'admin' OR staff_role = 'super_admin')
     )
   );
 
@@ -185,8 +185,8 @@ CREATE POLICY "Admins can manage daily metrics"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role = 'admin' OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role = 'admin' OR staff_role = 'super_admin')
     )
   );
 
@@ -212,8 +212,8 @@ BEGIN
   IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
     -- Check if admin
     IF NOT EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role = 'admin' OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role = 'admin' OR staff_role = 'super_admin')
     ) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Unauthorized reward claim');
     END IF;
@@ -303,8 +303,8 @@ BEGIN
   -- Verify caller has admin role
   IF auth.uid() IS NOT NULL THEN
     IF NOT EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role = 'admin' OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role = 'admin' OR staff_role = 'super_admin')
     ) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Admin role required');
     END IF;
