@@ -560,7 +560,7 @@ export function canAccess(
         const burstOn = Boolean(gCfg?.enableBurstProtection);
         const cap = Number(gCfg?.maxDailyQuestions);
         if (burstOn && Number.isFinite(cap) && cap > 0) {
-          const usedGlobalToday = getLocalUsage(featureKey).daily;
+          const usedGlobalToday = getLocalFeatureUsage(featureKey);
           if (usedGlobalToday >= cap) {
             return {
               allowed: false,

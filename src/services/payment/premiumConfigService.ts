@@ -324,18 +324,20 @@ export async function saveMonetizationConfigToCloud(
  * Get synchronously cached plans
  */
 function mapSubscriptionRowToAdminPlan(row: any): AdminPremiumPlan {
+  const days = Number(row.durationDays ?? row.duration_days ?? 30);
   return {
     id: row.id,
     name: row.name,
     hindiName: row.hindiName || row.hindi_name || row.name,
     amount: Number(row.amount),
     originalAmount: row.originalAmount !== undefined ? Number(row.originalAmount) : (row.original_amount !== undefined ? Number(row.original_amount) : undefined),
-    durationDays: Number(row.durationDays ?? row.duration_days ?? 30),
+    durationDays: days,
+    duration: row.duration || (days >= 3650 ? "Lifetime" : `${days} Days`),
     isAutoPay: Boolean(row.isAutoPay ?? row.is_autopay),
     isPopular: Boolean(row.isPopular ?? row.is_popular),
     enabled: row.isActive !== undefined ? (Boolean(row.isActive) && !row.isArchived) : (row.is_active !== undefined ? (Boolean(row.is_active) && !row.is_archived) : row.enabled !== false),
     tag: row.tag || undefined,
-    benefits: Array.isArray(row.benefits) ? row.benefits : [],
+    features: Array.isArray(row.features) ? row.features : (Array.isArray(row.benefits) ? row.benefits : []),
   };
 }
 

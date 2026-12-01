@@ -133,12 +133,21 @@ Deno.serve(async (req: Request) => {
       if (!authSuccess) {
         return json({ success: false, status: authStatus || "PENDING", message: "Mandate not authorised yet." }, 200, cors);
       }
-      const authAmount = Number(cfSub.authorization_details?.authorization_amount ?? 1);
+      const rawAuthAmt = cfSub.authorization_details?.authorization_amount;
+      const authAmount = rawAuthAmt !== undefined && rawAuthAmt !== null ? Number(rawAuthAmt) : NaN;
       const { data: order } = await supabaseAdmin
         .from("orders")
         .select("order_id, status, amount, plan_id")
         .eq("order_id", sub.order_id)
         .maybeSingle();
+
+      if (order && Number.isFinite(Number(order.amount))) {
+        const expectedAmt = Number(order.amount);
+        const maxTol = expectedAmt <= 1 ? 0 : 1;
+        if (!Number.isFinite(authAmount) || Math.abs(authAmount - expectedAmt) > maxTol) {
+          return json({ error: "Authorization amount mismatch with order." }, 409, cors);
+        }
+      }
 
       if (order?.status === "PENDING" || order?.status === "PENDING_VERIFICATION") {
         const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
@@ -147,7 +156,7 @@ Deno.serve(async (req: Request) => {
           p_plan_id: sub.plan_id,
           p_cf_payment_id: String(cfSub.authorization_details?.payment_id || "") || null,
           p_payment_method: String(cfSub.authorization_details?.payment_group || "UPI_AUTOPAY"),
-          p_paid_amount: authAmount,
+          p_paid_amount: Number.isFinite(authAmount) ? authAmount : Number(order.amount),
         });
         if (rpcErr) {
           console.error("[cashfree-subscription] activation failed:", subscriptionId, rpcErr.message);

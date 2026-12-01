@@ -112,11 +112,12 @@ function normalizePaidPlans(raw: Array<AdminPremiumPlan | SubscriptionPlan | any
       amount: Number(p.amount),
       originalAmount: p.originalAmount !== undefined ? Number(p.originalAmount) : undefined,
       durationDays: Number(p.durationDays ?? 30),
+      duration: p.duration || (Number(p.durationDays ?? 30) >= 3650 ? "Lifetime" : `${Number(p.durationDays ?? 30)} Days`),
       isAutoPay: Boolean(p.isAutoPay ?? p.isAutopay),
       isPopular: Boolean(p.isPopular),
       enabled: p.isActive !== undefined ? Boolean(p.isActive) && !p.isArchived : p.enabled !== false,
       tag: p.tag,
-      benefits: Array.isArray(p.benefits) ? p.benefits : [],
+      features: Array.isArray(p.features) ? p.features : (Array.isArray(p.benefits) ? p.benefits : []),
       displayOrder: Number(p.displayOrder ?? 0),
     }))
     .sort((a: any, b: any) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));

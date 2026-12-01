@@ -151,6 +151,7 @@ describe('DISHA PYQ — App Configuration Center + Student CRM Suite', () => {
     // Exam-wise & scheduled & revoke override checks when enabled
     const rasOnlyFeature: FeatureControlItem = {
       ...disabledFeature,
+      featureKey: 'pyq_practice',
       isEnabled: true,
       accessLevel: 'free',
       allowedExams: ['RPSC RAS'],

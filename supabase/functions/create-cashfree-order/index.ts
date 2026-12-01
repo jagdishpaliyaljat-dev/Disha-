@@ -541,6 +541,74 @@ Deno.serve(async (req: Request) => {
     }
 
     // ======================================================================
+    // 100% DISCOUNT COUPON (₹0 PAYABLE) SERVER-SIDE ACTIVATION BRANCH
+    // ======================================================================
+    if (plan.amount === 0 && couponCode) {
+      const freeOrderId = makeId("DPYQ");
+      const { error: freeDbErr } = await supabaseAdmin.from("orders").insert({
+        order_id: freeOrderId,
+        user_id: user.id,
+        amount: 0,
+        currency: "INR",
+        plan_id: planId,
+        status: "PENDING",
+        payment_session_id: "COUPON_100_FREE",
+        coupon_code: couponCode,
+        discount_amount: discountAmount,
+      });
+      if (freeDbErr) {
+        return new Response(JSON.stringify({ error: "Could not record your coupon order." }), {
+          status: 500,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+      const { error: actErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+        p_user_id: user.id,
+        p_order_id: freeOrderId,
+        p_plan_id: planId,
+        p_cf_payment_id: `COUPON_${couponCode}`,
+        p_payment_method: "coupon_100",
+        p_paid_amount: 0,
+      });
+      if (actErr) {
+        return new Response(JSON.stringify({ error: "Coupon activation failed." }), {
+          status: 500,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+      const { data: cRow } = await supabaseAdmin
+        .from("coupons")
+        .select("id, times_used")
+        .eq("code", couponCode)
+        .maybeSingle();
+      if (cRow) {
+        await supabaseAdmin.from("coupon_usages").insert({
+          coupon_id: cRow.id,
+          coupon_code: couponCode,
+          user_id: user.id,
+          order_id: freeOrderId,
+          discount_applied: discountAmount,
+        });
+        await supabaseAdmin
+          .from("coupons")
+          .update({ times_used: (cRow.times_used || 0) + 1, updated_at: new Date().toISOString() })
+          .eq("id", cRow.id);
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          orderId: freeOrderId,
+          freeActivation: true,
+          isPremium: true,
+          planId,
+          amount: 0,
+          currency: "INR",
+        }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+      );
+    }
+
+    // ======================================================================
     // NORMAL ONE-TIME ORDER BRANCH (unchanged behaviour)
     // ======================================================================
     const orderId = makeId("DPYQ");
@@ -590,8 +658,16 @@ Deno.serve(async (req: Request) => {
       discount_amount: discountAmount,
     });
 
+    if (dbError) {
+      console.error("[create-cashfree-order] Failed to persist order:", dbError.message);
+      return new Response(JSON.stringify({ error: "Could not record your order. Please try again." }), {
+        status: 500,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+
     if (couponCode && discountAmount > 0) {
-      // Record coupon usage
+      // Record coupon usage only after order is persisted
       const { data: cRow } = await supabaseAdmin
         .from("coupons")
         .select("id, times_used")
@@ -610,14 +686,6 @@ Deno.serve(async (req: Request) => {
           .update({ times_used: (cRow.times_used || 0) + 1, updated_at: new Date().toISOString() })
           .eq("id", cRow.id);
       }
-    }
-
-    if (dbError) {
-      console.error("[create-cashfree-order] Failed to persist order:", dbError.message);
-      return new Response(JSON.stringify({ error: "Could not record your order. Please try again." }), {
-        status: 500,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
     }
 
     return new Response(

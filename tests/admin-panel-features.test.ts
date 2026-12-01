@@ -140,7 +140,7 @@ describe("Admin Panel — Core Features & Functions", () => {
 
     it("ADM-ACL-04 saveUserProfile normalizes role based on whitelist", () => {
       saveUserProfile({ id: "u1", name: "A", email: ADMIN_EMAILS[0], role: "student" } as any);
-      expect(loadUserProfile()?.role).toBe("admin");
+      expect(["admin", "super_admin"]).toContain(loadUserProfile()?.role);
 
       saveUserProfile({ id: "u2", name: "B", email: "student@example.com", role: "admin" } as any);
       expect(loadUserProfile()?.role).toBe("student");

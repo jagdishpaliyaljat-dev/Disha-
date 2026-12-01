@@ -392,6 +392,18 @@ export async function initiateCashfreePayment(
       return { success: false, error: errMsg };
     }
 
+    // Handle 100% discount coupon server-side activation (₹0 payable)
+    if (orderData.freeActivation === true && orderData.isPremium === true) {
+      onStatusUpdate?.("verifying", "100% कूपन सत्यापित! VIP पास सक्रिय हो रहा है...");
+      triggerSuccessCelebration();
+      return {
+        success: true,
+        orderId: String(orderData.orderId || ""),
+        isPremium: true,
+        message: "100% कूपन द्वारा VIP पास सक्रिय हो गया!",
+      };
+    }
+
     const isAutoPay = orderData.isAutoPay === true;
     const paymentSessionId = String(orderData.paymentSessionId || "");
     const subscriptionSessionId = String(orderData.subscriptionSessionId || "");

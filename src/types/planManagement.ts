@@ -97,6 +97,7 @@ export interface FeatureMatrixRule {
   tierOverrides?: Record<
     string,
     {
+      allowed?: boolean;
       dailyLimit?: number | null;
       monthlyLimit?: number | null;
     }

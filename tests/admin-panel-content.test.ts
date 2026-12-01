@@ -269,11 +269,11 @@ describe("Admin Panel — Content, SEO & Wiring", () => {
       }
     });
 
-    it("ADM-WIRE-02 every AdminGroupSection id has a render branch", () => {
+    it("ADM-WIRE-02 every AdminPillar id has a render branch", () => {
       const src = fs.readFileSync(path.resolve(process.cwd(), "src/components/AdminTab.tsx"), "utf8");
-      const ids = ["dashboard", "syllabus", "questions", "tests", "content", "users", "supabase", "integrations", "backup", "settings", "diagnostics"];
-      for (const id of ids) {
-        expect(src.includes(`activeGroup === "${id}"`), `no render branch for ${id}`).toBe(true);
+      const pillars = ["dashboard", "academic", "tests", "editorial", "ai", "revenue", "system"];
+      for (const id of pillars) {
+        expect(src.includes(`activePillar === "${id}"`), `no render branch for ${id}`).toBe(true);
       }
     });
 
