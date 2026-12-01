@@ -651,11 +651,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
                       1v1 Live Quiz Battle
                     </h3>
-                    {!isEnabled("live_battle") && (
+                    {!isEnabled("live_battle") ? (
                       <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
                         Closed
                       </span>
-                    )}
+                    ) : !isAdmin && !canAccess("live_battle", currentUserProfile).allowed ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">
+                        VIP
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
                     {isEnabled("live_battle") ? "Real-time match with peers" : (features.live_battle?.maintenanceMessage || "Closed for Maintenance")}

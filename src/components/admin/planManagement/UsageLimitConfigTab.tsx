@@ -64,6 +64,14 @@ export const UsageLimitConfigTab: React.FC<UsageLimitConfigTabProps> = ({
         updatedBy: adminEmail,
       };
 
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem("disha_global_usage_limit_config", JSON.stringify(payload));
+        } catch {}
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("disha_global_usage_config_updated", { detail: payload }));
+      }
       if (isSupabaseConfigured()) {
         await supabase.from("app_settings").upsert(
           {

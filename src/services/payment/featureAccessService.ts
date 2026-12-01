@@ -349,6 +349,17 @@ export async function syncEntitlementSnapshotFromServer(): Promise<{
       }
     }
 
+    if (snap.global_usage_limit_config && typeof snap.global_usage_limit_config === "object") {
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem("disha_global_usage_limit_config", JSON.stringify(snap.global_usage_limit_config));
+        } catch {}
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("disha_global_usage_config_updated", { detail: snap.global_usage_limit_config }));
+      }
+    }
+
     const usageToday = snap.usage_today || {};
     const usageMonth = snap.usage_month || {};
     const allKeys = new Set([...Object.keys(usageToday), ...Object.keys(usageMonth)]);
@@ -538,6 +549,32 @@ export function canAccess(
       message: "यह सुविधा वर्तमान में व्यवस्थापक द्वारा अस्थायी रूप से बंद है।",
       rule,
     };
+  }
+
+  // Global anti-abuse cap (applies across all tiers when enabled by Admin in UsageLimitConfigTab)
+  if ((featureKey === "pyq_practice" || featureKey === "mcq_practice") && typeof localStorage !== "undefined") {
+    try {
+      const rawGlobal = localStorage.getItem("disha_global_usage_limit_config");
+      if (rawGlobal) {
+        const gCfg = JSON.parse(rawGlobal);
+        const burstOn = Boolean(gCfg?.enableBurstProtection);
+        const cap = Number(gCfg?.maxDailyQuestions);
+        if (burstOn && Number.isFinite(cap) && cap > 0) {
+          const usedGlobalToday = getLocalUsage(featureKey).daily;
+          if (usedGlobalToday >= cap) {
+            return {
+              allowed: false,
+              reason: "daily_limit_exceeded",
+              dailyLimit: cap,
+              usedToday: usedGlobalToday,
+              remainingToday: 0,
+              message: `आज की अधिकतम वैश्विक सुरक्षा सीमा (${cap}) पूरी हो चुकी है।`,
+              rule,
+            };
+          }
+        }
+      }
+    } catch {}
   }
 
   const profile = userProfile !== undefined ? userProfile : loadUserProfile();
@@ -885,18 +922,10 @@ export function getEffectiveBookmarkCap(userProfile?: UserProfile | null, freePl
   return access.dailyLimit;
 }
 
-/** Authoritative Ad-Free entitlement check obeying Admin Free Plan + Feature Matrix */
+/** Authoritative Ad-Free entitlement check obeying Admin Free Plan + Feature Matrix + per-plan overrides */
 export function isAdFreeEntitled(userProfile?: UserProfile | null, freePlanOverride?: FreePlanConfig | null): boolean {
   const profile = userProfile !== undefined ? userProfile : loadUserProfile();
-  const rules = getLocalFeatureRules();
-  const adFreeRule = rules["ad_free"] || DEFAULT_FEATURE_RULES["ad_free"];
-  if (!adFreeRule?.is_enabled || adFreeRule.access_level === "disabled") {
-    return false;
-  }
-  if (isUserActivePremium(profile)) return true;
-
-  const freeCfg = freePlanOverride || getLocalFreePlanConfig();
-  return Array.isArray(freeCfg.accessibleFeatures) && freeCfg.accessibleFeatures.includes("ad_free");
+  return canAccess("ad_free", profile, { freePlanOverride }).allowed;
 }
 
 // ----------------------------------------------------------------------------
