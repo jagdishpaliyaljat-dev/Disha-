@@ -291,14 +291,15 @@ export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
       triggerHaptic("medium");
       try {
         const { triggerRewardedAd, loadAdMobConfig } = await import("../utils/admobService");
+        const { isAdFreeEntitled } = await import("../services/payment/featureAccessService");
         const profile = loadUserProfile();
-        const isPro = Boolean(profile?.isPremium);
+        const isPro = isAdFreeEntitled(profile);
         const cfg = loadAdMobConfig();
-        if (!cfg.enabled || !cfg.rewarded.enabled) {
+        if (!cfg.enabled || !cfg.formats?.rewarded?.enabled) {
           showAppToast("Rewarded video ads are currently disabled by admin.", "info", "AdMob");
           return;
         }
-        await triggerRewardedAd((amount) => {
+        await triggerRewardedAd('ai_doubts', (amount) => {
           showAppToast(`🎉 +${amount} Free AI Doubts credited!`, "success", "Reward Unlocked");
           setMessages((prev) => [
             ...prev,
@@ -532,9 +533,10 @@ ${stepsMarkdown}
                 triggerHaptic("light");
                 try {
                   const { triggerRewardedAd } = await import("../utils/admobService");
+                  const { isAdFreeEntitled } = await import("../services/payment/featureAccessService");
                   const profile = loadUserProfile();
-                  const isPro = Boolean(profile?.isPremium);
-                  await triggerRewardedAd((amount) => {
+                  const isPro = isAdFreeEntitled(profile);
+                  await triggerRewardedAd('ai_doubts', (amount) => {
                     showAppToast(`🎉 +${amount} Free AI Doubts credited!`, "success", "Reward Unlocked");
                   }, isPro);
                 } catch {}

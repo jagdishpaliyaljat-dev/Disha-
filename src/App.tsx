@@ -33,6 +33,7 @@ import {
   Ban,
   LogOut,
   Video,
+  AlertCircle,
   Crown,
   Sparkles,
   FileText,
