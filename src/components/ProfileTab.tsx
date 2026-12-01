@@ -106,6 +106,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [shareData, setShareData] = useState<ShareData | null>(null);
   const [isLegalExpanded, setIsLegalExpanded] = useState(false);
+  const [isDataControlsExpanded, setIsDataControlsExpanded] = useState(false);
 
   const [activeProfile, setActiveProfile] = useState<UserProfile>(user || DEFAULT_USER_PROFILE);
 
@@ -699,46 +700,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             Account &amp; Data
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
-            {/* Clear Cache */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setShowCacheResetConfirm(true);
-              }}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                  <RefreshCw size={17} />
-                </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                  Clear Cache
-                </span>
-              </div>
-              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
-            </button>
-
-            {/* Reset Progress */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setShowResetConfirm(true);
-              }}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                  <RotateCcw size={17} />
-                </div>
-                <span className="text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
-                  Reset Progress
-                </span>
-              </div>
-              <ChevronRight size={16} className="text-rose-400/80 shrink-0" />
-            </button>
-
             {/* Logout */}
             {isAuthenticated && (
               <button
@@ -761,28 +722,108 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </button>
             )}
 
-            {/* Delete Account (Mandatory Google Play Policy) */}
-            {isAuthenticated && (
+            {/* Collapsible Data & Account Controls */}
+            <div>
               <button
                 type="button"
                 onClick={() => {
-                  triggerHaptic("medium");
-                  setShowDeleteAccountModal(true);
-                  setDeleteConfirmText("");
+                  triggerHaptic("light");
+                  setIsDataControlsExpanded((prev) => !prev);
                 }}
-                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-rose-50/50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
+                aria-expanded={isDataControlsExpanded}
+                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                    <Trash2 size={17} />
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Settings size={17} />
                   </div>
-                  <span className="text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
-                    Delete Account
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                    Data &amp; Account Controls
                   </span>
                 </div>
-                <ChevronRight size={16} className="text-rose-400 shrink-0" />
+                <ChevronDown
+                  size={18}
+                  className={`text-slate-400 group-hover:text-[#7045D8] transition-transform duration-200 shrink-0 ${
+                    isDataControlsExpanded ? "rotate-180 text-[#7045D8]" : ""
+                  }`}
+                />
               </button>
-            )}
+
+              <AnimatePresence>
+                {isDataControlsExpanded && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: "easeInOut" }}
+                    className="overflow-hidden border-t border-slate-100 dark:border-[#31275E]/60 bg-slate-50/50 dark:bg-[#150F2E]/60 divide-y divide-slate-100 dark:divide-[#31275E]/40"
+                  >
+                    {/* Sub-button 1: Clear Cache */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("light");
+                        setShowCacheResetConfirm(true);
+                      }}
+                      className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-200/80 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                          <RefreshCw size={15} />
+                        </div>
+                        <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                          Clear Cache
+                        </span>
+                      </div>
+                      <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
+                    </button>
+
+                    {/* Sub-button 2: Reset Progress */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("light");
+                        setShowResetConfirm(true);
+                      }}
+                      className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                          <RotateCcw size={15} />
+                        </div>
+                        <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
+                          Reset Progress
+                        </span>
+                      </div>
+                      <ChevronRight size={15} className="text-rose-400/80 shrink-0" />
+                    </button>
+
+                    {/* Sub-button 3: Delete Account (Mandatory Google Play Policy) */}
+                    {isAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("medium");
+                          setShowDeleteAccountModal(true);
+                          setDeleteConfirmText("");
+                        }}
+                        className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                            <Trash2 size={15} />
+                          </div>
+                          <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
+                            Delete Account
+                          </span>
+                        </div>
+                        <ChevronRight size={15} className="text-rose-400 shrink-0" />
+                      </button>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </section>
 
