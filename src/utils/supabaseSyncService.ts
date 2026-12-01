@@ -860,6 +860,19 @@ export async function saveChapterToSupabase(chapter: Chapter): Promise<{ success
   let cloudErrorMsg = '';
   if (isSupabaseConfigured()) {
     try {
+      if (chapter.subjectId === 'sub_current_affairs') {
+        const { CURRENT_AFFAIRS_SUBJECT } = await import('./questionsStorage');
+        await supabase.from('subjects').upsert({
+          id: CURRENT_AFFAIRS_SUBJECT.id,
+          name: CURRENT_AFFAIRS_SUBJECT.name,
+          hindi_name: CURRENT_AFFAIRS_SUBJECT.hindiName,
+          description: CURRENT_AFFAIRS_SUBJECT.description || '',
+          icon: CURRENT_AFFAIRS_SUBJECT.icon || 'newspaper',
+          color: CURRENT_AFFAIRS_SUBJECT.color || '#D97706',
+          order_index: CURRENT_AFFAIRS_SUBJECT.order || 99,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+      }
       const { error } = await supabase.from('chapters').upsert({
         id: chapter.id,
         subject_id: chapter.subjectId,

@@ -492,7 +492,7 @@ ${stepsMarkdown}
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col w-full h-full overflow-hidden animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[250] bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col w-full h-full overflow-hidden animate-in fade-in duration-150">
       <div className="w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 pt-[calc(14px+env(safe-area-inset-top,0px))] pb-3.5 bg-gradient-to-r from-[#7045D8] via-[#5B32BF] to-[#7045D8] text-white flex items-center justify-between shadow-xs shrink-0 border-b border-[#A78BFA]/30 relative overflow-hidden">

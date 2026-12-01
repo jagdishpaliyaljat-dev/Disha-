@@ -1033,29 +1033,30 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             {/* PILLAR 2: ACADEMIC HUB                                         */}
             {/* ============================================================== */}
             {activePillar === "academic" && (
-              <div className="space-y-5">
-                {/* Clean Subtab Bar */}
-                <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-x-auto no-scrollbar">
+              <div className="space-y-4">
+                {/* 4-Column Segmented Tab Bar (Mobile & Desktop Friendly) */}
+                <div className="grid grid-cols-4 gap-1 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E]">
                   {[
-                    { id: "syllabus", label: "Syllabus Tree", icon: Layers },
-                    { id: "questions", label: "Question Bank", icon: Database },
-                    { id: "import", label: "Import Hub", icon: Upload },
-                    { id: "qa", label: "QA & Health", icon: Stethoscope },
+                    { id: "syllabus", label: "Syllabus", icon: Layers },
+                    { id: "questions", label: "Questions", icon: Database },
+                    { id: "import", label: "Import", icon: Upload },
+                    { id: "qa", label: "Health", icon: Stethoscope },
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const isActive = subTabAcademic === tab.id;
                     return (
                       <button
                         key={tab.id}
+                        type="button"
                         onClick={() => setSubTabAcademic(tab.id as any)}
-                        className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                        className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                           isActive
                             ? "bg-[#7045D8] text-white shadow-xs"
                             : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#241D48]"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{tab.label}</span>
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{tab.label}</span>
                       </button>
                     );
                   })}
@@ -1094,168 +1095,167 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                   </React.Suspense>
                 )}
 
-                {/* 2. Question Bank (Clean, Zero Duplicate Buttons) */}
+                {/* 2. Question Bank */}
                 {subTabAcademic === "questions" && (
-                  <div className="space-y-5">
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200 dark:border-[#31275E] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center">
-                            <Database className="w-5 h-5" />
-                          </div>
-                          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                            Master Question Bank
-                          </h2>
-                          <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA]">
-                            {totalQuestionsCount.toLocaleString()} MCQs
-                          </span>
+                  <div className="space-y-4">
+                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 border border-slate-200 dark:border-[#31275E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                          <Database className="w-4.5 h-4.5" />
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Search, inspect, edit, or filter MCQs across {combinedSubjectsList.length} subjects and {combinedChaptersList.length} chapters.
-                        </p>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                              Question Bank
+                            </h2>
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] shrink-0">
+                              {totalQuestionsCount.toLocaleString()} MCQs
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {combinedSubjectsList.length} subjects · {combinedChaptersList.length} chapters
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                         <button
+                          type="button"
                           onClick={props.onShowManageQuestions}
-                          className="flex-1 sm:flex-none px-4 py-2.5 bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 min-h-[42px]"
+                          className="h-9 px-3.5 bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                         >
                           <Search className="w-3.5 h-3.5" />
-                          <span>Browse &amp; Edit MCQs</span>
+                          <span>Browse &amp; Edit</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => props.onShowAddQuestions(undefined, undefined, undefined, "paste")}
-                          className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200 dark:hover:bg-[#31275E] text-slate-900 dark:text-white border border-slate-200 dark:border-[#31275E] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 min-h-[42px]"
+                          className="h-9 px-3.5 bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200 dark:hover:bg-[#31275E] text-slate-900 dark:text-white border border-slate-200 dark:border-[#31275E] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                         >
                           <PlusCircle className="w-3.5 h-3.5 text-[#7045D8] dark:text-[#A78BFA]" />
-                          <span>Quick Add MCQ</span>
+                          <span>Add MCQ</span>
                         </button>
                       </div>
                     </div>
 
-                    {/* Subject-wise Question Distribution */}
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#31275E] shadow-xs space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Subject-wise MCQ Distribution
-                        </h3>
-                        <span className="text-[11px] font-bold text-[#7045D8] dark:text-[#A78BFA]">
-                          {combinedSubjectsList.length} Subjects
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        {combinedSubjectsList.map((subj) => {
-                          const subjChapters = combinedChaptersList.filter((c) => c.subjectId === subj.id);
-                          const subjQCount = subjChapters.reduce(
-                            (acc, ch) => acc + (ch.topics || []).reduce((tAcc, t) => tAcc + (t.questions || []).length, 0),
-                            0
-                          );
-                          return (
-                            <div
-                              key={subj.id}
-                              className="p-3 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E] flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate font-hindi">
-                                  {subj.hindiName || subj.name}
-                                </p>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {subjChapters.length} chapters · {subjQCount.toLocaleString()} MCQs
-                                </p>
-                              </div>
-                              <button
-                                onClick={() => props.onShowAddQuestions(undefined, undefined, subj.id, "paste")}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#7045D8]/10 hover:bg-[#7045D8] text-[#7045D8] hover:text-white dark:text-[#A78BFA] text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
-                              >
-                                + Add
-                              </button>
+                    {/* Subject Distribution */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {combinedSubjectsList.map((subj) => {
+                        const subjChapters = combinedChaptersList.filter((c) => c.subjectId === subj.id);
+                        const subjQCount = subjChapters.reduce(
+                          (acc, ch) => acc + (ch.topics || []).reduce((tAcc, t) => tAcc + (t.questions || []).length, 0),
+                          0
+                        );
+                        return (
+                          <div
+                            key={subj.id}
+                            className="p-3.5 rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 dark:text-white truncate font-hindi">
+                                {subj.hindiName || subj.name}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {subjChapters.length} chapters · {subjQCount.toLocaleString()} MCQs
+                              </p>
                             </div>
-                          );
-                        })}
-                      </div>
+                            <button
+                              type="button"
+                              onClick={() => props.onShowAddQuestions(undefined, undefined, subj.id, "paste")}
+                              className="h-8 px-2.5 rounded-lg bg-[#7045D8]/10 hover:bg-[#7045D8] text-[#7045D8] hover:text-white dark:text-[#A78BFA] text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {/* 3. Unified Import Hub */}
                 {subTabAcademic === "import" && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-5 border border-slate-200 dark:border-[#31275E] shadow-xs flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                          <FileSpreadsheet className="w-5.5 h-5.5" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 border border-slate-200 dark:border-[#31275E] flex flex-col justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                          <FileSpreadsheet className="w-5 h-5" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Excel / CSV</h3>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                            Upload `.xlsx`, `.csv` or `.tsv` spreadsheets with automatic column mapping.
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            Upload .xlsx, .csv or .tsv with auto column mapping.
                           </p>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => setShowExcelCsvImporter(true)}
-                        className="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                        className="w-full h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
                       >
-                        Import Excel / CSV
+                        Import Sheet
                       </button>
                     </div>
 
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-5 border border-slate-200 dark:border-[#31275E] shadow-xs flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="w-11 h-11 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center">
-                          <Sparkles className="w-5.5 h-5.5" />
+                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 border border-slate-200 dark:border-[#31275E] flex flex-col justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                          <Sparkles className="w-5 h-5" />
                         </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">AI Smart Parser</h3>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                            Paste raw Hindi or English text and let Disha AI structure MCQs and explanations.
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">AI Parser</h3>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            Paste raw Hindi/English text to structure MCQs with AI.
                           </p>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={props.onShowAIImport}
-                        className="mt-4 w-full py-2.5 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white font-bold text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                        className="w-full h-9 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
                       >
                         Launch AI Parser
                       </button>
                     </div>
 
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-5 border border-slate-200 dark:border-[#31275E] shadow-xs flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="w-11 h-11 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                          <FileCode className="w-5.5 h-5.5" />
+                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 border border-slate-200 dark:border-[#31275E] flex flex-col justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                          <FileCode className="w-5 h-5" />
                         </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">HTML Importer</h3>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                            Extract clean MCQs directly from HTML test files or web page markup.
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">HTML Parser</h3>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            Extract clean MCQs directly from HTML test files.
                           </p>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={props.onShowHTMLImport}
-                        className="mt-4 w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                        className="w-full h-9 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
                       >
                         Open HTML Parser
                       </button>
                     </div>
 
-                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-5 border border-slate-200 dark:border-[#31275E] shadow-xs flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-200 flex items-center justify-center">
-                          <PlusCircle className="w-5.5 h-5.5" />
+                    <div className="bg-white dark:bg-[#1B1536] rounded-2xl p-4 border border-slate-200 dark:border-[#31275E] flex flex-col justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                          <PlusCircle className="w-5 h-5" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Quick Paste</h3>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                            Paste formatted lines or manually author individual questions with hints.
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            Paste formatted lines or author individual MCQs.
                           </p>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => props.onShowAddQuestions(undefined, undefined, undefined, "paste")}
-                        className="mt-4 w-full py-2.5 rounded-xl bg-slate-800 dark:bg-[#241D48] hover:bg-slate-900 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                        className="w-full h-9 rounded-xl bg-slate-800 dark:bg-[#241D48] hover:bg-slate-900 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
                       >
                         Quick Add MCQ
                       </button>
@@ -1265,63 +1265,64 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
 
                 {/* 4. Content QA & Health Station */}
                 {subTabAcademic === "qa" && (
-                  <div className="space-y-5">
-                    {/* QA Station Tool Switcher & Action Bar */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#1B1536] p-2.5 sm:p-3 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-[#31275E] shadow-xs">
-                      {/* View Switcher Tabs */}
-                      <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900/70 rounded-xl">
+                  <div className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-[#1B1536] p-2.5 rounded-2xl border border-slate-200 dark:border-[#31275E]">
+                      {/* View Switcher */}
+                      <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#130E26] rounded-xl">
                         <button
+                          type="button"
                           onClick={() => setActiveQATool("health")}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             activeQATool === "health"
                               ? "bg-[#7045D8] text-white shadow-xs"
-                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          <Activity className="w-4 h-4" />
+                          <Activity className="w-3.5 h-3.5" />
                           <span>Health Auditor</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => setActiveQATool("outdated")}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             activeQATool === "outdated"
                               ? "bg-[#7045D8] text-white shadow-xs"
-                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          <CalendarClock className="w-4 h-4 text-amber-500" />
+                          <CalendarClock className="w-3.5 h-3.5 text-amber-500" />
                           <span>2024–25 Facts</span>
                         </button>
                       </div>
 
-                      {/* Quick Utility Action Buttons */}
-                      <div className="flex items-center gap-2 flex-wrap">
+                      {/* Utility Actions */}
+                      <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
                         <button
+                          type="button"
                           onClick={() => setShowDuplicateHubModal(true)}
-                          className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 hover:border-amber-400 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
-                          title="Open duplicate question detector and merge wizard"
+                          className="h-8 px-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-700 dark:text-amber-300 text-[11px] font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
                         >
-                          <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                          <span>Duplicates (≥90%)</span>
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Duplicates</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => setShowRecycleBinModal(true)}
-                          className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50 hover:border-sky-400 text-sky-700 dark:text-sky-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
-                          title="View and restore deleted questions"
+                          className="h-8 px-2.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50 text-sky-700 dark:text-sky-300 text-[11px] font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
                         >
-                          <ArchiveRestore className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                          <span>Recycle Bin ({props.questionsStore?.recycleBinQuestions?.length || 0})</span>
+                          <ArchiveRestore className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Bin ({props.questionsStore?.recycleBinQuestions?.length || 0})</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => setShowBulkDeleteModal(true)}
-                          className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 hover:border-rose-400 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-2xs"
-                          title="Bulk remove selected questions"
+                          className="h-8 px-2.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-[11px] font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                          <span>Bulk Delete</span>
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Bulk Del</span>
                         </button>
                       </div>
                     </div>
@@ -1518,27 +1519,27 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                   {subTabEditorial === "current_affairs" && <AdminCurrentAffairsSection onBackToAdmin={() => handleSelectPillar("dashboard")} />}
                   {subTabEditorial === "banners" && <AdminBannerManagementSection />}
                   {subTabEditorial === "directory" && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap gap-2">
+                    <div className="space-y-3">
+                      <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E]">
                         <button
                           onClick={() => setDirectoryWorkspaceMode("crm")}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             directoryWorkspaceMode === "crm"
-                              ? "bg-[#7045D8] text-white border-[#7045D8] shadow-xs"
-                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          🎯 Student CRM (360° + Support Desk)
+                          Student CRM
                         </button>
                         <button
                           onClick={() => setDirectoryWorkspaceMode("legacy")}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             directoryWorkspaceMode === "legacy"
-                              ? "bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] border-[#7045D8]/30"
-                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          👥 Legacy Student Directory
+                          Legacy View
                         </button>
                       </div>
                       {directoryWorkspaceMode === "crm" ? (
@@ -1572,27 +1573,27 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                     />
                   )}
                   {subTabEditorial === "notifications" && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap gap-2">
+                    <div className="space-y-3">
+                      <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E]">
                         <button
                           onClick={() => setNotifWorkspaceMode("smart")}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             notifWorkspaceMode === "smart"
-                              ? "bg-[#7045D8] text-white border-[#7045D8] shadow-xs"
-                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          🔔 Smart Notification Manager
+                          Smart Manager
                         </button>
                         <button
                           onClick={() => setNotifWorkspaceMode("broadcast")}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             notifWorkspaceMode === "broadcast"
-                              ? "bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] border-[#7045D8]/30"
-                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                              ? "bg-[#7045D8] text-white shadow-xs"
+                              : "text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          📢 Quick Legacy Broadcast
+                          Quick Broadcast
                         </button>
                       </div>
                       {notifWorkspaceMode === "smart" ? (
@@ -1647,40 +1648,40 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
             {/* PILLAR: VIP & PAYMENTS (PLAN MANAGEMENT & CASHFREE COMMAND)     */}
             {/* ============================================================== */}
             {activePillar === "revenue" && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-x-auto no-scrollbar">
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E]">
                   <button
                     onClick={() => setSubTabRevenue("hub")}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       subTabRevenue === "hub"
-                        ? "bg-violet-600 text-white shadow-xs"
+                        ? "bg-[#7045D8] text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
                     }`}
                   >
-                    <CreditCard className="w-3.5 h-3.5" />
-                    <span>Monetization Suite</span>
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Payments</span>
                   </button>
                   <button
                     onClick={() => setSubTabRevenue("plans")}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       subTabRevenue === "plans"
-                        ? "bg-violet-600 text-white shadow-xs"
+                        ? "bg-[#7045D8] text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
                     }`}
                   >
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>Dynamic Plan & Feature System</span>
+                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">VIP &amp; Plans</span>
                   </button>
                   <button
                     onClick={() => setSubTabRevenue("gateway")}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       subTabRevenue === "gateway"
-                        ? "bg-violet-600 text-white shadow-xs"
+                        ? "bg-[#7045D8] text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
                     }`}
                   >
-                    <Wallet className="w-3.5 h-3.5" />
-                    <span>Cashfree Gateway & Webhook Desk</span>
+                    <Wallet className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Cashfree</span>
                   </button>
                 </div>
 

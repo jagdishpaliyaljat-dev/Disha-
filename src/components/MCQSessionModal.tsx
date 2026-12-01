@@ -5466,45 +5466,49 @@ const RedesignedTestResultView: React.FC<RedesignedTestResultViewProps> = ({
                     </div>
 
                     {/* Explanation Block */}
-                    {q.explanation && (
-                      <div className="bg-[#1C1518] dark:bg-[#150F12] border border-[#A78BFA]/30 rounded-2xl p-4 sm:p-5 shadow-lg">
-                        <div className="flex items-center gap-2 mb-3">
-                          <div className="w-8 h-8 rounded-xl bg-[#A78BFA]/20 text-[#E5B869] border border-[#A78BFA]/30 flex items-center justify-center">
-                            <FileText size={16} />
-                          </div>
-                          <h4 className="text-xs font-black text-[#E5B869] uppercase tracking-[0.2em]">Solution Insight</h4>
+                    <div className="bg-[#1C1518] dark:bg-[#150F12] border border-[#A78BFA]/30 rounded-2xl p-4 sm:p-5 shadow-lg">
+                      <div className="flex items-center gap-2 mb-3">
+                        <div className="w-8 h-8 rounded-xl bg-[#A78BFA]/20 text-[#E5B869] border border-[#A78BFA]/30 flex items-center justify-center">
+                          <FileText size={16} />
                         </div>
-                        <div className="text-[13px] sm:text-[14px] text-slate-100 font-hindi leading-relaxed font-bold">
-                          <RichText text={q.explanation} enablePronunciation={true} />
-                        </div>
-                        <div className="pt-3 mt-3 border-t border-white/10 flex items-center justify-between flex-wrap gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playClickSound();
-                              window.dispatchEvent(new CustomEvent("disha2020_open_ai_tutor", { detail: { question: q } }));
-                            }}
-                            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#7045D8] via-purple-600 to-pink-500 hover:from-[#5B32BF] hover:to-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-violet-500/20 active:scale-95 transition-all cursor-pointer"
-                          >
-                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                            <span>Explain with AI</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playClickSound();
-                              setReportingQuestion(q);
-                              setShowReportModal(true);
-                            }}
-                            className="text-xs font-bold text-amber-300/90 hover:text-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Flag className="w-3.5 h-3.5 fill-current" />
-                            <span>Report Question / Solution</span>
-                          </button>
-                        </div>
+                        <h4 className="text-xs font-black text-[#E5B869] uppercase tracking-[0.2em]">Solution Insight</h4>
                       </div>
-                    )}
+                      <div className="text-[13px] sm:text-[14px] text-slate-100 font-hindi leading-relaxed font-bold">
+                        {q.explanation ? (
+                          <RichText text={q.explanation} enablePronunciation={true} />
+                        ) : (
+                          <p className="text-xs text-slate-300 font-medium">
+                            इस प्रश्न की व्याख्या देखने के लिए नीचे &quot;Explain with AI&quot; बटन दबाएँ।
+                          </p>
+                        )}
+                      </div>
+                      <div className="pt-3 mt-3 border-t border-white/10 flex items-center justify-between flex-wrap gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playClickSound();
+                            window.dispatchEvent(new CustomEvent("disha2020_open_ai_tutor", { detail: { question: q } }));
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#7045D8] via-purple-600 to-pink-500 hover:from-[#5B32BF] hover:to-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-violet-500/20 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                          <span>Explain with AI</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playClickSound();
+                            setReportingQuestion(q);
+                            setShowReportModal(true);
+                          }}
+                          className="text-xs font-bold text-amber-300/90 hover:text-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Flag className="w-3.5 h-3.5 fill-current" />
+                          <span>Report Question / Solution</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </motion.div>
               );

@@ -129,10 +129,10 @@ export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
               </p>
             </div>
 
-            {/* Action Buttons: 2 High-Affordance Direct Action Cards (Practice vs Live Test) */}
-            <div className="space-y-3 pt-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* 1. Practice Mode (Instant Answers & Explanations) */}
+            {/* Action Buttons: Compact Institutional Textbook Cards (Practice vs Live Test) */}
+            <div className="space-y-2.5 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* 1. Practice Mode (Compact Academic Card) */}
                 <button
                   type="button"
                   data-testid="modal-practice-mode-btn"
@@ -140,29 +140,28 @@ export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
                     onClose();
                     onStartPractice(false);
                   }}
-                  className="group w-full min-h-[96px] p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white border-b-4 border-emerald-800/70 active:border-b-0 active:translate-y-0.5 shadow-md shadow-emerald-600/20 flex flex-col justify-between gap-2.5 transition-all cursor-pointer text-left"
+                  className="group w-full min-h-[68px] p-3 rounded-xl bg-slate-50/80 dark:bg-[#150F2E] hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 border border-slate-200 dark:border-[#31275E] border-l-4 border-l-emerald-600 shadow-2xs active:scale-[0.98] flex items-center justify-between gap-2 transition-all cursor-pointer text-left"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <BookOpen className="w-4 h-4" />
                     </div>
-                    <div>
-                      <span className="font-black text-sm text-white block leading-tight">Practice Mode</span>
-                      <span className="text-[10px] text-emerald-100 font-semibold">
-                        तुरंत सही उत्तर व व्याख्या
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block leading-tight truncate">
+                        Practice Mode
+                      </span>
+                      <span className="text-[10px] text-slate-600 dark:text-slate-300 font-medium block truncate">
+                        No Negative · तुरंत व्याख्या
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-white/15 w-full">
-                    <span className="text-[10px] font-bold text-emerald-50/90">No Negative</span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-emerald-800 text-[11px] font-black group-hover:scale-105 transition-transform">
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>शुरू करें</span>
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 group-hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 transition-colors">
+                    <Play className="w-2.5 h-2.5 fill-current" />
+                    <span>शुरू करें</span>
+                  </span>
                 </button>
 
-                {/* 2. Test Mode (Timed Exam with Final Score & Rank) */}
+                {/* 2. Test Mode (Compact Academic Card) */}
                 <button
                   type="button"
                   data-testid="modal-test-mode-btn"
@@ -170,26 +169,25 @@ export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
                     onClose();
                     onStartPractice(true);
                   }}
-                  className="group w-full min-h-[96px] p-4 rounded-2xl bg-gradient-to-br from-[#7045D8] to-[#4F29AC] hover:from-[#7C52E2] hover:to-[#5B32BF] text-white border-b-4 border-[#381B7E] active:border-b-0 active:translate-y-0.5 shadow-md shadow-[#7045D8]/25 flex flex-col justify-between gap-2.5 transition-all cursor-pointer text-left"
+                  className="group w-full min-h-[68px] p-3 rounded-xl bg-slate-50/80 dark:bg-[#150F2E] hover:bg-purple-50/50 dark:hover:bg-[#241D48]/60 border border-slate-200 dark:border-[#31275E] border-l-4 border-l-[#7045D8] shadow-2xs active:scale-[0.98] flex items-center justify-between gap-2 transition-all cursor-pointer text-left"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
-                      <Timer className="w-4 h-4 text-amber-300" />
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#7045D8]/10 border border-[#7045D8]/25 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                      <Timer className="w-4 h-4" />
                     </div>
-                    <div>
-                      <span className="font-black text-sm text-white block leading-tight">Live Test Mode</span>
-                      <span className="text-[10px] text-purple-100 font-semibold">
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block leading-tight truncate">
+                        Live Test Mode
+                      </span>
+                      <span className="text-[10px] text-slate-600 dark:text-slate-300 font-medium block truncate">
                         टाइमर + 1/3 नेगेटिव मार्किंग
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-white/15 w-full">
-                    <span className="text-[10px] font-bold text-amber-200">Exam Timer</span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#4F29AC] text-[11px] font-black group-hover:scale-105 transition-transform">
-                      <span>टेस्ट दें</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7045D8] group-hover:bg-[#5B32BF] text-white text-[11px] font-bold shrink-0 transition-colors">
+                    <span>टेस्ट दें</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
                 </button>
               </div>
 

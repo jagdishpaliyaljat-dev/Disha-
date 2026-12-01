@@ -994,111 +994,101 @@ function TopicDetailView({
           </section>
         )}
 
-        {/* 3. DIRECT-ACTION ASSESSMENT MODE BUTTONS */}
+        {/* 3. INSTITUTIONAL DIRECT-ACTION ASSESSMENT BUTTONS (Compact Textbook Style) */}
         <section
           aria-label="Direct Start Actions"
-          className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 sm:p-5 shadow-sm space-y-3.5"
+          className="rounded-xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-3.5 shadow-xs space-y-2.5"
         >
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#31275E]">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/20 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shrink-0">
-                <Target className="w-4 h-4" />
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-[#31275E]">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/20 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shrink-0">
+                <Target className="w-3.5 h-3.5" />
               </div>
               <div>
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  सीधे शुरू करें (Choose Mode)
+                <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
+                  सीधे शुरू करें (Assessment Mode)
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Official RPSC / RSMSSB 5-Option OMR Standard
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  RPSC / RSMSSB 5-Option OMR Standard
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 shrink-0">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 shrink-0">
               OMR 5th Option
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Direct Action 1: Practice Mode */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Direct Action 1: Practice Mode (Compact Academic Textbook Card) */}
             <button
               type="button"
               data-testid="topic-practice-mode-btn"
               onClick={() => handleStartTopicMCQ(false)}
               disabled={isFetching}
-              className="group relative w-full min-h-[112px] text-left p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-lg shadow-emerald-600/20 border-b-4 border-emerald-800/70 active:border-b-0 active:translate-y-0.5 flex flex-col justify-between gap-3 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="group w-full min-h-[76px] text-left p-3 rounded-xl bg-slate-50/70 dark:bg-[#150F2E] hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 border border-slate-200 dark:border-[#31275E] border-l-4 border-l-emerald-600 dark:border-l-emerald-500 shadow-2xs hover:shadow-sm active:scale-[0.99] flex flex-col justify-between gap-2 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <div className="flex items-start justify-between gap-2 w-full">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
                     {isFetching ? (
-                      <RefreshCw className="w-5 h-5 animate-spin text-emerald-100" />
+                      <RefreshCw className="w-4 h-4 animate-spin" />
                     ) : (
-                      <BookOpen className="w-5 h-5 text-white" />
+                      <BookOpen className="w-4 h-4" />
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base font-black tracking-tight text-white">
+                      <span className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
                         Practice Mode
                       </span>
-                      {isPracticeLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+                      {isPracticeLocked && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
                     </div>
-                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-white/15 text-emerald-50">
-                      No Negative · व्याख्या सहित
-                    </span>
+                    <p className="text-[10.5px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                      No Negative · तुरंत हिंदी व्याख्या
+                    </p>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 w-full">
-                <span className="text-[11px] font-medium text-emerald-50/95">
-                  तुरंत सही उत्तर व हिंदी व्याख्या
-                </span>
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-emerald-800 text-xs font-black shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                  <span>{isFetching ? "लोडिंग..." : "शुरू करें"}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 group-hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors shrink-0">
+                  <span>{isFetching ? "..." : "शुरू करें"}</span>
+                  <ChevronRight className="w-3 h-3" />
                 </span>
               </div>
             </button>
 
-            {/* Direct Action 2: Live Test Mode */}
+            {/* Direct Action 2: Live Test Mode (Compact Academic Textbook Card) */}
             <button
               type="button"
               data-testid="topic-test-mode-btn"
               onClick={() => handleStartTopicMCQ(true)}
               disabled={isFetching}
-              className="group relative w-full min-h-[112px] text-left p-4 rounded-2xl bg-gradient-to-br from-[#7045D8] to-[#4F29AC] hover:from-[#7C52E2] hover:to-[#5B32BF] text-white shadow-lg shadow-[#7045D8]/25 border-b-4 border-[#381B7E] active:border-b-0 active:translate-y-0.5 flex flex-col justify-between gap-3 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]"
+              className="group w-full min-h-[76px] text-left p-3 rounded-xl bg-slate-50/70 dark:bg-[#150F2E] hover:bg-purple-50/50 dark:hover:bg-[#241D48]/60 border border-slate-200 dark:border-[#31275E] border-l-4 border-l-[#7045D8] dark:border-l-[#A78BFA] shadow-2xs hover:shadow-sm active:scale-[0.99] flex flex-col justify-between gap-2 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
-              <div className="flex items-start justify-between gap-2 w-full">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/25 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shrink-0">
                     {isFetching ? (
-                      <RefreshCw className="w-5 h-5 animate-spin text-amber-300" />
+                      <RefreshCw className="w-4 h-4 animate-spin" />
                     ) : (
-                      <Target className="w-5 h-5 text-amber-300" />
+                      <Target className="w-4 h-4" />
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base font-black tracking-tight text-white">
+                      <span className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
                         Live Test Mode
                       </span>
-                      {isTestLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+                      {isTestLocked && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
                     </div>
-                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/25 text-amber-200 border border-amber-300/30">
-                      {estimatedMinutes} Min · -⅓ Negative
-                    </span>
+                    <p className="text-[10.5px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                      {estimatedMinutes} Min · -⅓ Negative · रैंक कार्ड
+                    </p>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 w-full">
-                <span className="text-[11px] font-medium text-purple-100/95">
-                  रियल एग्जाम टाइमर व रैंक कार्ड
-                </span>
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#4F29AC] text-xs font-black shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                  <span>{isFetching ? "लोडिंग..." : "टेस्ट दें"}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7045D8] group-hover:bg-[#5B32BF] text-white text-[11px] font-bold shadow-2xs transition-colors shrink-0">
+                  <span>{isFetching ? "..." : "टेस्ट दें"}</span>
+                  <ChevronRight className="w-3 h-3" />
                 </span>
               </div>
             </button>

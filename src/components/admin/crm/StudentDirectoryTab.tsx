@@ -6,9 +6,10 @@ import {
   RefreshCw,
   Crown,
   ShieldAlert,
-  Eye,
   Lock,
   ArrowUpDown,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import {
   CrmAdminRole,
@@ -21,6 +22,19 @@ interface Props {
   role: CrmAdminRole;
   onSelectStudent: (studentId: string) => void;
 }
+
+const QUICK_FILTERS: Array<{
+  id: string;
+  label: string;
+  membership?: StudentDirectoryQuery['membership'];
+  status?: StudentDirectoryQuery['status'];
+}> = [
+  { id: 'all', label: 'All', membership: 'all', status: 'all' },
+  { id: 'vip', label: 'VIP', membership: 'premium', status: 'all' },
+  { id: 'expiring', label: 'Expiring', membership: 'expiring_7d', status: 'all' },
+  { id: 'free', label: 'Free', membership: 'free', status: 'all' },
+  { id: 'blocked', label: 'Blocked', membership: 'all', status: 'blocked' },
+];
 
 export const StudentDirectoryTab: React.FC<Props> = ({ role, onSelectStudent }) => {
   const [query, setQuery] = useState<StudentDirectoryQuery>({
@@ -38,6 +52,7 @@ export const StudentDirectoryTab: React.FC<Props> = ({ role, onSelectStudent }) 
   const [total, setTotal] = useState(0);
   const [piiMasked, setPiiMasked] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
 
   const loadDirectory = async (q: StudentDirectoryQuery) => {
     setLoading(true);
@@ -59,209 +74,272 @@ export const StudentDirectoryTab: React.FC<Props> = ({ role, onSelectStudent }) 
   }, [query, role]);
 
   const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
+  const activeFilterCount =
+    (query.status !== 'all' ? 1 : 0) +
+    (query.membership !== 'all' ? 1 : 0) +
+    (query.exam !== 'all' ? 1 : 0);
+
+  const activeQuickId =
+    query.status === 'blocked' && query.membership === 'all'
+      ? 'blocked'
+      : query.status === 'all' && query.membership === 'premium'
+        ? 'vip'
+        : query.status === 'all' && query.membership === 'expiring_7d'
+          ? 'expiring'
+          : query.status === 'all' && query.membership === 'free'
+            ? 'free'
+            : query.status === 'all' && query.membership === 'all'
+              ? 'all'
+              : '';
 
   return (
-    <div className="space-y-4">
-      {/* Filter Toolbar */}
-      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl p-4 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-4 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+    <div className="space-y-3">
+      {/* Search + Quick Controls */}
+      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl p-3 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query.search}
               onChange={(e) => setQuery((p) => ({ ...p, search: e.target.value, page: 1 }))}
-              placeholder="Search name, email, phone, ID, exam..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs"
+              placeholder="Search name, email, phone..."
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#7045D8]"
             />
+            {query.search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery((p) => ({ ...p, search: '', page: 1 }))}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <select
-            value={query.status}
-            onChange={(e) => setQuery((p) => ({ ...p, status: e.target.value as any, page: 1 }))}
-            className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-label="Toggle filters"
+            className={`relative h-10 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+              showFilters || activeFilterCount > 0
+                ? 'bg-[#7045D8]/10 border-[#7045D8]/40 text-[#7045D8] dark:text-[#A78BFA]'
+                : 'border-slate-200 dark:border-[#31275E] text-slate-600 dark:text-slate-300'
+            }`}
           >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="blocked">Blocked</option>
-            <option value="restricted">Restricted</option>
-            <option value="suspicious">Suspicious Flagged</option>
-            <option value="deletion_requested">Deletion Requested</option>
-          </select>
-
-          <select
-            value={query.membership}
-            onChange={(e) => setQuery((p) => ({ ...p, membership: e.target.value as any, page: 1 }))}
-            className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
-          >
-            <option value="all">All Memberships</option>
-            <option value="premium">Active VIP</option>
-            <option value="expiring_7d">Expiring in 7d</option>
-            <option value="expired">Expired VIP</option>
-            <option value="free">Free Tier</option>
-          </select>
-
-          <select
-            value={query.exam}
-            onChange={(e) => setQuery((p) => ({ ...p, exam: e.target.value, page: 1 }))}
-            className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
-          >
-            <option value="all">All Target Exams</option>
-            <option value="RPSC RAS">RPSC RAS</option>
-            <option value="CET">CET</option>
-            <option value="REET">REET</option>
-            <option value="Patwar">Patwar</option>
-            <option value="Police SI">Police SI</option>
-          </select>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Filters</span>
+            {activeFilterCount > 0 && (
+              <span className="w-4 h-4 rounded-full bg-[#7045D8] text-white text-[10px] font-black flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
             onClick={() =>
               setQuery((p) => ({ ...p, sortDir: p.sortDir === 'desc' ? 'asc' : 'desc', page: 1 }))
             }
-            className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            aria-label="Toggle sort order"
+            className="h-10 px-3 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <ArrowUpDown className="w-3.5 h-3.5" />
-            <span>{query.sortDir === 'desc' ? 'Newest' : 'Oldest'}</span>
+            <span className="hidden sm:inline">{query.sortDir === 'desc' ? 'Newest' : 'Oldest'}</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>
-            Showing <strong>{rows.length}</strong> of <strong>{total}</strong> student records (Page {query.page}/{totalPages})
-          </span>
-          {piiMasked && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 font-bold">
-              <Lock className="w-3 h-3" /> PII Masked for Role ({role})
-            </span>
-          )}
+        {/* 1-Tap Quick Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {QUICK_FILTERS.map((f) => {
+            const active = activeQuickId === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() =>
+                  setQuery((p) => ({
+                    ...p,
+                    membership: f.membership ?? 'all',
+                    status: f.status ?? 'all',
+                    page: 1,
+                  }))
+                }
+                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition-all ${
+                  active
+                    ? 'bg-[#7045D8] text-white'
+                    : 'bg-slate-100 dark:bg-[#130E26] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#241D48]'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
+
+        {/* Expandable Detailed Filters */}
+        {showFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-[#31275E]">
+            <select
+              value={query.status}
+              onChange={(e) => setQuery((p) => ({ ...p, status: e.target.value as any, page: 1 }))}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="blocked">Blocked</option>
+              <option value="restricted">Restricted</option>
+              <option value="suspicious">Suspicious</option>
+              <option value="deletion_requested">Deletion Requested</option>
+            </select>
+
+            <select
+              value={query.membership}
+              onChange={(e) => setQuery((p) => ({ ...p, membership: e.target.value as any, page: 1 }))}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
+            >
+              <option value="all">All Plans</option>
+              <option value="premium">Active VIP</option>
+              <option value="expiring_7d">Expiring in 7d</option>
+              <option value="expired">Expired VIP</option>
+              <option value="free">Free</option>
+            </select>
+
+            <select
+              value={query.exam}
+              onChange={(e) => setQuery((p) => ({ ...p, exam: e.target.value, page: 1 }))}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
+            >
+              <option value="all">All Exams</option>
+              <option value="RPSC RAS">RPSC RAS</option>
+              <option value="CET">CET</option>
+              <option value="REET">REET</option>
+              <option value="Patwar">Patwar</option>
+              <option value="Police SI">Police SI</option>
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Directory Table */}
-      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-[10px] font-black uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Student</th>
-                <th className="py-3 px-4">Contact (RBAC)</th>
-                <th className="py-3 px-4">Exam</th>
-                <th className="py-3 px-4">Membership</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Registered / Active</th>
-                <th className="py-3 px-4 text-right">Profile</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#31275E] text-xs">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-4 h-4 animate-spin inline mr-2" />
-                    Loading Student Directory...
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    No student records match your current search/filter criteria.
-                  </td>
-                </tr>
-              ) : (
-                rows.map((st) => (
-                  <tr key={st.id} className="hover:bg-slate-50/70 dark:hover:bg-[#241D48]/40 transition-colors">
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-slate-900 dark:text-white">{st.displayName}</p>
-                      <p className="text-[10px] font-mono text-slate-400">{st.id.slice(0, 12)}...</p>
-                    </td>
-                    <td className="py-3 px-4">
-                      <p className="text-slate-700 dark:text-slate-200">{st.email || '—'}</p>
-                      {st.phone && <p className="text-[10px] text-slate-400">{st.phone}</p>}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#130E26] text-[11px] font-bold">
-                        {st.targetExam}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4">
-                      {st.isPremium ? (
-                        <div>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 text-[10px] font-black">
-                            <Crown className="w-3 h-3" /> {st.premiumPlan || 'VIP'}
-                          </span>
-                          {st.subscriptionExpiry && (
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              Exp: {new Date(st.subscriptionExpiry).toLocaleDateString()}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-500 font-bold">Free</span>
+      {/* Minimalist Meta Strip */}
+      <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
+        <span>
+          <strong>{total}</strong> students
+        </span>
+        {piiMasked && (
+          <span className="inline-flex items-center gap-1 text-amber-600 font-bold">
+            <Lock className="w-3 h-3" /> PII Masked
+          </span>
+        )}
+      </div>
+
+      {/* Mobile-First Student Card List */}
+      {loading ? (
+        <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl py-12 text-center text-xs text-slate-400">
+          <RefreshCw className="w-4 h-4 animate-spin inline mr-2" />
+          Loading students...
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl py-12 text-center text-xs text-slate-400">
+          No students match your filters.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {rows.map((st) => {
+            const initial = (st.displayName || 'S').trim().charAt(0).toUpperCase();
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => onSelectStudent(st.id)}
+                className="w-full text-left bg-white dark:bg-[#1B1536] hover:bg-slate-50 dark:hover:bg-[#241D48]/60 border border-slate-200 dark:border-[#31275E] rounded-2xl p-3.5 flex items-center gap-3 transition-all active:scale-[0.99] cursor-pointer group"
+              >
+                {/* Avatar */}
+                <div
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${
+                    st.isPremium
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30'
+                      : 'bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA]'
+                  }`}
+                >
+                  {initial}
+                </div>
+
+                {/* Main Info */}
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {st.displayName}
+                    </p>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {st.isPremium && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black">
+                          <Crown className="w-2.5 h-2.5" /> VIP
+                        </span>
                       )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
+                      {st.accountStatus !== 'active' && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
                             st.accountStatus === 'blocked'
                               ? 'bg-rose-500/15 text-rose-600'
-                              : st.accountStatus === 'restricted'
-                                ? 'bg-amber-500/15 text-amber-600'
-                                : 'bg-emerald-500/15 text-emerald-600'
+                              : 'bg-amber-500/15 text-amber-600'
                           }`}
                         >
                           {st.accountStatus}
                         </span>
-                        {st.suspiciousFlag && (
-                          <span title="Suspicious activity flagged" className="text-rose-500">
-                            <ShieldAlert className="w-3.5 h-3.5" />
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-[11px] text-slate-500">
-                      <div>Reg: {new Date(st.registrationDate).toLocaleDateString()}</div>
-                      <div>Act: {new Date(st.lastActiveAt).toLocaleDateString()}</div>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onSelectStudent(st.id)}
-                        className="px-3 py-1.5 rounded-xl bg-[#7045D8]/10 hover:bg-[#7045D8] text-[#7045D8] hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-all cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> 360°
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                      )}
+                      {st.suspiciousFlag && (
+                        <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
+                      )}
+                    </div>
+                  </div>
 
-        {/* Pagination */}
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-[#31275E] flex items-center justify-between">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {st.email || st.phone || st.id.slice(0, 12)}
+                  </p>
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#130E26] text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate max-w-[60%]">
+                      {st.targetExam}
+                    </span>
+                    <span className="text-[10px] text-slate-400 shrink-0">
+                      Active {new Date(st.lastActiveAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+
+                <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#7045D8] shrink-0 transition-colors" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Minimalist Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between pt-1">
           <button
             type="button"
             disabled={query.page <= 1}
             onClick={() => setQuery((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1 disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" /> Prev
           </button>
           <span className="text-xs font-bold text-slate-500">
-            Page {query.page} of {totalPages}
+            {query.page} / {totalPages}
           </span>
           <button
             type="button"
             disabled={query.page >= totalPages}
-            onClick={() => setQuery((p) => ({ ...p, page: p.page + 1 }))}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+            onClick={() => setQuery((p) => ({ ...p, page: Math.min(totalPages, p.page + 1) }))}
+            className="h-9 px-3.5 rounded-xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1 disabled:opacity-40 cursor-pointer"
           >
             Next <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-      </div>
+      )}
     </div>
   );
 };

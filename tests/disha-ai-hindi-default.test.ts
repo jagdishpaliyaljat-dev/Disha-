@@ -102,5 +102,14 @@ describe("Disha AI Tutor — Default Hindi & Detailed Explanations", () => {
     expect(modalSrc).toContain("Disha AI गुरु (हिंदी)");
     expect(modalSrc).toContain("अपना प्रश्न या संदेह हिंदी में पूछें...");
     expect(modalSrc).toContain("नमस्ते परीक्षार्थी!");
+    // Must stack above MCQSessionModal (z-[100] / z-[200]) so "Explain with AI" opens visibly
+    expect(modalSrc).toContain("z-[250]");
+
+    const apiSettingsSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/ApiSettingsModal.tsx"),
+      "utf8"
+    );
+    // ApiSettingsModal must stack above DishaAITutorModal (z-[250])
+    expect(apiSettingsSrc).toContain("z-[260]");
   });
 });

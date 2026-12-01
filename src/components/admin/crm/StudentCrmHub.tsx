@@ -13,55 +13,57 @@ interface Props {
   adminEmail?: string;
 }
 
+type CrmTabId = 'directory' | 'support' | 'segments' | 'governance';
+
+const CRM_TABS: Array<{ id: CrmTabId; label: string; icon: React.FC<{ className?: string }> }> = [
+  { id: 'directory', label: 'Directory', icon: Users },
+  { id: 'support', label: 'Support', icon: LifeBuoy },
+  { id: 'segments', label: 'Segments', icon: Target },
+  { id: 'governance', label: 'Access', icon: ShieldCheck },
+];
+
 export const StudentCrmHub: React.FC<Props> = ({ userProfile, adminEmail = 'admin' }) => {
   const role = resolveCrmRole(userProfile);
-  const [activeTab, setActiveTab] = useState<'directory' | 'support' | 'segments' | 'governance'>('directory');
+  const [activeTab, setActiveTab] = useState<CrmTabId>('directory');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">
-            Student Relationship Manager (CRM)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            360° Student Profiles, Audited Membership Grants, Support Desk &amp; Engagement Automation
-          </p>
-        </div>
-        <span className="px-3 py-1 rounded-full bg-[#7045D8]/10 text-[#7045D8] text-[11px] font-black uppercase self-start sm:self-center">
-          Role: {role}
-        </span>
-      </div>
-
-      {/* Navigation Tabs */}
+    <div className="space-y-3.5">
+      {/* Minimalist Header */}
       {!selectedStudentId && (
-        <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] overflow-x-auto no-scrollbar">
-          {[
-            { id: 'directory', label: 'Student Directory', icon: Users },
-            { id: 'support', label: 'Support Desk & Tickets', icon: LifeBuoy },
-            { id: 'segments', label: 'Segments & Automation', icon: Target },
-            { id: 'governance', label: 'RBAC & Audit Logs', icon: ShieldCheck },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-[#7045D8] text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#241D48]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+              Students
+            </h2>
+            <span className="px-2.5 py-1 rounded-full bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider">
+              {role.replace('_', ' ')}
+            </span>
+          </div>
+
+          {/* Segmented 4-Tab Bar (fits mobile cleanly without horizontal scroll) */}
+          <div className="grid grid-cols-4 gap-1 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E]">
+            {CRM_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#7045D8] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#241D48]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* Body */}

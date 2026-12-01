@@ -271,33 +271,33 @@ export const MonetizationHub: React.FC<MonetizationHubProps> = ({
 
   // Categorized Navigation Items
   const analyticsNav = [
-    { id: "overview", label: "Revenue Analytics", icon: TrendingUp },
-    { id: "conversions", label: "Conversion Funnel", icon: Compass },
-    { id: "subscription-intel", label: "Subscription Intel", icon: Users },
-    { id: "plan-performance", label: "Plan Matrix", icon: Layers },
-    { id: "cashfree-intel", label: "Cashfree Command", icon: Zap },
-    { id: "alerts", label: "Business Alerts", icon: Bell },
+    { id: "overview", label: "Revenue", icon: TrendingUp },
+    { id: "conversions", label: "Funnels", icon: Compass },
+    { id: "subscription-intel", label: "Subs Intel", icon: Users },
+    { id: "plan-performance", label: "Plans", icon: Layers },
+    { id: "cashfree-intel", label: "Cashfree", icon: Zap },
+    { id: "alerts", label: "Alerts", icon: Bell },
   ] as const;
 
   const operationsNav = [
-    { id: "expiry-renewals", label: "Expiry & Renewals", icon: Clock },
-    { id: "student-insights", label: "Student LTV Roster", icon: Users },
-    { id: "campaigns", label: "Offers & Campaigns", icon: Megaphone },
-    { id: "orders", label: "Orders Ledger", icon: CreditCard },
-    { id: "refunds", label: "Refunds Desk", icon: ArrowDownLeft },
+    { id: "orders", label: "Orders", icon: CreditCard },
+    { id: "subscriptions", label: "VIP Subs", icon: CheckCircle2 },
+    { id: "plans", label: "Pricing", icon: Crown },
+    { id: "expiry-renewals", label: "Renewals", icon: Clock },
     { id: "coupons", label: "Coupons", icon: Tag },
-    { id: "invoices", label: "Invoices & GST", icon: FileText },
-    { id: "plans", label: "Plans & Pricing", icon: Crown },
-    { id: "subscriptions", label: "VIP Subs List", icon: CheckCircle2 },
-    { id: "abandoned", label: "Abandoned Carts", icon: TrendingDown },
+    { id: "refunds", label: "Refunds", icon: ArrowDownLeft },
+    { id: "invoices", label: "Invoices", icon: FileText },
+    { id: "campaigns", label: "Offers", icon: Megaphone },
+    { id: "student-insights", label: "LTV", icon: Users },
+    { id: "abandoned", label: "Abandoned", icon: TrendingDown },
     { id: "referrals", label: "Referrals", icon: Gift },
   ] as const;
 
   const complianceNav = [
-    { id: "reports", label: "Financial Reports (CSV/Excel)", icon: FileSpreadsheet },
-    { id: "reconcile", label: "Gateway Reconciliation", icon: RotateCcw },
-    { id: "gateway", label: "Gateway Config", icon: Settings },
-    { id: "audit", label: "Security & Audit Trail", icon: ShieldCheck },
+    { id: "reports", label: "Reports", icon: FileSpreadsheet },
+    { id: "reconcile", label: "Reconcile", icon: RotateCcw },
+    { id: "gateway", label: "Gateway", icon: Settings },
+    { id: "audit", label: "Audit", icon: ShieldCheck },
   ] as const;
 
   const currentNavItems =
@@ -308,7 +308,7 @@ export const MonetizationHub: React.FC<MonetizationHubProps> = ({
       : complianceNav;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -323,68 +323,65 @@ export const MonetizationHub: React.FC<MonetizationHubProps> = ({
         </div>
       )}
 
-      {/* Top Pillar Switcher (Analytics / Operations / Compliance) */}
-      <div className="flex items-center justify-between gap-3 p-1.5 bg-slate-100 dark:bg-[#130E26] rounded-2xl border border-slate-200/80 dark:border-[#2D2355]">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setNavCategory("analytics")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-              navCategory === "analytics"
-                ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>1. Revenue & Intelligence</span>
-          </button>
+      {/* Minimalist Category Switcher (3 equal columns on mobile, clean inline on desktop) */}
+      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-[#130E26] rounded-2xl border border-slate-200/80 dark:border-[#2D2355]">
+        <button
+          type="button"
+          onClick={() => setNavCategory("analytics")}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            navCategory === "analytics"
+              ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+          }`}
+        >
+          <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Analytics</span>
+        </button>
 
-          <button
-            onClick={() => setNavCategory("operations")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-              navCategory === "operations"
-                ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            <span>2. Operations & Growth</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => setNavCategory("operations")}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            navCategory === "operations"
+              ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Operations</span>
+        </button>
 
-          <button
-            onClick={() => setNavCategory("compliance")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-              navCategory === "compliance"
-                ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>3. Reports & Audit</span>
-          </button>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-2 pr-2 text-[11px] text-slate-400 font-semibold">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Super Admin Access</span>
-        </div>
+        <button
+          type="button"
+          onClick={() => setNavCategory("compliance")}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            navCategory === "compliance"
+              ? "bg-white dark:bg-[#1B1536] text-[#7045D8] shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Reports</span>
+        </button>
       </div>
 
-      {/* Sub-Tab Navigation Bar */}
-      <div className="p-1.5 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-x-auto no-scrollbar flex items-center gap-1">
+      {/* Wrapping Sub-Tab Pills (no hidden horizontal scroll on mobile or desktop) */}
+      <div className="p-1.5 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] flex flex-wrap items-center gap-1">
         {currentNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => setActiveTab(item.id as MonetizationTabId)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                 isActive
                   ? "bg-[#7045D8] text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#251C48]"
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{item.label}</span>
             </button>
           );

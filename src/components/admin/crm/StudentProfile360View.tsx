@@ -223,53 +223,54 @@ export const StudentProfile360View: React.FC<Props> = ({ studentId, role, adminE
   return (
     <div className="space-y-6">
       {/* Top Bar */}
-      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-xl border border-slate-200 dark:border-[#31275E] hover:bg-slate-100 dark:hover:bg-[#241D48] cursor-pointer"
+            aria-label="Back to student directory"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-[#31275E] hover:bg-slate-100 dark:hover:bg-[#241D48] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="w-11 h-11 rounded-xl bg-[#7045D8]/15 text-[#7045D8] flex items-center justify-center font-black text-base">
+          <div className="w-10 h-10 rounded-xl bg-[#7045D8]/15 text-[#7045D8] flex items-center justify-center font-black text-sm shrink-0">
             {p.display_name.slice(0, 1).toUpperCase()}
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-black text-slate-900 dark:text-white">{p.display_name}</h3>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">{p.display_name}</h3>
               {p.is_premium && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 text-[10px] font-black">
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 text-[10px] font-black shrink-0">
                   VIP ({p.premium_plan})
                 </span>
               )}
               {p.suspicious_flag && (
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 text-[10px] font-black">
-                  SUSPICIOUS FLAG
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 text-[10px] font-black shrink-0">
+                  SUSPICIOUS
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500">
-              ID: <span className="font-mono">{p.id}</span> • {p.email || 'No email'} {p.phone ? `• ${p.phone}` : ''}
+            <p className="text-[11px] text-slate-500 truncate">
+              {p.email || 'No email'} {p.phone ? `• ${p.phone}` : ''} • <span className="font-mono">{p.id.slice(0, 8)}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
           {canExport && (
             <button
               type="button"
               disabled={busy}
               onClick={handleExport}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-slate-200 dark:border-[#31275E] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" /> Export Data
+              <Download className="w-3.5 h-3.5" /> Export
             </button>
           )}
           <button
             type="button"
             onClick={load360}
-            className="px-3 py-2 rounded-xl bg-[#7045D8]/10 text-[#7045D8] text-xs font-bold flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-[#7045D8]/10 text-[#7045D8] text-xs font-bold flex items-center gap-1 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>

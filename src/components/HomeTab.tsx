@@ -457,7 +457,19 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab?.("current_affairs")}
+              onClick={() => {
+                const caSub = (propSubjects || []).find(
+                  (s) =>
+                    s.id === "sub_current_affairs" ||
+                    (s.slug || "").toLowerCase() === "current-affairs" ||
+                    (s.name || "").trim().toLowerCase() === "current affairs"
+                );
+                if (onSelectSubject) {
+                  onSelectSubject(caSub?.id || "sub_current_affairs");
+                } else {
+                  onNavigateTab?.("current_affairs");
+                }
+              }}
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#31275E] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
               <Newspaper className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
@@ -563,7 +575,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               type="button"
               whileTap={{ scale: 0.98 }}
               onClick={() => {
-                onNavigateTab?.("current_affairs");
+                const caSub = (propSubjects || []).find(
+                  (s) =>
+                    s.id === "sub_current_affairs" ||
+                    (s.slug || "").toLowerCase() === "current-affairs" ||
+                    (s.name || "").trim().toLowerCase() === "current affairs"
+                );
+                if (onSelectSubject) {
+                  onSelectSubject(caSub?.id || "sub_current_affairs");
+                } else {
+                  onNavigateTab?.("current_affairs");
+                }
               }}
               className="bg-white dark:bg-[#1B1536] p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col justify-between min-h-[108px] sm:min-h-[118px] text-left transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >

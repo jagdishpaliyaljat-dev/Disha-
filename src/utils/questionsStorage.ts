@@ -39,6 +39,18 @@ const USER_QUESTIONS_KEY = "economic_survey_user_questions_v2";
 
 export const DEFAULT_SUBJECTS: Subject[] = [];
 
+export const CURRENT_AFFAIRS_SUBJECT: Subject = {
+  id: "sub_current_affairs",
+  slug: "current-affairs",
+  name: "Current Affairs",
+  hindiName: "करेंट अफेयर्स",
+  description: "दैनिक करेंट अफेयर्स, समसामयिकी, प्रमुख योजनाएँ व अभ्यास प्रश्न",
+  icon: "newspaper",
+  color: "#D97706",
+  order: 99,
+  isUserAdded: false,
+};
+
 // Base display count for chapters as defined in syllabus (Emptied for clean slate)
 export const BASE_CHAPTER_COUNTS: Record<string, number> = {};
 
@@ -358,7 +370,23 @@ export function getCombinedSubjects(store: UserQuestionsStore = loadUserQuestion
       .filter((s) => s && s.id && !deletedSet.has(s.id) && !isTestOrMockSubject(s))
       .map((s) => (editedMap[s.id] ? { ...s, ...editedMap[s.id] } : s));
 
-    return [...baseUpdated, ...customUpdated].filter(s => s && !isTestOrMockSubject(s));
+    const combined = [...baseUpdated, ...customUpdated].filter(s => s && !isTestOrMockSubject(s));
+
+    const hasCurrentAffairs = combined.some(
+      (s) =>
+        s.id === CURRENT_AFFAIRS_SUBJECT.id ||
+        (s.slug || "").toLowerCase() === "current-affairs" ||
+        (s.name || "").trim().toLowerCase() === "current affairs"
+    );
+    if (!hasCurrentAffairs && !deletedSet.has(CURRENT_AFFAIRS_SUBJECT.id)) {
+      combined.push(
+        editedMap[CURRENT_AFFAIRS_SUBJECT.id]
+          ? { ...CURRENT_AFFAIRS_SUBJECT, ...editedMap[CURRENT_AFFAIRS_SUBJECT.id] }
+          : CURRENT_AFFAIRS_SUBJECT
+      );
+    }
+
+    return combined;
   } catch (err) {
     console.error("[getCombinedSubjects] Fallback triggered due to error:", err);
     return [];
