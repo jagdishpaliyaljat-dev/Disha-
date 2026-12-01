@@ -136,13 +136,37 @@ function openWebCheckoutSafely(url: string): void {
   }
 }
 
+const PROXY_PREF_KEY = "disha_prefer_payment_proxy";
+
+function shouldPreferPaymentProxy(): boolean {
+  try {
+    return typeof sessionStorage !== "undefined" && sessionStorage.getItem(PROXY_PREF_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markPreferPaymentProxy(): void {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(PROXY_PREF_KEY, "1");
+    }
+  } catch {}
+}
+
 async function postJsonResilient(
   url: string,
   headers: Record<string, string>,
   body: Record<string, any>
 ): Promise<{ status: number; data: any }> {
   if (Capacitor.isNativePlatform()) {
-    const res = await CapacitorHttp.post({ url, headers, data: body });
+    const res = await CapacitorHttp.post({
+      url,
+      headers,
+      data: body,
+      connectTimeout: 4000,
+      readTimeout: 10000,
+    });
     let parsed = res.data;
     if (typeof res.data === "string") {
       try {
@@ -167,6 +191,31 @@ async function invokePaymentEdgeFunction(
   fnName: string,
   body: Record<string, any>
 ): Promise<{ data: any; errorMsg: string | null }> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    apikey: SUPABASE_ANON_KEY,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const proxyUrl = `${getAppOrigin()}/api/payment-fn?fn=${encodeURIComponent(fnName)}`;
+
+  // If direct *.supabase.co already failed DNS in this session, go straight to Vercel proxy (0ms wasted)
+  if (shouldPreferPaymentProxy()) {
+    try {
+      const proxyRes = await postJsonResilient(proxyUrl, headers, body);
+      if (proxyRes.status >= 200 && proxyRes.status < 300) {
+        return { data: proxyRes.data, errorMsg: null };
+      }
+      return { data: null, errorMsg: proxyRes.data?.error || `Payment server error (${proxyRes.status})` };
+    } catch (proxyErr: any) {
+      return {
+        data: null,
+        errorMsg: proxyErr?.message || "Unable to reach payment server. Check your internet connection.",
+      };
+    }
+  }
+
   const { data, error } = await supabase.functions.invoke(fnName, { body });
   if (!error) {
     return { data, errorMsg: null };
@@ -188,30 +237,11 @@ async function invokePaymentEdgeFunction(
     return { data: null, errorMsg: errMsg };
   }
 
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    apikey: SUPABASE_ANON_KEY,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  // Remember that direct supabase.co failed on this network so next calls use proxy immediately
+  markPreferPaymentProxy();
 
-  // 1. Try direct Supabase URL via native CapacitorHttp (bypasses WebView fetch/CORS)
+  // ISP DNS-safe fallback via our verified Vercel domain proxy (/api/payment-fn)
   try {
-    const directRes = await postJsonResilient(`${SUPABASE_URL}/functions/v1/${fnName}`, headers, body);
-    if (directRes.status >= 200 && directRes.status < 300) {
-      return { data: directRes.data, errorMsg: null };
-    }
-    if (directRes.status >= 400 && directRes.status < 500) {
-      return { data: null, errorMsg: directRes.data?.error || `Payment server error (${directRes.status})` };
-    }
-  } catch {
-    // Direct host resolution may fail on Indian 5G ISPs (e.g. Unable to resolve host *.supabase.co)
-  }
-
-  // 2. ISP DNS-safe fallback via our verified Vercel domain proxy (/api/payment-fn)
-  try {
-    const proxyUrl = `${getAppOrigin()}/api/payment-fn?fn=${encodeURIComponent(fnName)}`;
     const proxyRes = await postJsonResilient(proxyUrl, headers, body);
     if (proxyRes.status >= 200 && proxyRes.status < 300) {
       return { data: proxyRes.data, errorMsg: null };

@@ -154,9 +154,20 @@
             "₹1 ट्रायल और 7 दिन बाद मासिक रिन्यूअल के लिए UPI मैंडेट सत्यापित करें।";
         }
 
-        function getDirectCheckoutFallbackUrl() {
-          var base = mode === "sandbox" ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
-          return base + "/checkout/?payment_session_id=" + encodeURIComponent(sessionId);
+        function submitDirectCheckoutForm() {
+          var actionUrl = mode === "sandbox"
+            ? "https://sandbox.cashfree.com/pg/view/sessions/checkout"
+            : "https://api.cashfree.com/pg/view/sessions/checkout";
+          var form = document.createElement("form");
+          form.method = "POST";
+          form.action = actionUrl;
+          var input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "payment_session_id";
+          input.value = sessionId;
+          form.appendChild(input);
+          document.body.appendChild(form);
+          form.submit();
         }
 
         function launchCheckout() {
@@ -182,7 +193,7 @@
           } catch (sdkErr) {
             console.error("Cashfree checkout error:", sdkErr);
             if (!isAutoPay) {
-              window.location.replace(getDirectCheckoutFallbackUrl());
+              submitDirectCheckoutForm();
               return true;
             }
             fail("Payment Gateway Error", "Please tap the button below to retry.");
@@ -201,16 +212,16 @@
           });
         }
 
-        // Check immediately or fallback to tight poll (up to 8s)
+        // Check immediately or poll briefly (2.5s), then fast-fallback to official Cashfree POST checkout
         if (!launchCheckout()) {
           var checkCount = 0;
           var interval = setInterval(function() {
             checkCount++;
-            if (launchCheckout() || checkCount > 160) {
+            if (launchCheckout() || checkCount > 50) {
               clearInterval(interval);
-              if (!window.Cashfree && checkCount > 160) {
+              if (!window.Cashfree && checkCount > 50) {
                 if (!isAutoPay) {
-                  window.location.replace(getDirectCheckoutFallbackUrl());
+                  submitDirectCheckoutForm();
                   return;
                 }
                 fail("Slow Network", "Cashfree gateway is taking longer to load. Please tap Retry below.");
@@ -225,7 +236,7 @@
         if (retryBtn) {
           retryBtn.addEventListener("click", function() {
             if (!launchCheckout() && !isAutoPay) {
-              window.location.replace(getDirectCheckoutFallbackUrl());
+              submitDirectCheckoutForm();
             }
           });
         }
