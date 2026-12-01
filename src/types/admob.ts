@@ -118,6 +118,43 @@ export interface AdMobConfig {
   frequencyControl: FrequencyControlConfig;
   rewardedConfig: RewardedAdEconomyConfig;
   privacyCompliance: PrivacyComplianceConfig;
+  // Optional legacy format aliases preserved for backward compatibility
+  banner?: {
+    enabled?: boolean;
+    adUnitId?: string;
+    position?: 'BOTTOM_CENTER' | 'TOP_CENTER';
+    showOnHome?: boolean;
+    showOnResults?: boolean;
+  };
+  interstitial?: {
+    enabled?: boolean;
+    adUnitId?: string;
+    frequencyEveryNQuizzes?: number;
+    cooldownSeconds?: number;
+  };
+  rewarded?: {
+    enabled?: boolean;
+    adUnitId?: string;
+    rewardDoubtsCount?: number;
+  };
+  appOpen?: {
+    enabled?: boolean;
+    adUnitId?: string;
+    cooldownHours?: number;
+    showOnColdStart?: boolean;
+    showOnResume?: boolean;
+  };
+  pdfRewarded?: {
+    enabled?: boolean;
+    adUnitId?: string;
+  };
+  nativeInFeed?: {
+    enabled?: boolean;
+    adUnitId?: string;
+    feedInterval?: number;
+    showInTopics?: boolean;
+    showInChapters?: boolean;
+  };
 }
 
 export interface AdMobRewardLog {

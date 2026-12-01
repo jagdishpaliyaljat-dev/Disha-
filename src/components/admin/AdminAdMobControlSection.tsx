@@ -139,7 +139,7 @@ export const AdminAdMobControlSection: React.FC<AdminAdMobControlSectionProps> =
       triggerAdminToast('केवल Super Admin / Monetization Manager किल-स्विच चला सकते हैं', 'error');
       return;
     }
-    triggerHaptic('heavy');
+    triggerHaptic('medium');
     await setEmergencyKillSwitch(killed, adminEmail);
     const updated = loadAdMobConfig();
     setConfig(updated);

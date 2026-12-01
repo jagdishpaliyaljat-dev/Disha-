@@ -83,6 +83,7 @@ export const SubscriptionProvider: React.FC<{
 }> = ({ userProfile, children }) => {
   const profileId = userProfile?.id || (userProfile as any)?.uid || null;
   const isMounted = useRef(true);
+  const skipSelfDispatchRef = useRef(false);
   const expiresAtRef = useRef<string | null>(null);
 
   const [state, setState] = useState<Omit<SubscriptionSnapshot, "refresh">>(() => {
@@ -128,7 +129,12 @@ export const SubscriptionProvider: React.FC<{
           premiumUntil: next.isPremium ? next.expiresAt || undefined : undefined,
         };
         saveUserProfile(patched);
-        window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: next }));
+        skipSelfDispatchRef.current = true;
+        try {
+          window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: next }));
+        } finally {
+          skipSelfDispatchRef.current = false;
+        }
       }
     },
     []
@@ -351,6 +357,7 @@ export const SubscriptionProvider: React.FC<{
     }
 
     const onExternalRefresh = () => {
+      if (skipSelfDispatchRef.current) return;
       fetchSubscription();
     };
     window.addEventListener("disha_subscription_updated", onExternalRefresh);
@@ -365,8 +372,8 @@ export const SubscriptionProvider: React.FC<{
 
     return () => {
       isMounted.current = false;
-      if (channel) {
-        supabase.removeChannel(channel).catch(() => {});
+      if (channel && typeof (supabase as any)?.removeChannel === "function") {
+        Promise.resolve((supabase as any).removeChannel(channel)).catch(() => {});
       }
       window.removeEventListener("disha_subscription_updated", onExternalRefresh);
       window.removeEventListener("disha2020-user-tier-updated", onExternalRefresh);

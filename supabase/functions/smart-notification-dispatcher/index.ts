@@ -10,11 +10,15 @@ const FALLBACK_ADMIN_EMAILS = [
 ];
 
 function getCorsHeaders(req: Request) {
-  const origin = req.headers.get("origin") || "*";
+  const defaultOrigin = Deno.env.get("APP_URL") || "https://disha-2020.vercel.app";
+  const allowed = [defaultOrigin, "https://localhost", "http://localhost", "capacitor://localhost"];
+  const origin = req.headers.get("origin");
+  const allowOrigin = origin && allowed.includes(origin) ? origin : allowed[0];
   return {
-    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
   };
 }
 
@@ -77,20 +81,20 @@ Deno.serve(async (req: Request) => {
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
-    // RBAC Check
+    // RBAC Check against public.profiles
     const { data: profile } = await supabaseAdmin
-      .from("user_profiles")
-      .select("role, is_super_admin")
+      .from("profiles")
+      .select("role, staff_role, staff_status")
       .eq("id", user.id)
       .maybeSingle();
 
     const userEmail = (user.email || "").toLowerCase();
     const isAdminEmail = FALLBACK_ADMIN_EMAILS.includes(userEmail);
-    const role = String(profile?.role || "").toLowerCase();
+    const isSuspended = String(profile?.staff_status || "").toLowerCase() === "suspended";
+    const role = String(profile?.staff_role || profile?.role || "").toLowerCase();
     const canDispatch =
-      isAdminEmail ||
-      profile?.is_super_admin === true ||
-      ["admin", "super_admin", "content_manager", "monetization_manager"].includes(role);
+      !isSuspended &&
+      (isAdminEmail || ["admin", "super_admin", "content_manager", "monetization_manager"].includes(role));
 
     if (!canDispatch) {
       return new Response(
@@ -102,7 +106,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const action = body?.action || "dispatch_campaign";
 
     // Check configured external channels accurately
@@ -195,10 +199,17 @@ Deno.serve(async (req: Request) => {
       if (isTest) {
         targetIds = testUserIds.length > 0 ? testUserIds : [user.id];
       } else {
-        const { data: segRes } = await supabaseAdmin.rpc("compute_notification_segment", {
+        const { data: segRes, error: segErr } = await supabaseAdmin.rpc("compute_notification_segment", {
           p_filters: camp.target_segment || { segmentType: "all" },
           p_limit: 500,
         });
+        if (segErr) {
+          console.error("[smart-notification-dispatcher] Segment RPC error:", segErr.message);
+          return new Response(
+            JSON.stringify({ success: false, error: "Could not resolve target student segment." }),
+            { status: 500, headers: { ...cors, "Content-Type": "application/json" } }
+          );
+        }
         targetIds = Array.isArray(segRes?.userIds) ? segRes.userIds : [];
       }
 
@@ -211,8 +222,8 @@ Deno.serve(async (req: Request) => {
 
       // Fetch preferences & profiles for batch
       const { data: profiles } = await supabaseAdmin
-        .from("user_profiles")
-        .select("id, name, target_exam, premium_until")
+        .from("profiles")
+        .select("id, display_name, target_exam, premium_until")
         .in("id", targetIds);
 
       const { data: prefs } = await supabaseAdmin
@@ -224,7 +235,8 @@ Deno.serve(async (req: Request) => {
       const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
 
       const channels: string[] = Array.isArray(camp.channels) ? camp.channels : ["in_app"];
-      const batchSize = Math.min(100, Number(gCfg.batchSize || 50));
+      const parsedBatch = Number(gCfg.batchSize);
+      const batchSize = Number.isFinite(parsedBatch) ? Math.min(100, Math.max(1, Math.trunc(parsedBatch))) : 50;
 
       let deliveredCount = 0;
       let suppressedCount = 0;
@@ -285,14 +297,14 @@ Deno.serve(async (req: Request) => {
               : camp.hindi_message || camp.message;
 
           const vars: Record<string, string> = {
-            student_name: sProf?.name || "अभ्यर्थी",
+            student_name: sProf?.display_name || "अभ्यर्थी",
             exam_name: sProf?.target_exam || "RPSC / RSMSSB",
             expiry_date: sProf?.premium_until
               ? new Date(sProf.premium_until).toLocaleDateString("en-IN")
               : "N/A",
-            revision_count: "5",
+            revision_count: "",
             test_name: camp.name,
-            score: "85%",
+            score: "",
           };
 
           const finalTitle = renderVariables(baseTitle, vars);
@@ -318,12 +330,11 @@ Deno.serve(async (req: Request) => {
             if (ch === "in_app") {
               directInserts.push({
                 user_id: uid,
-                sent_by: user.email || "Admin",
+                sent_by: user.id,
                 title: finalTitle,
                 message: finalBody,
                 type: camp.priority === "urgent" ? "warning" : "info",
               });
-              deliveredCount++;
               queueRows.push({
                 campaign_id: camp.id,
                 user_id: uid,
@@ -334,6 +345,19 @@ Deno.serve(async (req: Request) => {
                 payload: { title: finalTitle, body: finalBody, deepLink: camp.deep_link_screen },
                 attempt_count: 1,
               });
+            } else if (ch === "web_push") {
+              queueRows.push({
+                campaign_id: camp.id,
+                user_id: uid,
+                channel: ch,
+                variant_key: variantKey,
+                idempotency_key: idempKey,
+                status: vapidPrivateKey ? "ACCEPTED_BY_PROVIDER" : "FAILED",
+                payload: { title: finalTitle, body: finalBody, deepLink: camp.deep_link_screen },
+                attempt_count: 1,
+                error_message: vapidPrivateKey ? null : "VAPID_PRIVATE_KEY not configured on server.",
+              });
+              if (!vapidPrivateKey) failedCount++;
             } else if (ch === "android_push") {
               if (!fcmServerKey) {
                 failedCount++;
@@ -381,12 +405,27 @@ Deno.serve(async (req: Request) => {
         }
 
         if (directInserts.length > 0) {
-          await supabaseAdmin.from("user_direct_notifications").insert(directInserts);
+          const { error: directErr } = await supabaseAdmin.from("user_direct_notifications").insert(directInserts);
+          if (directErr) {
+            console.error("[smart-notification-dispatcher] Direct notification insert error:", directErr.message);
+            failedCount += directInserts.length;
+            for (const qRow of queueRows) {
+              if (qRow.channel === "in_app" && qRow.status === "DELIVERED") {
+                qRow.status = "FAILED";
+                qRow.error_message = "In-app inbox insert failed";
+              }
+            }
+          } else {
+            deliveredCount += directInserts.length;
+          }
         }
         if (queueRows.length > 0) {
-          await supabaseAdmin
+          const { error: qErr } = await supabaseAdmin
             .from("notification_delivery_queue")
             .upsert(queueRows, { onConflict: "idempotency_key", ignoreDuplicates: true });
+          if (qErr) {
+            console.warn("[smart-notification-dispatcher] Queue upsert warning:", qErr.message);
+          }
         }
       }
 
@@ -395,18 +434,20 @@ Deno.serve(async (req: Request) => {
           .from("notification_campaigns")
           .update({
             status: "COMPLETED",
-            sent_count: camp.sent_count + targetIds.length,
-            delivered_count: camp.delivered_count + deliveredCount,
-            failed_count: camp.failed_count + failedCount,
+            sent_count: (camp.sent_count || 0) + targetIds.length,
+            delivered_count: (camp.delivered_count || 0) + deliveredCount,
+            failed_count: (camp.failed_count || 0) + failedCount,
             updated_at: new Date().toISOString(),
           })
           .eq("id", camp.id);
 
-        await supabaseAdmin.from("plan_audit_logs").insert({
-          entity_type: "notification_campaign",
-          entity_id: camp.id,
+        await supabaseAdmin.from("admin_audit_logs").insert({
+          actor_id: user.id,
+          actor_email: user.email || null,
+          module: "notifications",
           action: "DISPATCH",
-          changed_by: user.email || user.id,
+          target_type: "notification_campaign",
+          target_id: camp.id,
           details: { targetCount: targetIds.length, deliveredCount, failedCount, suppressedCount },
         });
       }
@@ -429,8 +470,9 @@ Deno.serve(async (req: Request) => {
       { status: 400, headers: { ...cors, "Content-Type": "application/json" } }
     );
   } catch (err: any) {
+    console.error("[smart-notification-dispatcher] Error:", err?.message || err);
     return new Response(
-      JSON.stringify({ success: false, error: err?.message || "Internal dispatch error" }),
+      JSON.stringify({ success: false, error: "Internal dispatch error" }),
       { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
     );
   }

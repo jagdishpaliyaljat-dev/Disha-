@@ -139,6 +139,22 @@ export const commitQuestions = async (
       if (!sbRes.success) {
         throw new Error(sbRes.message || "Database write failed: Local & remote write were rejected.");
       }
+      const isPermissionRejection =
+        !sbRes.cloudSynced &&
+        /sign in with admin|permission|42501|violates row-level security|policy|jwt/i.test(sbRes.message || "");
+      if (isPermissionRejection) {
+        return {
+          success: false,
+          committedCount: 0,
+          skippedCount: 0,
+          failedCount: questions.length,
+          error: sbRes.message || "Sign in with Admin Google Account to import questions to Supabase.",
+          errorCode: "permission-denied",
+          failedQuestionIds: questions.map((q) => q.id),
+          skippedQuestionIds: [],
+          batchErrors: [{ chunkIndex: 0, error: sbRes.message || "Permission denied", affectedIds: questions.map((q) => q.id) }],
+        };
+      }
       cloudSynced = Boolean(sbRes.cloudSynced);
       syncMessage = sbRes.message || "";
 

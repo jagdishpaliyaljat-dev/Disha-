@@ -82,14 +82,33 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This subscription belongs to another user." }, 403, cors);
     }
 
-    // ---- Gateway credentials (strictly from Deno.env) ----
+    // ---- Gateway credentials & environment ----
     const appId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
     const secret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     let env = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
+    const { data: gwCfgRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+    const dbEnv = String(gwCfgRow?.value?.cashfree?.environment || "").toUpperCase();
+    if (dbEnv === "SANDBOX" || dbEnv === "TEST" || dbEnv === "PRODUCTION") {
+      env = dbEnv;
+    }
+
     if (!appId || !secret) {
       console.error("[cashfree-subscription] CASHFREE_APP_ID or CASHFREE_SECRET_KEY is missing from Supabase secrets.");
       return json({ error: "Payment gateway is not configured." }, 500, cors);
+    }
+
+    const isTestKey = appId.startsWith("TEST") || secret.startsWith("cfsk_ma_test");
+    const isProdEnv = env === "PRODUCTION";
+    if (isProdEnv && isTestKey) {
+      return json({ error: "Gateway environment mismatch." }, 500, cors);
+    }
+    if (!isProdEnv && !isTestKey && secret.startsWith("cfsk_ma_prod")) {
+      return json({ error: "Gateway environment mismatch." }, 500, cors);
     }
 
     const baseUrl = env === "SANDBOX" || env === "TEST"
@@ -121,55 +140,76 @@ Deno.serve(async (req: Request) => {
     const authSuccess = ["SUCCESS", "ACTIVE", "AUTHORIZED", "AUTHORISED"].includes(authStatus);
 
     // Keep our record in sync with the gateway (no VIP is granted here).
-    await supabaseAdmin.rpc("mark_cashfree_subscription", {
+    const { error: markErr } = await supabaseAdmin.rpc("mark_cashfree_subscription", {
       p_subscription_id: subscriptionId,
       p_status: String(cfSub.subscription_status || sub.status),
       p_authorization_status: authStatus || null,
       p_next_charge_at: cfSub.next_schedule_date || cfSub.subscription_first_charge_time || null,
     });
+    if (markErr) {
+      console.warn("[cashfree-subscription] mark_cashfree_subscription warning:", markErr.message);
+    }
 
     // ---- Verify: fallback activation after the return redirect ----
     if (action === "verify") {
       if (!authSuccess) {
-        return json({ success: false, status: authStatus || "PENDING", message: "Mandate not authorised yet." }, 200, cors);
+        return json({ success: false, status: authStatus || "PENDING", isPremium: false, message: "Mandate not authorised yet." }, 200, cors);
       }
       const rawAuthAmt = cfSub.authorization_details?.authorization_amount;
       const authAmount = rawAuthAmt !== undefined && rawAuthAmt !== null ? Number(rawAuthAmt) : NaN;
-      const { data: order } = await supabaseAdmin
+      const { data: order, error: orderErr } = await supabaseAdmin
         .from("orders")
-        .select("order_id, status, amount, plan_id")
+        .select("order_id, status, amount, plan_id, refund_status")
         .eq("order_id", sub.order_id)
         .maybeSingle();
 
-      if (order && Number.isFinite(Number(order.amount))) {
-        const expectedAmt = Number(order.amount);
-        const maxTol = expectedAmt <= 1 ? 0 : 1;
-        if (!Number.isFinite(authAmount) || Math.abs(authAmount - expectedAmt) > maxTol) {
-          return json({ error: "Authorization amount mismatch with order." }, 409, cors);
-        }
+      if (orderErr || !order || !Number.isFinite(Number(order.amount))) {
+        return json({ error: "Associated order not found or invalid." }, 404, cors);
       }
 
-      if (order?.status === "PENDING" || order?.status === "PENDING_VERIFICATION") {
+      const terminalStatuses = new Set(["FAILED", "CANCELLED", "REFUNDED", "REJECTED"]);
+      const orderStatus = String(order.status || "").toUpperCase();
+      if (terminalStatuses.has(orderStatus) || String(order.refund_status || "").toUpperCase() === "REFUNDED") {
+        return json({ success: false, isPremium: false, status: orderStatus || "REFUNDED", orderId: sub.order_id }, 200, cors);
+      }
+
+      const expectedAmt = Number(order.amount);
+      const maxTol = expectedAmt <= 1 ? 0 : 1;
+      if (!Number.isFinite(authAmount) || Math.abs(authAmount - expectedAmt) > maxTol) {
+        return json({ error: "Authorization amount mismatch with order." }, 409, cors);
+      }
+
+      if (["PENDING", "PENDING_VERIFICATION", "ACTIVE"].includes(orderStatus)) {
         const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
           p_user_id: sub.user_id,
           p_order_id: sub.order_id,
           p_plan_id: sub.plan_id,
           p_cf_payment_id: String(cfSub.authorization_details?.payment_id || "") || null,
           p_payment_method: String(cfSub.authorization_details?.payment_group || "UPI_AUTOPAY"),
-          p_paid_amount: Number.isFinite(authAmount) ? authAmount : Number(order.amount),
+          p_paid_amount: authAmount,
         });
         if (rpcErr) {
           console.error("[cashfree-subscription] activation failed:", subscriptionId, rpcErr.message);
           return json({ error: "Activation failed." }, 500, cors);
         }
+        return json({ success: true, isPremium: true, subscriptionId, orderId: sub.order_id }, 200, cors);
       }
 
-      return json({ success: true, isPremium: true, subscriptionId, orderId: sub.order_id }, 200, cors);
+      const isPaidAndVerified = orderStatus === "PAID";
+      return json({ success: isPaidAndVerified, isPremium: isPaidAndVerified, status: orderStatus, subscriptionId, orderId: sub.order_id }, 200, cors);
     }
 
     // ---- Cancel: stop future debits; already-paid VIP stays active till expiry ----
     if (action === "cancel") {
       if (String(cfSub.subscription_status || "").toUpperCase().includes("CANCEL")) {
+        if (String(sub.status || "").toUpperCase() !== "CANCELLED") {
+          await supabaseAdmin.rpc("mark_cashfree_subscription", {
+            p_subscription_id: subscriptionId,
+            p_status: "CANCELLED",
+            p_authorization_status: authStatus || null,
+            p_next_charge_at: null,
+          });
+        }
         return json({ success: true, alreadyCancelled: true, status: cfSub.subscription_status }, 200, cors);
       }
       const manageResponse = await fetch(
@@ -180,17 +220,21 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({ subscription_id: subscriptionId, action: "CANCEL" }),
         }
       );
-      const manageData = await manageResponse.json().catch(() => ({}));
+      await manageResponse.json().catch(() => ({}));
       if (!manageResponse.ok) {
         console.error("[cashfree-subscription] cancel failed:", subscriptionId, manageResponse.status);
         return json({ error: "Could not cancel AutoPay. Please try again." }, 502, cors);
       }
-      await supabaseAdmin.rpc("mark_cashfree_subscription", {
+      const { error: cancelMarkErr } = await supabaseAdmin.rpc("mark_cashfree_subscription", {
         p_subscription_id: subscriptionId,
         p_status: "CANCELLED",
         p_authorization_status: authStatus || null,
         p_next_charge_at: null,
       });
+      if (cancelMarkErr) {
+        console.error("[cashfree-subscription] cancel mark failed:", cancelMarkErr.message);
+        return json({ error: "Cancelled at gateway, local sync pending." }, 500, cors);
+      }
       return json({ success: true, status: "CANCELLED" }, 200, cors);
     }
 

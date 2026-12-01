@@ -1267,21 +1267,8 @@ export async function deleteQuestionFromSupabase(questionId: string): Promise<{ 
   const existing = await idbGet<Question>(STORES.MCQS, questionId);
   const isDraft = isUserDraftOrCustom(existing || { id: questionId });
 
-  // Update local IndexedDB with soft-deletion marker or clean from active set
-  if (existing) {
-    try {
-      const nowIso = new Date().toISOString();
-      await idbPut(STORES.MCQS, {
-        ...existing,
-        deletedAt: nowIso,
-        deleted_at: nowIso,
-        isDeleted: true,
-        is_deleted: true,
-      });
-      const { removeQuestionsFromCache } = await import('./questionBankCache');
-      await removeQuestionsFromCache([questionId]);
-    } catch (_) {}
-  } else if (isDraft) {
+  // Pure local drafts can be removed from active store immediately; server-backed MCQs await cloud confirmation first
+  if (isDraft) {
     try {
       await idbDelete(STORES.MCQS, questionId);
       const { removeQuestionsFromCache } = await import('./questionBankCache');
@@ -1311,25 +1298,35 @@ export async function deleteQuestionFromSupabase(questionId: string): Promise<{ 
   }
 
   if (cloudSynced) {
-    return { 
-      success: true, 
+    try {
+      await idbDelete(STORES.MCQS, questionId);
+      const { removeQuestionsFromCache } = await import('./questionBankCache');
+      await removeQuestionsFromCache([questionId]);
+    } catch (_) {}
+    return {
+      success: true,
       cloudSynced: true,
-      message: 'Question moved to Recycle Bin (Supabase & local cache)!' 
+      message: 'Question moved to Recycle Bin (Supabase & local cache)!',
     };
   }
 
-  if (isDraft || existing) {
-    return { 
-      success: true, 
+  if (isDraft || !isSupabaseConfigured()) {
+    try {
+      await idbDelete(STORES.MCQS, questionId);
+      const { removeQuestionsFromCache } = await import('./questionBankCache');
+      await removeQuestionsFromCache([questionId]);
+    } catch (_) {}
+    return {
+      success: true,
       cloudSynced: false,
-      message: 'Question moved to Recycle Bin locally! Sign in with Admin to sync deletion to cloud.' 
+      message: 'Question moved to Recycle Bin locally! Sign in with Admin to sync deletion to cloud.',
     };
   }
 
-  return { 
-    success: false, 
+  return {
+    success: false,
     cloudSynced: false,
-    message: cloudErrorMsg || 'Failed to delete question from Supabase' 
+    message: cloudErrorMsg || 'Failed to delete question from Supabase',
   };
 }
 
@@ -1343,11 +1340,13 @@ export async function deleteQuestionsBulkFromSupabase(questionIds: string[]): Pr
   await openLocalDatabase();
   const nowIso = new Date().toISOString();
 
-  // Mark in local cache
-  try {
-    const { removeQuestionsFromCache } = await import('./questionBankCache');
-    await removeQuestionsFromCache(questionIds);
-  } catch (_) {}
+  // Check whether all targeted questions are local-only drafts
+  const existingItems = await Promise.all(
+    questionIds.map((id) => idbGet<Question>(STORES.MCQS, id).catch(() => null))
+  );
+  const allDrafts = questionIds.every((id, idx) =>
+    isUserDraftOrCustom(existingItems[idx] || { id })
+  );
 
   let cloudSynced = false;
   let cloudErrorMsg = '';
@@ -1368,20 +1367,28 @@ export async function deleteQuestionsBulkFromSupabase(questionIds: string[]): Pr
     }
   }
 
-  if (cloudSynced) {
-    return { 
-      success: true, 
-      count: questionIds.length, 
-      cloudSynced: true,
-      message: `${questionIds.length} question(s) moved to Recycle Bin in Supabase!` 
+  if (cloudSynced || !isSupabaseConfigured() || allDrafts) {
+    try {
+      await idbDeleteBatch(STORES.MCQS, questionIds);
+      const { removeQuestionsFromCache } = await import('./questionBankCache');
+      await removeQuestionsFromCache(questionIds);
+    } catch (_) {}
+
+    return {
+      success: true,
+      count: questionIds.length,
+      cloudSynced,
+      message: cloudSynced
+        ? `${questionIds.length} question(s) moved to Recycle Bin in Supabase!`
+        : `${questionIds.length} question(s) soft-deleted locally!`,
     };
   }
 
-  return { 
-    success: true, 
-    count: questionIds.length, 
+  return {
+    success: false,
+    count: 0,
     cloudSynced: false,
-    message: `${questionIds.length} question(s) soft-deleted locally!` 
+    message: cloudErrorMsg || 'Failed to bulk delete questions from Supabase',
   };
 }
 

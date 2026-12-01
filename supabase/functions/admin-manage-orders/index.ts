@@ -99,10 +99,21 @@ Deno.serve(async (req: Request) => {
     }
 
     const adminEmails = await configuredAdminEmails(supabaseAdmin);
+    const { data: callerProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("role, staff_role, staff_status")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const isSuspendedStaff = String(callerProfile?.staff_status || "").toLowerCase() === "suspended";
+    const staffRole = String(callerProfile?.staff_role || "").toLowerCase();
     const isAdmin =
-      user.app_metadata?.role === "admin" ||
-      user.app_metadata?.role === "super_admin" ||
-      adminEmails.has(String(user.email || "").toLowerCase());
+      !isSuspendedStaff &&
+      (user.app_metadata?.role === "admin" ||
+        user.app_metadata?.role === "super_admin" ||
+        ["admin", "super_admin", "finance_manager", "monetization_manager"].includes(staffRole) ||
+        String(callerProfile?.role || "").toLowerCase() === "admin" ||
+        adminEmails.has(String(user.email || "").toLowerCase()));
 
     if (!isAdmin) {
       console.warn("[admin-manage-orders] Rejected non-admin caller:", user.email);
@@ -115,10 +126,19 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "");
 
-    // ---- Gateway credentials (strictly from Deno.env) ----
+    // ---- Gateway credentials & environment ----
     const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
     const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
+    const { data: gwCfgRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+    const dbEnv = String(gwCfgRow?.value?.cashfree?.environment || "").toUpperCase();
+    if (dbEnv === "SANDBOX" || dbEnv === "TEST" || dbEnv === "PRODUCTION") {
+      cashfreeEnv = dbEnv;
+    }
     const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
       ? "https://sandbox.cashfree.com/pg"
       : "https://api.cashfree.com/pg";
@@ -135,12 +155,14 @@ Deno.serve(async (req: Request) => {
       const requestedLimit = Number(body?.limit);
       const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 100;
       const search = String(body?.search || "").trim().toLowerCase();
+      // Scan a wider window when a text filter is active so older matching orders aren't clipped pre-filter
+      const fetchLimit = search ? Math.max(limit, 1000) : limit;
 
       let query = supabaseAdmin
         .from("orders")
         .select("order_id, user_id, user_email, user_name, amount, plan_id, payment_method, status, utr_number, admin_notes, cf_payment_id, created_at, paid_at, coupon_code, discount_amount, refund_status, refunded_amount, invoice_number")
         .order("created_at", { ascending: false })
-        .limit(limit);
+        .limit(fetchLimit);
 
       if (filter === "pending") {
         query = query.in("status", ["PENDING", "PENDING_VERIFICATION"]);
@@ -190,7 +212,7 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      return json({ success: true, orders });
+      return json({ success: true, orders: orders.slice(0, limit) });
     }
 
     // ---- 2. MONETIZATION ANALYTICS (Real-time verified metrics) ----
@@ -352,7 +374,7 @@ Deno.serve(async (req: Request) => {
       if (userIds.length > 0) {
         const { data: profiles } = await supabaseAdmin
           .from("profiles")
-          .select("id, email, display_name, phone_number, is_premium")
+          .select("id, email, display_name, phone, is_premium")
           .in("id", userIds);
         profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
       }
@@ -364,7 +386,7 @@ Deno.serve(async (req: Request) => {
           ...s,
           user_email: p?.email || null,
           user_name: p?.display_name || null,
-          user_phone: p?.phone_number || null,
+          user_phone: p?.phone || null,
           is_active: isCurrentlyActive,
         };
       });
@@ -444,11 +466,15 @@ Deno.serve(async (req: Request) => {
       if (order.status !== "PAID") return json({ error: "Only PAID orders can be refunded" }, 400);
 
       let cfRefundId: string | null = null;
+      let cfRefundRef: string | null = null;
 
-      // If it's a Cashfree order, call Cashfree PG Refunds API
-      if (order.cf_payment_id && cashfreeAppId && cashfreeSecret) {
+      // If it's a Cashfree order, call Cashfree PG Refunds API and abort if gateway fails
+      if (order.cf_payment_id) {
+        if (!cashfreeAppId || !cashfreeSecret) {
+          return json({ error: "Gateway credentials missing for Cashfree refund" }, 500);
+        }
         try {
-          const cfRefundRef = `RFD_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+          cfRefundRef = `RFD_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
           const cfRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}/refunds`, {
             method: "POST",
             headers: {
@@ -465,13 +491,14 @@ Deno.serve(async (req: Request) => {
             }),
           });
           const cfData = await cfRes.json().catch(() => ({}));
-          if (cfRes.ok && cfData.cf_refund_id) {
-            cfRefundId = String(cfData.cf_refund_id);
-          } else {
-            console.warn("[admin-manage-orders] Cashfree refund API response:", cfRes.status, cfData);
+          if (!cfRes.ok || !cfData.cf_refund_id) {
+            console.error("[admin-manage-orders] Cashfree refund API failed:", cfRes.status, cfData);
+            return json({ error: "Cashfree refund API rejected or failed. No local refund recorded." }, 502);
           }
+          cfRefundId = String(cfData.cf_refund_id);
         } catch (e: any) {
           console.error("[admin-manage-orders] Cashfree refund fetch error:", e?.message);
+          return json({ error: "Could not reach Cashfree Refunds API." }, 502);
         }
       }
 
@@ -483,8 +510,18 @@ Deno.serve(async (req: Request) => {
         p_cf_refund_id: cfRefundId,
       });
 
-      if (rpcErr) return json({ error: rpcErr.message }, 500);
-      return json({ success: true, ...refundResult, cf_refund_id: cfRefundId });
+      if (rpcErr) {
+        console.error("[admin-manage-orders] initiate_order_refund error:", rpcErr.message);
+        return json({ error: "Refund recording failed" }, 500);
+      }
+
+      if (cfRefundRef && cfRefundId) {
+        await supabaseAdmin
+          .from("payment_refunds")
+          .update({ refund_id: cfRefundRef, status: "PENDING" })
+          .eq("cf_refund_id", cfRefundId);
+      }
+      return json({ success: true, ...refundResult, refund_id: cfRefundRef || (refundResult as any)?.refund_id, cf_refund_id: cfRefundId });
     }
 
     if (action === "sync_refund_status") {
@@ -530,8 +567,9 @@ Deno.serve(async (req: Request) => {
       const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString();
       const { data: pendingOrders, error: findErr } = await supabaseAdmin
         .from("orders")
-        .select("order_id, user_id, plan_id, amount, currency, status, created_at")
+        .select("order_id, user_id, plan_id, amount, currency, status, is_autopay, created_at")
         .in("status", ["PENDING", "PENDING_VERIFICATION"])
+        .eq("is_autopay", false)
         .lt("created_at", cutoff)
         .order("created_at", { ascending: true })
         .limit(50);
@@ -540,16 +578,15 @@ Deno.serve(async (req: Request) => {
 
       const orders = pendingOrders || [];
       const summary = { scanned: orders.length, activated: 0, pending: 0, failed: 0, errors: 0 };
+      const cfHeaders = {
+        "x-api-version": "2025-01-01",
+        "x-client-id": cashfreeAppId,
+        "x-client-secret": cashfreeSecret,
+      };
 
       for (const order of orders) {
         try {
-          const res = await fetch(`${baseUrl}/orders/${encodeURIComponent(order.order_id)}`, {
-            headers: {
-              "x-api-version": "2025-01-01",
-              "x-client-id": cashfreeAppId,
-              "x-client-secret": cashfreeSecret,
-            },
-          });
+          const res = await fetch(`${baseUrl}/orders/${encodeURIComponent(order.order_id)}`, { headers: cfHeaders });
           if (!res.ok) {
             summary.errors++;
             continue;
@@ -558,20 +595,42 @@ Deno.serve(async (req: Request) => {
           const gwStatus = String(gw.order_status || "").toUpperCase();
 
           if (gwStatus === "PAID") {
-            const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
-              p_user_id: order.user_id,
-              p_order_id: order.order_id,
-              p_plan_id: order.plan_id,
-              p_cf_payment_id: String(gw.cf_order_id || ""),
-              p_payment_method: "BATCH_RECONCILE",
-              p_paid_amount: Number(gw.order_amount || order.amount),
-            });
-            if (!rpcErr) {
-              summary.activated++;
+            let paidPayment: any = null;
+            try {
+              const pRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(order.order_id)}/payments`, { headers: cfHeaders });
+              if (pRes.ok) {
+                const pList = await pRes.json().catch(() => []);
+                if (Array.isArray(pList)) {
+                  paidPayment = pList.find((p: any) => String(p.payment_status).toUpperCase() === "SUCCESS");
+                }
+              }
+            } catch {}
+
+            const paidAmount = Number(paidPayment?.payment_amount ?? gw.order_amount);
+            const expectedAmount = Number(order.amount);
+            const maxTol = expectedAmount <= 1 ? 0 : 1;
+            const gwCurrency = String(gw.order_currency || order.currency || "INR").toUpperCase();
+
+            if (
+              Number.isFinite(paidAmount) &&
+              Number.isFinite(expectedAmount) &&
+              Math.abs(paidAmount - expectedAmount) <= maxTol &&
+              gwCurrency === String(order.currency || "INR").toUpperCase()
+            ) {
+              const { error: rpcErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+                p_user_id: order.user_id,
+                p_order_id: order.order_id,
+                p_plan_id: order.plan_id,
+                p_cf_payment_id: paidPayment?.cf_payment_id ? String(paidPayment.cf_payment_id) : null,
+                p_payment_method: String(paidPayment?.payment_group || paidPayment?.payment_method || "BATCH_RECONCILE"),
+                p_paid_amount: paidAmount,
+              });
+              if (!rpcErr) summary.activated++;
+              else summary.errors++;
             } else {
               summary.errors++;
             }
-          } else if (gwStatus === "EXPIRED" || gwStatus === "CANCELLED") {
+          } else if (gwStatus === "EXPIRED" || gwStatus === "CANCELLED" || gwStatus === "FAILED") {
             await supabaseAdmin
               .from("orders")
               .update({ status: "FAILED", updated_at: new Date().toISOString() })
@@ -606,6 +665,7 @@ Deno.serve(async (req: Request) => {
       const discountType = c.discount_type === "FLAT" ? "FLAT" : "PERCENTAGE";
       const discountValue = Number(c.discount_value);
       if (!Number.isFinite(discountValue) || discountValue <= 0) return json({ error: "Invalid discount value" }, 400);
+      if (discountType === "PERCENTAGE" && discountValue > 100) return json({ error: "Percentage discount cannot exceed 100" }, 400);
 
       const { data, error } = await supabaseAdmin
         .from("coupons")
@@ -636,24 +696,78 @@ Deno.serve(async (req: Request) => {
       const rawUpdates = body?.updates && typeof body.updates === "object" ? body.updates : {};
       if (!id) return json({ error: "Coupon ID is required" }, 400);
 
-      const allowedKeys = new Set([
-        "code",
-        "discount_type",
-        "discount_value",
-        "max_discount_amount",
-        "min_order_amount",
-        "usage_limit",
-        "user_limit",
-        "valid_from",
-        "valid_until",
-        "is_active",
-        "applicable_plans",
-        "description",
-      ]);
       const sanitizedUpdates: Record<string, any> = {};
-      for (const [k, v] of Object.entries(rawUpdates)) {
-        if (allowedKeys.has(k)) sanitizedUpdates[k] = v;
+      if (rawUpdates.code !== undefined) {
+        const cleanCode = String(rawUpdates.code || "").trim().toUpperCase();
+        if (!/^[A-Z0-9_-]{3,24}$/.test(cleanCode)) {
+          return json({ error: "Invalid coupon code format (3-24 uppercase letters/numbers)" }, 400);
+        }
+        sanitizedUpdates.code = cleanCode;
       }
+      if (rawUpdates.discount_type !== undefined) {
+        if (rawUpdates.discount_type !== "FLAT" && rawUpdates.discount_type !== "PERCENTAGE") {
+          return json({ error: "discount_type must be FLAT or PERCENTAGE" }, 400);
+        }
+        sanitizedUpdates.discount_type = rawUpdates.discount_type;
+      }
+      if (rawUpdates.discount_value !== undefined) {
+        const dv = Number(rawUpdates.discount_value);
+        if (!Number.isFinite(dv) || dv <= 0) {
+          return json({ error: "discount_value must be a positive number" }, 400);
+        }
+        if ((sanitizedUpdates.discount_type || rawUpdates.discount_type) === "PERCENTAGE" && dv > 100) {
+          return json({ error: "Percentage discount cannot exceed 100" }, 400);
+        }
+        sanitizedUpdates.discount_value = dv;
+      }
+      if (rawUpdates.min_order_amount !== undefined) {
+        const minAmt = Number(rawUpdates.min_order_amount);
+        if (!Number.isFinite(minAmt) || minAmt < 0) return json({ error: "Invalid min_order_amount" }, 400);
+        sanitizedUpdates.min_order_amount = minAmt;
+      }
+      if (rawUpdates.max_discount_amount !== undefined) {
+        if (rawUpdates.max_discount_amount === null || rawUpdates.max_discount_amount === "") {
+          sanitizedUpdates.max_discount_amount = null;
+        } else {
+          const maxAmt = Number(rawUpdates.max_discount_amount);
+          if (!Number.isFinite(maxAmt) || maxAmt <= 0) return json({ error: "Invalid max_discount_amount" }, 400);
+          sanitizedUpdates.max_discount_amount = maxAmt;
+        }
+      }
+      if (rawUpdates.usage_limit !== undefined) {
+        if (rawUpdates.usage_limit === null || rawUpdates.usage_limit === "") {
+          sanitizedUpdates.usage_limit = null;
+        } else {
+          const ul = Math.trunc(Number(rawUpdates.usage_limit));
+          if (!Number.isFinite(ul) || ul <= 0) return json({ error: "Invalid usage_limit" }, 400);
+          sanitizedUpdates.usage_limit = ul;
+        }
+      }
+      if (rawUpdates.user_limit !== undefined) {
+        const usrLim = Math.trunc(Number(rawUpdates.user_limit));
+        if (!Number.isFinite(usrLim) || usrLim <= 0) return json({ error: "Invalid user_limit" }, 400);
+        sanitizedUpdates.user_limit = usrLim;
+      }
+      if (rawUpdates.valid_from !== undefined) {
+        const vf = new Date(rawUpdates.valid_from);
+        if (Number.isNaN(vf.getTime())) return json({ error: "Invalid valid_from date" }, 400);
+        sanitizedUpdates.valid_from = vf.toISOString();
+      }
+      if (rawUpdates.valid_until !== undefined) {
+        if (rawUpdates.valid_until === null || rawUpdates.valid_until === "") {
+          sanitizedUpdates.valid_until = null;
+        } else {
+          const vu = new Date(rawUpdates.valid_until);
+          if (Number.isNaN(vu.getTime())) return json({ error: "Invalid valid_until date" }, 400);
+          sanitizedUpdates.valid_until = vu.toISOString();
+        }
+      }
+      if (rawUpdates.is_active !== undefined) sanitizedUpdates.is_active = Boolean(rawUpdates.is_active);
+      if (rawUpdates.applicable_plans !== undefined) {
+        if (!Array.isArray(rawUpdates.applicable_plans)) return json({ error: "applicable_plans must be an array" }, 400);
+        sanitizedUpdates.applicable_plans = rawUpdates.applicable_plans.map((p: any) => String(p));
+      }
+      if (rawUpdates.description !== undefined) sanitizedUpdates.description = String(rawUpdates.description || "");
 
       const { data, error } = await supabaseAdmin
         .from("coupons")
@@ -830,13 +944,14 @@ Deno.serve(async (req: Request) => {
       if (findErr || !target) return json({ error: "Order not found" }, 404);
       if (target.status === "PAID") return json({ success: true, already_paid: true, orderId: targetOrderId });
 
+      const cfHeaders = {
+        "x-api-version": "2025-01-01",
+        "x-client-id": cashfreeAppId,
+        "x-client-secret": cashfreeSecret,
+      };
       const gwRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(targetOrderId)}`, {
         method: "GET",
-        headers: {
-          "x-api-version": "2025-01-01",
-          "x-client-id": cashfreeAppId,
-          "x-client-secret": cashfreeSecret,
-        },
+        headers: cfHeaders,
       });
       if (!gwRes.ok) return json({ error: "Gateway lookup failed", gatewayStatus: gwRes.status }, 502);
       const gw = await gwRes.json().catch(() => ({}));
@@ -859,12 +974,30 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, status: gwStatus || "PENDING", orderId: targetOrderId }, 200);
       }
 
-      const paid = (gw.payments || []).find(
-        (p: any) => String(p.payment_status).toUpperCase() === "SUCCESS" &&
-          Number(p.payment_amount) >= Number(target.amount) &&
-          String(p.payment_currency || target.currency).toUpperCase() === String(target.currency || "INR").toUpperCase()
-      );
-      if (!paid) {
+      let paid: any = null;
+      try {
+        const payRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(targetOrderId)}/payments`, {
+          method: "GET",
+          headers: cfHeaders,
+        });
+        if (payRes.ok) {
+          const payList = await payRes.json().catch(() => []);
+          if (Array.isArray(payList)) {
+            paid = payList.find(
+              (p: any) =>
+                String(p.payment_status).toUpperCase() === "SUCCESS" &&
+                Number(p.payment_amount) >= Number(target.amount) &&
+                String(p.payment_currency || target.currency || "INR").toUpperCase() === String(target.currency || "INR").toUpperCase()
+            );
+          }
+        }
+      } catch {}
+
+      const gwAmt = Number(paid?.payment_amount ?? gw.order_amount);
+      const expectedAmt = Number(target.amount);
+      const tol = expectedAmt <= 1 ? 0 : 1;
+      const gwCurr = String(gw.order_currency || target.currency || "INR").toUpperCase();
+      if (!Number.isFinite(gwAmt) || !Number.isFinite(expectedAmt) || Math.abs(gwAmt - expectedAmt) > tol || gwCurr !== String(target.currency || "INR").toUpperCase()) {
         await writeAudit("ADMIN_RECONCILE_PAYMENT_MISMATCH", "PAID", { gateway_status: gwStatus });
         return json({ error: "Gateway payment does not match the stored order" }, 409);
       }
@@ -873,15 +1006,15 @@ Deno.serve(async (req: Request) => {
         p_user_id: target.user_id,
         p_order_id: targetOrderId,
         p_plan_id: target.plan_id,
-        p_cf_payment_id: String(paid.cf_payment_id || ""),
-        p_payment_method: String(paid.payment_method || "ADMIN_RECONCILE"),
-        p_paid_amount: Number(paid.payment_amount),
+        p_cf_payment_id: paid?.cf_payment_id ? String(paid.cf_payment_id) : null,
+        p_payment_method: String(paid?.payment_group || paid?.payment_method || "ADMIN_RECONCILE"),
+        p_paid_amount: gwAmt,
       });
       if (rpcErr) {
         await writeAudit("ADMIN_RECONCILE_ACTIVATION_ERROR", "PAID", { error: rpcErr.message });
-        return json({ error: "Activation failed", detail: rpcErr.message }, 500);
+        return json({ error: "Activation failed" }, 500);
       }
-      await writeAudit("ADMIN_RECONCILE_ACTIVATED", "PAID", { cf_payment_id: paid.cf_payment_id });
+      await writeAudit("ADMIN_RECONCILE_ACTIVATED", "PAID", { cf_payment_id: paid?.cf_payment_id || null });
       return json({ success: true, orderId: targetOrderId, status: "PAID", isPremium: true });
     }
 
@@ -940,7 +1073,14 @@ Deno.serve(async (req: Request) => {
       if (action === "revoke_vip") {
         const { error: revokeErr } = await supabaseAdmin
           .from("profiles")
-          .update({ is_premium: false, premium_plan: null, premium_until: null, updated_at: new Date().toISOString() })
+          .update({
+            is_premium: false,
+            premium_plan: "free",
+            premium_plan_id: "free",
+            premium_until: null,
+            vip_expiry: null,
+            updated_at: new Date().toISOString(),
+          })
           .eq("id", targetId);
         if (revokeErr) {
           console.error("[admin-manage-orders] Revoke failed:", revokeErr.message);
@@ -951,6 +1091,14 @@ Deno.serve(async (req: Request) => {
           .update({ status: "expired", updated_at: new Date().toISOString() })
           .eq("user_id", targetId)
           .eq("status", "active");
+        await supabaseAdmin.from("subscription_audit_logs").insert({
+          target_user_id: targetId,
+          action: "REVOKE",
+          plan_id: "free",
+          performed_by: user.id,
+          performed_by_email: user.email || "admin",
+          notes: "[admin-manage-orders] revoke_vip",
+        });
         return json({ success: true, userId: targetId, isPremium: false });
       }
 
@@ -960,7 +1108,9 @@ Deno.serve(async (req: Request) => {
         .update({
           is_premium: true,
           premium_plan: planId,
+          premium_plan_id: planId,
           premium_until: expiresAt,
+          vip_expiry: expiresAt,
           updated_at: new Date().toISOString(),
         })
         .eq("id", targetId);
@@ -969,6 +1119,12 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, error: "Could not grant VIP access." }, 500);
       }
 
+      await supabaseAdmin
+        .from("user_subscriptions")
+        .update({ status: "superseded", updated_at: new Date().toISOString() })
+        .eq("user_id", targetId)
+        .eq("status", "active");
+
       await supabaseAdmin.from("user_subscriptions").insert({
         user_id: targetId,
         plan_id: planId,
@@ -976,6 +1132,16 @@ Deno.serve(async (req: Request) => {
         status: "active",
         starts_at: new Date().toISOString(),
         expires_at: expiresAt,
+      });
+
+      await supabaseAdmin.from("subscription_audit_logs").insert({
+        target_user_id: targetId,
+        action: "GRANT",
+        plan_id: planId,
+        duration_days: days,
+        performed_by: user.id,
+        performed_by_email: user.email || "admin",
+        notes: "[admin-manage-orders] grant_vip",
       });
 
       return json({ success: true, userId: targetId, isPremium: true, planId, expiresAt });

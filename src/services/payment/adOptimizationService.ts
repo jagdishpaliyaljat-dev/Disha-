@@ -787,9 +787,9 @@ export async function fetchAdvancedAdOptimizationAnalytics(
         await Promise.all([
           supabase.from('admob_request_telemetry').select('*').gte('metric_date', fromDate),
           supabase.from('admob_daily_metrics').select('*').gte('metric_date', fromDate),
-          supabase.from('user_profiles').select('*', { count: 'exact', head: true }),
+          supabase.from('profiles').select('*', { count: 'exact', head: true }),
           supabase
-            .from('user_profiles')
+            .from('profiles')
             .select('*', { count: 'exact', head: true })
             .eq('is_premium', true),
         ]);

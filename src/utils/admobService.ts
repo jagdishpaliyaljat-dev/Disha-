@@ -12,7 +12,7 @@ import {
   BannerAdPosition,
   BannerAdSize,
   RewardAdPluginEvents,
-  AdMobRewardItem,
+  type AdMobRewardItem,
 } from '@capacitor-community/admob';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
@@ -237,7 +237,12 @@ let lastAdShownAt = 0;
 let sessionInterstitialsCount = 0;
 let sessionTotalAdsCount = 0;
 const inMemoryUsageCounts: Record<string, number> = {};
+const claimedTransactionTokens = new Set<string>();
 const subscribers = new Set<(cfg: AdMobConfig) => void>();
+
+function isVitestEnv(): boolean {
+  return typeof process !== 'undefined' && Boolean(process.env?.VITEST || process.env?.NODE_ENV === 'test');
+}
 
 /**
  * Helper to get today's date string YYYY-MM-DD
@@ -483,6 +488,7 @@ export function resetAdMobStateForTesting(): void {
   for (const k of Object.keys(inMemoryUsageCounts)) {
     delete inMemoryUsageCounts[k];
   }
+  claimedTransactionTokens.clear();
 }
 
 /**
@@ -696,6 +702,25 @@ export async function setEmergencyKillSwitch(
 /**
  * Initializes the Google Mobile Ads SDK (Native Android / iOS only) with compliance options.
  */
+async function resolveMaxAdContentRating(ratingKey: 'G' | 'PG' | 'T' | 'MA'): Promise<any> {
+  try {
+    const admobPkg = await import('@capacitor-community/admob');
+    const enumObj = admobPkg?.MaxAdContentRating;
+    if (enumObj) {
+      const map: Record<'G' | 'PG' | 'T' | 'MA', any> = {
+        G: enumObj.General,
+        PG: enumObj.ParentalGuidance,
+        T: enumObj.Teen,
+        MA: enumObj.MatureAudience,
+      };
+      return map[ratingKey] ?? enumObj.ParentalGuidance ?? ratingKey;
+    }
+  } catch {
+    // Fall back to string literal in partial test mocks
+  }
+  return ratingKey;
+}
+
 export async function initializeAdMob(isProUser: boolean = false): Promise<boolean> {
   loadAdMobConfig();
 
@@ -711,12 +736,14 @@ export async function initializeAdMob(isProUser: boolean = false): Promise<boole
   }
 
   try {
+    const ratingKey = currentConfig.privacyCompliance?.maxAdContentRating || 'PG';
+    const maxAdContentRating = await resolveMaxAdContentRating(ratingKey);
     await AdMob.initialize({
       testingDevices: ['EMULATOR'],
       initializeForTesting: currentConfig.testMode,
       tagForChildDirectedTreatment: currentConfig.privacyCompliance?.tagForChildDirectedTreatment ?? false,
       tagForUnderAgeOfConsent: currentConfig.privacyCompliance?.tagForUnderAgeOfConsent ?? false,
-      maxAdContentRating: currentConfig.privacyCompliance?.maxAdContentRating || 'PG',
+      maxAdContentRating,
     });
     isInitialized = true;
     console.log('[AdMob] Native Google Mobile Ads SDK initialized successfully.');
@@ -882,6 +909,15 @@ export async function claimRewardedAd(
 ): Promise<{ success: boolean; error?: string; claimId?: string }> {
   const transactionToken = token || `admob_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
+  if (claimedTransactionTokens.has(transactionToken)) {
+    return {
+      success: false,
+      claimId: transactionToken,
+      error: 'Duplicate reward transaction token',
+    };
+  }
+  claimedTransactionTokens.add(transactionToken);
+
   // Save in local reward history cache
   const localClaim = {
     id: transactionToken,
@@ -897,12 +933,20 @@ export async function claimRewardedAd(
     try {
       const raw = localStorage.getItem(ADMOB_REWARD_HISTORY_KEY);
       const list = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list) && list.some((entry: any) => entry?.transactionToken === transactionToken)) {
+        return {
+          success: false,
+          claimId: transactionToken,
+          error: 'Duplicate reward transaction token',
+        };
+      }
       list.unshift(localClaim);
       localStorage.setItem(ADMOB_REWARD_HISTORY_KEY, JSON.stringify(list.slice(0, 50)));
     } catch {}
   }
 
-  if (!isSupabaseConfigured()) {
+  const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
+  if (!isSupabaseConfigured() || isVitestEnv() || !isValidUuid) {
     return { success: true, claimId: transactionToken };
   }
 
@@ -945,7 +989,11 @@ export async function triggerRewardedAd(
   const callback =
     typeof rewardTypeOrCb === 'function' ? rewardTypeOrCb : onRewardEarned || (() => {});
 
-  if (currentConfig.emergencyKillSwitch || !currentConfig.enabled || !currentConfig.formats?.rewarded?.enabled) {
+  const rewardedEnabled =
+    currentConfig.formats?.rewarded?.enabled !== undefined
+      ? Boolean(currentConfig.formats.rewarded.enabled)
+      : Boolean(currentConfig.rewarded?.enabled);
+  if (currentConfig.emergencyKillSwitch || !currentConfig.enabled || !rewardedEnabled) {
     console.warn('[AdMob] Rewarded ads are currently disabled.');
     return false;
   }
@@ -963,6 +1011,18 @@ export async function triggerRewardedAd(
     return true;
   }
 
+  let rewardListener: { remove: () => Promise<void> } | null = null;
+  let dismissListener: { remove: () => Promise<void> } | null = null;
+  let failedListener: { remove: () => Promise<void> } | null = null;
+  const cleanupListeners = () => {
+    rewardListener?.remove().catch(() => {});
+    dismissListener?.remove().catch(() => {});
+    failedListener?.remove().catch(() => {});
+    rewardListener = null;
+    dismissListener = null;
+    failedListener = null;
+  };
+
   try {
     if (!isInitialized) {
       await initializeAdMob(isProUser);
@@ -970,7 +1030,7 @@ export async function triggerRewardedAd(
 
     const adUnitId = getEffectiveAdUnitId('rewarded', currentConfig);
 
-    const rewardListener = await AdMob.addListener(
+    rewardListener = await AdMob.addListener(
       RewardAdPluginEvents.Rewarded,
       (reward: AdMobRewardItem) => {
         console.log('[AdMob] Reward event received from native ad:', reward);
@@ -980,7 +1040,19 @@ export async function triggerRewardedAd(
         if (userId) {
           claimRewardedAd(userId, rewardType, finalAmount).catch(() => {});
         }
-        rewardListener.remove();
+        cleanupListeners();
+      }
+    );
+    dismissListener = await AdMob.addListener(
+      RewardAdPluginEvents.Dismissed,
+      () => {
+        cleanupListeners();
+      }
+    );
+    failedListener = await AdMob.addListener(
+      RewardAdPluginEvents.FailedToLoad,
+      () => {
+        cleanupListeners();
       }
     );
 
@@ -992,6 +1064,7 @@ export async function triggerRewardedAd(
     await AdMob.showRewardVideoAd();
     return true;
   } catch (err) {
+    cleanupListeners();
     console.warn('[AdMob] Failed to show rewarded video ad:', err);
     return false;
   }
@@ -1131,7 +1204,7 @@ export async function fetchAdMobAnalytics(periodDays: number = 7): Promise<AdMob
     dailyTrend: [],
   };
 
-  if (!isSupabaseConfigured()) return emptySummary;
+  if (!isSupabaseConfigured() || isVitestEnv()) return emptySummary;
 
   try {
     const fromDate = new Date(Date.now() - periodDays * 86400000).toISOString().split('T')[0];

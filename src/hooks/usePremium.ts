@@ -46,6 +46,8 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
 
   const profileId = userProfile?.id || (userProfile as any)?.uid;
   const isMounted = useRef(true);
+  const skipSelfDispatchRef = useRef(false);
+  const isFetchingRef = useRef(false);
   const expiresAtRef = useRef<string | null>(null);
   expiresAtRef.current = state.expiresAt;
 
@@ -58,10 +60,12 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
   };
 
   const fetchSubscription = useCallback(async () => {
-    if (!isMounted.current) return;
+    if (!isMounted.current || isFetchingRef.current) return;
+    isFetchingRef.current = true;
 
     // If no user is logged in, mark as free
     if (!profileId) {
+      isFetchingRef.current = false;
       setState((prev) => ({
         ...prev,
         isPremium: false,
@@ -137,7 +141,12 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
                 premiumUntil: sub.expires_at,
               };
               saveUserProfile(patched);
-              window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: updated }));
+              skipSelfDispatchRef.current = true;
+              try {
+                window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: updated }));
+              } finally {
+                skipSelfDispatchRef.current = false;
+              }
             }
           }
           return;
@@ -204,7 +213,12 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
             premiumUntil: undefined,
           };
           saveUserProfile(patched);
-          window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: freeState }));
+          skipSelfDispatchRef.current = true;
+          try {
+            window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: freeState }));
+          } finally {
+            skipSelfDispatchRef.current = false;
+          }
         }
       }
     } catch (err) {
@@ -212,6 +226,8 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
       if (isMounted.current) {
         setState((prev) => ({ ...prev, isLoading: false }));
       }
+    } finally {
+      isFetchingRef.current = false;
     }
   }, [profileId]);
 
@@ -256,7 +272,10 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
     }
 
     // 2. Window events from in-app checkout / login
-    const handleSubUpdated = () => fetchSubscription();
+    const handleSubUpdated = () => {
+      if (skipSelfDispatchRef.current) return;
+      fetchSubscription();
+    };
     window.addEventListener("disha_subscription_updated", handleSubUpdated);
     window.addEventListener("disha2020-user-tier-updated", handleSubUpdated);
     window.addEventListener("focus", handleSubUpdated);
@@ -270,8 +289,8 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
 
     return () => {
       isMounted.current = false;
-      if (channel) {
-        supabase.removeChannel(channel).catch(() => {});
+      if (channel && typeof (supabase as any)?.removeChannel === "function") {
+        Promise.resolve((supabase as any).removeChannel(channel)).catch(() => {});
       }
       window.removeEventListener("disha_subscription_updated", handleSubUpdated);
       window.removeEventListener("disha2020-user-tier-updated", handleSubUpdated);

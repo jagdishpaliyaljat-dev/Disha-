@@ -102,7 +102,7 @@ async function eventFingerprint(eventType: string, orderId: string, paymentId: s
   return sha256Hex(basis);
 }
 
-/** Claim an event. Duplicate fingerprints return isNew=false; real errors are surfaced. */
+/** Claim an event. Allows re-claim if prior attempt failed with ERROR so gateway retries succeed. */
 async function claimEvent(db: any, fingerprint: string, eventType: string, orderId: string, paymentId: string, payload: unknown): Promise<{ isNew: boolean; error?: string }> {
   const { error } = await db.from("cashfree_webhook_events").insert({
     event_fingerprint: fingerprint,
@@ -113,7 +113,21 @@ async function claimEvent(db: any, fingerprint: string, eventType: string, order
     processing_status: "RECEIVED",
   });
   if (!error) return { isNew: true };
-  if (String((error as any).code) === "23505") return { isNew: false }; // unique violation = duplicate
+  if (String((error as any).code) === "23505") {
+    const { data: existing } = await db
+      .from("cashfree_webhook_events")
+      .select("processing_status")
+      .eq("event_fingerprint", fingerprint)
+      .maybeSingle();
+    if (existing?.processing_status === "ERROR") {
+      await db.from("cashfree_webhook_events").update({
+        processing_status: "RECEIVED",
+        processing_error: null,
+      }).eq("event_fingerprint", fingerprint);
+      return { isNew: true };
+    }
+    return { isNew: false };
+  }
   return { isNew: false, error: error.message };
 }
 
@@ -233,11 +247,10 @@ async function handleSubscriptionEvent(
     data.authorization_details?.authorization_status ||
     data.authorizationStatus || ""
   ).toUpperCase();
-  const authAmount = Number(
+  const rawAuthAmt =
     cfSub.authorization_details?.authorization_amount ??
-    data.authorization_details?.authorization_amount ??
-    1
-  );
+    data.authorization_details?.authorization_amount;
+  const authAmount = rawAuthAmt !== undefined && rawAuthAmt !== null ? Number(rawAuthAmt) : NaN;
   const nextChargeAt = cfSub.next_schedule_date || cfSub.subscription_first_charge_time || null;
 
   // ---- Mandate authorised: activate the 7-day trial via the hardened RPC ----
@@ -256,9 +269,15 @@ async function handleSubscriptionEvent(
       return json({ status: "pending" }, 200, cors);
     }
 
-    if (Math.abs(authAmount - Number(dbSub.recurring_amount)) > 500 &&
-        Math.abs(authAmount - 1) > 1) {
-      console.error("[Cashfree Webhook] Unexpected authorisation amount:", authAmount);
+    const { data: dbSubOrder } = await supabaseAdmin
+      .from("orders")
+      .select("amount")
+      .eq("order_id", dbSub.order_id)
+      .maybeSingle();
+    const expectedAuthAmount = Number(dbSubOrder?.amount ?? dbSub.recurring_amount);
+    const authTolerance = expectedAuthAmount <= 1 ? 0 : 1;
+    if (!Number.isFinite(authAmount) || !Number.isFinite(expectedAuthAmount) || Math.abs(authAmount - expectedAuthAmount) > authTolerance) {
+      console.error("[Cashfree Webhook] Unexpected authorisation amount:", authAmount, "expected:", expectedAuthAmount);
       return json({ error: "Authorisation amount mismatch" }, 409, cors);
     }
 
@@ -363,14 +382,24 @@ Deno.serve(async (req: Request) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
-    // ---- 1. Secret (strictly from Deno.env) ----
+    // ---- 1. Secret & Environment ----
     const cashfreeSecret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
     const cashfreeAppId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
     let cashfreeEnv = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
 
-    if (!cashfreeSecret) {
-      console.error("[Cashfree Webhook] CASHFREE_SECRET_KEY not configured in Supabase secrets");
-      return json({ error: "Webhook secret not configured" }, 500, cors);
+    const { data: gwCfgRow } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+    const dbEnv = String(gwCfgRow?.value?.cashfree?.environment || "").toUpperCase();
+    if (dbEnv === "SANDBOX" || dbEnv === "TEST" || dbEnv === "PRODUCTION") {
+      cashfreeEnv = dbEnv;
+    }
+
+    if (!cashfreeSecret || !cashfreeAppId) {
+      console.error("[Cashfree Webhook] CASHFREE_SECRET_KEY or CASHFREE_APP_ID not configured in Supabase secrets");
+      return json({ error: "Webhook credentials not configured" }, 500, cors);
     }
 
     // ---- 2. Signature + freshness BEFORE any state change ----
@@ -398,10 +427,13 @@ Deno.serve(async (req: Request) => {
     console.log("[Cashfree Webhook] event:", eventType);
 
     // ---- Idempotency ledger: claim this logical event before any state change ----
-    const evtOrderId = String(payload.data?.order?.order_id || payload.orderId || payload.order_id || "");
+    const subInfo = subscriptionIds(payload);
+    const evtOrderId = String(
+      payload.data?.order?.order_id || payload.orderId || payload.order_id || subInfo.subscriptionId || ""
+    );
     const evtPaymentId = payload.data?.payment?.cf_payment_id != null
       ? String(payload.data.payment.cf_payment_id)
-      : String(payload.paymentId || "");
+      : String(payload.paymentId || subInfo.cfPaymentId || "");
     webhookFingerprint = await eventFingerprint(eventType, evtOrderId, evtPaymentId, rawBody);
     const claim = await claimEvent(supabaseAdmin, webhookFingerprint, eventType, evtOrderId, evtPaymentId, payload);
     if (claim.error) {
@@ -454,46 +486,66 @@ Deno.serve(async (req: Request) => {
         }
 
         if (refundStatus === "SUCCESS") {
-          await supabaseAdmin
-            .from("user_subscriptions")
-            .update({ status: "refunded", updated_at: new Date().toISOString() })
-            .eq("order_id", rfdOrderId);
-
           const { data: refundedOrder } = await supabaseAdmin
             .from("orders")
-            .select("user_id")
+            .select("user_id, amount, refunded_amount")
             .eq("order_id", rfdOrderId)
             .maybeSingle();
 
-          if (refundedOrder?.user_id) {
-            const { data: remainingActive } = await supabaseAdmin
-              .from("user_subscriptions")
-              .select("plan_id, expires_at")
-              .eq("user_id", refundedOrder.user_id)
-              .eq("status", "active")
-              .gt("expires_at", new Date().toISOString())
-              .order("expires_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
+          const refundAmt = Number(refundData.refund_amount ?? payload.data?.refund_amount ?? refundedOrder?.amount ?? 0);
+          const totalRefunded = Number(refundedOrder?.refunded_amount || 0) + (Number.isFinite(refundAmt) && refundAmt > 0 ? refundAmt : 0);
+          const orderTotal = Number(refundedOrder?.amount || 0);
+          const isFullRefund = orderTotal <= 0 || totalRefunded >= orderTotal;
 
+          await supabaseAdmin
+            .from("orders")
+            .update({
+              refunded_amount: Math.max(Number(refundedOrder?.refunded_amount || 0), totalRefunded),
+              refund_status: isFullRefund ? "REFUNDED" : "PARTIAL_REFUNDED",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("order_id", rfdOrderId);
+
+          if (isFullRefund) {
             await supabaseAdmin
-              .from("profiles")
-              .update(
-                remainingActive
-                  ? {
-                      is_premium: true,
-                      premium_plan: remainingActive.plan_id,
-                      premium_plan_id: remainingActive.plan_id,
-                      premium_until: remainingActive.expires_at,
-                      vip_expiry: remainingActive.expires_at,
-                      updated_at: new Date().toISOString(),
-                    }
-                  : {
-                      is_premium: false,
-                      updated_at: new Date().toISOString(),
-                    }
-              )
-              .eq("id", refundedOrder.user_id);
+              .from("user_subscriptions")
+              .update({ status: "refunded", updated_at: new Date().toISOString() })
+              .eq("order_id", rfdOrderId);
+
+            if (refundedOrder?.user_id) {
+              const { data: remainingActive } = await supabaseAdmin
+                .from("user_subscriptions")
+                .select("plan_id, expires_at")
+                .eq("user_id", refundedOrder.user_id)
+                .eq("status", "active")
+                .gt("expires_at", new Date().toISOString())
+                .order("expires_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+              await supabaseAdmin
+                .from("profiles")
+                .update(
+                  remainingActive
+                    ? {
+                        is_premium: true,
+                        premium_plan: remainingActive.plan_id,
+                        premium_plan_id: remainingActive.plan_id,
+                        premium_until: remainingActive.expires_at,
+                        vip_expiry: remainingActive.expires_at,
+                        updated_at: new Date().toISOString(),
+                      }
+                    : {
+                        is_premium: false,
+                        premium_plan: "free",
+                        premium_plan_id: "free",
+                        premium_until: null,
+                        vip_expiry: null,
+                        updated_at: new Date().toISOString(),
+                      }
+                )
+                .eq("id", refundedOrder.user_id);
+            }
           }
         }
 
@@ -550,7 +602,7 @@ Deno.serve(async (req: Request) => {
     // Trust ONLY the stored order; never payload userId/planId.
     const { data: dbOrder, error: orderErr } = await supabaseAdmin
       .from("orders")
-      .select("order_id, user_id, plan_id, amount")
+      .select("order_id, user_id, plan_id, amount, currency")
       .eq("order_id", orderId)
       .maybeSingle();
 
@@ -571,8 +623,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const paidAmount = Number(cfOrder.order_amount);
-    if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(dbOrder.amount)) > 1) {
-      console.error("[Cashfree Webhook] Amount mismatch for:", orderId);
+    const expectedOrderAmt = Number(dbOrder.amount);
+    const maxTol = expectedOrderAmt <= 1 ? 0 : 1;
+    const expectedCurr = String(dbOrder.currency || "INR").toUpperCase();
+    const cfCurr = String(cfOrder.order_currency || expectedCurr).toUpperCase();
+    if (!Number.isFinite(paidAmount) || !Number.isFinite(expectedOrderAmt) || Math.abs(paidAmount - expectedOrderAmt) > maxTol || cfCurr !== expectedCurr) {
+      console.error("[Cashfree Webhook] Amount/currency mismatch for:", orderId);
       return await done({ error: "Amount mismatch" }, 409, cors);
     }
 

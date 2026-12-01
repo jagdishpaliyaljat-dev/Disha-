@@ -10,6 +10,7 @@ import {
   Monitor,
 } from 'lucide-react';
 import { AdMobConfig, ScreenId, ScreenAdPlacement, PlacementPriority } from '../../../types/admob';
+import { DEFAULT_ADMOB_CONFIG } from '../../../utils/admobService';
 import { triggerHaptic } from '../../../utils/audioFeedback';
 
 interface AdMobScreenPlacementsTabProps {
@@ -107,7 +108,10 @@ export const AdMobScreenPlacementsTab: React.FC<AdMobScreenPlacementsTabProps> =
   onChange,
   readOnly = false,
 }) => {
-  const placements = config.screenPlacements || {};
+  const placements: Record<ScreenId, ScreenAdPlacement> = {
+    ...DEFAULT_ADMOB_CONFIG.screenPlacements,
+    ...(config.screenPlacements || {}),
+  };
 
   const handleScreenToggle = (screenId: ScreenId, field: keyof ScreenAdPlacement) => {
     if (readOnly) return;
@@ -118,7 +122,7 @@ export const AdMobScreenPlacementsTab: React.FC<AdMobScreenPlacementsTabProps> =
       [field]: !currentScreen[field],
     };
 
-    const updatedPlacements = {
+    const updatedPlacements: Record<ScreenId, ScreenAdPlacement> = {
       ...placements,
       [screenId]: updatedScreen,
     };

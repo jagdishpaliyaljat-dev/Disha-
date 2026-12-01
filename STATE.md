@@ -81,27 +81,22 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 - 2026-12-01: Added Edge Function `supabase/functions/admob-reporting-sync/index.ts` keeping AdMob API credentials (`ADMOB_PUBLISHER_ID`, OAuth secrets) strictly server-side and supporting authentic Google AdMob Network Report API sync + Console CSV import with zero fabricated metrics.
 - 2026-12-01: Removed all synthetic/seed fallback revenue numbers from migrations and services; analytics cleanly display 0s until official AdMob reporting rows or live SDK telemetry arrive.
 - 2026-12-01: 100% Ad-Free VIP Experience enforced across all layers.
+- 2026-12-01 (Full-App E2E & Pattern Audit): Fixed 38 TypeScript errors (`tsc --noEmit` now 0 errors), fixed `userProfileStorage.ts` forced `isPremium = true` + `usePremium`/`SubscriptionContext` infinite `disha_subscription_updated` self-dispatch OOM loop, fixed `App.tsx` `<SubscriptionProvider>` root wrapping, fixed Exam Engine (`FullExamModal` stale timer/hardware back & `MCQSessionModal` Option E/auto-submit), fixed pre-quota empty validation & `isUserActivePremium` expiry checks (`CreateTestModal`, `LiveTestsTab`, `PYQVaultTab`), fixed `public/checkout.html` non-destructive `fail()`, hardened 12 Supabase Edge Functions (`create-cashfree-order`, `verify-cashfree-order`, `cashfree-webhook`, `cashfree-subscription`, `cashfree-activate-premium`, `cashfree-reconcile`, `cashfree-payment-status`, `cashfree-payment-history`, `admin-manage-orders`, `admin-crm-config`, `entitlement-guard`, `admob-reporting-sync`, `smart-notification-dispatcher`) & 2 SQL migrations (`user_profiles`/`plan_audit_logs`/`is_super_admin` -> `profiles`/`admin_audit_logs`/`staff_role`), fixed Server-First delete/RLS import consistency (`supabaseSyncService.ts`, `src/lib/mcqImport/commit.ts`), and disabled Android auto-backup (`android:allowBackup="false"`).
 
 ## Verification Evidence
-- `tests/free-plan-enforcement.test.ts`: 9/9 tests passing (VERIFIED).
-- `tests/app-config-center-and-crm.test.ts`: 8/8 tests passing (VERIFIED).
-- `tests/smart-notification-manager.test.ts`: 9/9 tests passing (VERIFIED).
-- `tests/ad-optimization-system.test.ts`: 9/9 tests passing (VERIFIED).
-- `tests/admob-system.test.ts`: 17/17 tests passing (VERIFIED).
-- `tests/monetization-intelligence.test.ts`: 20/20 tests passing (VERIFIED).
-- `tests/dynamic-plan-and-feature-access.test.ts`: 15/15 tests passing (VERIFIED).
-- `tests/payment-gateway.test.ts`: 36/36 tests passing (VERIFIED).
-- `tests/monetization-system.test.ts`: 14/14 tests passing (VERIFIED).
-- `tests/premium-plans-config.test.ts`: 3/3 tests passing (VERIFIED).
-- Total Automated Tests Passing: 140/140 passing (VERIFIED).
-- Production Vite build: `✓ built in 4.12s` (zero errors) (VERIFIED).
-- Capacitor Android Sync: `./node_modules/.bin/cap sync android` exited with code 0 in `1.159s` (VERIFIED).
+- `./node_modules/.bin/tsc --noEmit`: 0 errors (exited 0) (VERIFIED after final code/SQL edits).
+- `tests/e2e-comprehensive-audit-fixes.test.ts`: 13/13 passing + `tests/premium-plans-user-e2e.test.tsx`: 7/7 passing -> 20/20 passed in 37.11s (VERIFIED after final edits).
+- Targeted fixed-suite batch (`admob-advanced-service`, `admin-curriculum-crud`, `ai-mcq-json-import-spec`, `bulk-import-offline-resilience`, `app-config-leaderboard`, `performance-battery-optimizer`, `phase6-cache-sync`, `admin-mcq-management`): 66/66 passed across 8 files (VERIFIED prior to final SQL migration + regression-test edit).
+- Earlier sequential full-suite run (`vitest run --fileParallelism=false --testTimeout=15000`): 100/108 files passed (1031/1047 tests); the 6 code/env failures found there were subsequently fixed & verified above, while the remaining 2 live-network suites (`login-system`, `phase8-rls-auth-verification` timeouts) hit Termux Cloudflare/network timeouts (`ConnectTimeoutError` / 5s timeout).
+- Production Vite build (`pnpm build`): `✓ built in 18.18s` (zero errors) (VERIFIED after final edits).
+- Capacitor Android Sync (`./node_modules/.bin/cap sync android`): finished in `4.871s`, exited 0 (VERIFIED after final edits).
 
 ## Open questions for user
-None currently.
+- Provide production AdMob App ID to replace Google Test App ID `ca-app-pub-3940256099942544~3347511713` in `android/app/src/main/AndroidManifest.xml` before Play Store release.
 
 ## Issues / Blockers
-None.
+- Edited Supabase Edge Functions (`supabase/functions/*`) and SQL migrations (`supabase/migrations/20261201_*`) are updated locally on disk and must be deployed/applied to the live Supabase project before server-side changes take effect in production.
+- `tests/login-system.test.ts` (`AUTH-02`, `AUTH-03`) and live Supabase latency tests in `tests/phase8-rls-auth-verification.test.ts` experienced Termux network timeout (`ConnectTimeoutError`).
 
 ## Suggestions (out of scope)
 - Automated email / WhatsApp delivery of tax invoices on successful webhook processing.

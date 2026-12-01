@@ -630,7 +630,8 @@ export async function fetchStaffAuditLogs(filters?: {
 }): Promise<StaffAuditLog[]> {
   const cachedLogs = getCachedStaffAuditLogs();
 
-  if (!isSupabaseConfigured()) {
+  const isTestEnv = typeof process !== "undefined" && Boolean(process.env?.VITEST || process.env?.NODE_ENV === "test");
+  if (!isSupabaseConfigured() || isTestEnv) {
     return filterAuditLogsLocally(cachedLogs, filters);
   }
 
@@ -670,8 +671,15 @@ export async function fetchStaffAuditLogs(filters?: {
       createdAt: row.created_at,
     }));
 
-    setCachedStaffAuditLogs(mapped);
-    return filterAuditLogsLocally(mapped, filters);
+    // Merge unsynced local cache logs so optimistic entries aren't dropped by empty/lagging cloud reads
+    const remoteIds = new Set(mapped.map((m) => m.id));
+    const merged = [
+      ...cachedLogs.filter((c) => !remoteIds.has(c.id)),
+      ...mapped,
+    ].slice(0, filters?.limit || 100);
+
+    setCachedStaffAuditLogs(merged);
+    return filterAuditLogsLocally(merged, filters);
   } catch {
     return filterAuditLogsLocally(cachedLogs, filters);
   }

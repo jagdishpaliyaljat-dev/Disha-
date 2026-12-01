@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { appConfigService, DEFAULT_APP_CONFIG } from '../src/utils/appConfigService';
 import { LeaderboardManagerService } from '../src/utils/leaderboardManagerService';

@@ -331,7 +331,7 @@ ALTER TABLE public.notification_events ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Admins manage notification_templates" ON public.notification_templates;
 CREATE POLICY "Admins manage notification_templates"
   ON public.notification_templates FOR ALL TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager') OR is_super_admin = true)));
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager') OR staff_role IN ('admin', 'super_admin', 'content_manager'))));
 
 DROP POLICY IF EXISTS "Public read templates" ON public.notification_templates;
 CREATE POLICY "Public read templates"
@@ -340,12 +340,12 @@ CREATE POLICY "Public read templates"
 DROP POLICY IF EXISTS "Admins manage campaigns" ON public.notification_campaigns;
 CREATE POLICY "Admins manage campaigns"
   ON public.notification_campaigns FOR ALL TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support') OR is_super_admin = true)));
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support') OR staff_role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support'))));
 
 DROP POLICY IF EXISTS "Admins manage automation rules" ON public.notification_automation_rules;
 CREATE POLICY "Admins manage automation rules"
   ON public.notification_automation_rules FOR ALL TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager') OR is_super_admin = true)));
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager') OR staff_role IN ('admin', 'super_admin', 'content_manager'))));
 
 -- Student Preferences: User owns own row; Admin can view aggregate
 DROP POLICY IF EXISTS "Users manage own notification preferences" ON public.notification_student_preferences;
@@ -365,7 +365,7 @@ CREATE POLICY "Users manage own device tokens"
 DROP POLICY IF EXISTS "Admins read delivery queue" ON public.notification_delivery_queue;
 CREATE POLICY "Admins read delivery queue"
   ON public.notification_delivery_queue FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'support', 'content_manager') OR is_super_admin = true)));
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'support', 'content_manager') OR staff_role IN ('admin', 'super_admin', 'support', 'content_manager'))));
 
 DROP POLICY IF EXISTS "Users insert own notification events" ON public.notification_events;
 CREATE POLICY "Users insert own notification events"
@@ -375,9 +375,9 @@ CREATE POLICY "Users insert own notification events"
 DROP POLICY IF EXISTS "Admins view notification events" ON public.notification_events;
 CREATE POLICY "Admins view notification events"
   ON public.notification_events FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'support', 'analyst', 'content_manager') OR is_super_admin = true)));
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'support', 'analyst', 'content_manager') OR staff_role IN ('admin', 'super_admin', 'support', 'analyst', 'content_manager'))));
 
--- 10. Real Student Segmentation RPC (Computes count & sample IDs from real user_profiles)
+-- 10. Real Student Segmentation RPC (Computes count & sample IDs from real profiles)
 CREATE OR REPLACE FUNCTION public.compute_notification_segment(
   p_filters JSONB DEFAULT '{"segmentType": "all"}'::jsonb,
   p_limit INTEGER DEFAULT 500
@@ -396,8 +396,8 @@ BEGIN
   -- Verify admin authorization
   IF auth.uid() IS NOT NULL THEN
     IF NOT EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support') OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support') OR staff_role IN ('admin', 'super_admin', 'content_manager', 'monetization_manager', 'support'))
     ) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Unauthorized segment access');
     END IF;
@@ -405,7 +405,7 @@ BEGIN
 
   WITH eligible AS (
     SELECT up.id
-    FROM public.user_profiles up
+    FROM public.profiles up
     WHERE
       (v_exam IS NULL OR v_exam = 'all' OR COALESCE(up.target_exam, '') ILIKE '%' || v_exam || '%')
       AND (

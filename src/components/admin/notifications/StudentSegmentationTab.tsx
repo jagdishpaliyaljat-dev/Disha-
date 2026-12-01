@@ -69,7 +69,7 @@ export const StudentSegmentationTab: React.FC<StudentSegmentationTabProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              चयनित सेगमेंट के अंतर्गत वास्तविक `user_profiles` डेटा से प्राप्त सटीक छात्र संख्या।
+              चयनित सेगमेंट के अंतर्गत वास्तविक `profiles` डेटा से प्राप्त सटीक छात्र संख्या।
             </p>
           </div>
         </div>

@@ -10,11 +10,15 @@ const FALLBACK_ADMIN_EMAILS = [
 ];
 
 function getCorsHeaders(req: Request) {
-  const origin = req.headers.get("origin") || "*";
+  const defaultOrigin = Deno.env.get("APP_URL") || "https://disha-2020.vercel.app";
+  const allowed = [defaultOrigin, "https://localhost", "http://localhost", "capacitor://localhost"];
+  const origin = req.headers.get("origin");
+  const allowOrigin = origin && allowed.includes(origin) ? origin : allowed[0];
   return {
-    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
   };
 }
 
@@ -64,20 +68,20 @@ Deno.serve(async (req: Request) => {
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
-    // Check admin role or allowlisted admin email
+    // Check admin role or allowlisted admin email on public.profiles
     const { data: profile } = await supabaseAdmin
-      .from("user_profiles")
-      .select("role, is_super_admin")
+      .from("profiles")
+      .select("role, staff_role, staff_status")
       .eq("id", user.id)
       .maybeSingle();
 
     const userEmail = (user.email || "").toLowerCase();
     const isAdminEmail = FALLBACK_ADMIN_EMAILS.includes(userEmail);
-    const role = String(profile?.role || "").toLowerCase();
+    const isSuspended = String(profile?.staff_status || "").toLowerCase() === "suspended";
+    const role = String(profile?.staff_role || profile?.role || "").toLowerCase();
     const isAuthorized =
-      isAdminEmail ||
-      profile?.is_super_admin === true ||
-      ["admin", "super_admin", "monetization_manager"].includes(role);
+      !isSuspended &&
+      (isAdminEmail || ["admin", "super_admin", "monetization_manager"].includes(role));
 
     if (!isAuthorized) {
       return new Response(
@@ -89,7 +93,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const action = body?.action || "sync_google_admob_api";
 
     // ACTION 1: Official Google AdMob Network Report API Sync
@@ -235,7 +239,7 @@ Deno.serve(async (req: Request) => {
 
     // ACTION 2: Import Official AdMob Console CSV Report Rows
     if (action === "import_admob_csv") {
-      const rows = Array.isArray(body?.rows) ? body.rows : [];
+      const rows = Array.isArray(body?.rows) ? body.rows.slice(0, 1000) : [];
       if (rows.length === 0) {
         return new Response(
           JSON.stringify({ success: false, error: "No valid metric rows supplied" }),
@@ -243,24 +247,30 @@ Deno.serve(async (req: Request) => {
         );
       }
 
+      const toFiniteNum = (v: unknown, fallback = 0) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : fallback;
+      };
+
       const cleaned = rows
         .filter((r: any) => r?.metricDate && /^\d{4}-\d{2}-\d{2}$/.test(r.metricDate))
-        .map((r: any) => ({
-          metric_date: r.metricDate,
-          ad_format: mapAdMobFormat(r.adFormat || "banner"),
-          ad_unit_id: String(r.adUnitId || "default"),
-          screen_id: String(r.screenId || "all"),
-          impressions: Math.max(0, Math.round(Number(r.impressions || 0))),
-          clicks: Math.max(0, Math.round(Number(r.clicks || 0))),
-          estimated_revenue_usd: Math.max(0, Number(r.estimatedRevenueUsd || 0)),
-          estimated_revenue_inr: Math.max(
-            0,
-            Number(r.estimatedRevenueInr || Number(r.estimatedRevenueUsd || 0) * 86.0)
-          ),
-          match_rate: Math.min(100, Math.max(0, Number(r.matchRate || 0))),
-          show_rate: Math.min(100, Math.max(0, Number(r.showRate || 0))),
-          data_source: "admob_csv",
-        }));
+        .map((r: any) => {
+          const usd = Math.max(0, toFiniteNum(r.estimatedRevenueUsd, 0));
+          const inr = Math.max(0, toFiniteNum(r.estimatedRevenueInr, usd * 86.0));
+          return {
+            metric_date: r.metricDate,
+            ad_format: mapAdMobFormat(r.adFormat || "banner"),
+            ad_unit_id: String(r.adUnitId || "default").slice(0, 120),
+            screen_id: String(r.screenId || "all").slice(0, 64),
+            impressions: Math.max(0, Math.round(toFiniteNum(r.impressions, 0))),
+            clicks: Math.max(0, Math.round(toFiniteNum(r.clicks, 0))),
+            estimated_revenue_usd: usd,
+            estimated_revenue_inr: inr,
+            match_rate: Math.min(100, Math.max(0, toFiniteNum(r.matchRate, 0))),
+            show_rate: Math.min(100, Math.max(0, toFiniteNum(r.showRate, 0))),
+            data_source: "admob_csv",
+          };
+        });
 
       if (cleaned.length > 0) {
         const { error: upErr } = await supabaseAdmin
@@ -268,11 +278,13 @@ Deno.serve(async (req: Request) => {
           .upsert(cleaned, { onConflict: "metric_date,ad_format,screen_id,ad_unit_id" });
         if (upErr) throw upErr;
 
-        await supabaseAdmin.from("plan_audit_logs").insert({
-          entity_type: "admob_reporting",
-          entity_id: "csv_import",
+        await supabaseAdmin.from("admin_audit_logs").insert({
+          actor_id: user.id,
+          actor_email: user.email || null,
+          module: "admob",
           action: "IMPORT_METRICS",
-          changed_by: user.email || user.id,
+          target_type: "admob_reporting",
+          target_id: "csv_import",
           details: { row_count: cleaned.length },
         });
       }
@@ -288,8 +300,9 @@ Deno.serve(async (req: Request) => {
       { status: 400, headers: { ...cors, "Content-Type": "application/json" } }
     );
   } catch (err: any) {
+    console.error("[admob-reporting-sync] Error:", err?.message || err);
     return new Response(
-      JSON.stringify({ success: false, error: err?.message || "Internal error" }),
+      JSON.stringify({ success: false, error: "Internal server error" }),
       { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
     );
   }

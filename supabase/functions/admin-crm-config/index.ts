@@ -167,6 +167,10 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     const emailLower = String(user.email || "").toLowerCase();
+    if (String(actorProfile?.staff_status || "").toLowerCase() === "suspended") {
+      return json({ success: false, error: "Suspended staff account cannot perform CRM actions" }, 403);
+    }
+
     let callerRole: CrmAdminRole | null = null;
     if (FALLBACK_SUPER_ADMINS.has(emailLower) || user.app_metadata?.role === "super_admin") {
       callerRole = "super_admin";
@@ -485,12 +489,18 @@ Deno.serve(async (req: Request) => {
       }
 
       const operation = String(body?.operation || "");
-      const targetUserId = String(body?.targetUserId || "");
+      const targetUserId = String(body?.targetUserId || "").trim();
       const planId = String(body?.planId || "monthly").trim();
-      const days = Math.min(Math.max(Number(body?.days || 30), 1), 36500);
+      const rawDays = body?.days !== undefined && body?.days !== null ? Number(body.days) : 30;
+      if (!Number.isFinite(rawDays) || rawDays < 1 || rawDays > 36500) {
+        return json({ success: false, error: "days must be a valid finite number between 1 and 36500" }, 400);
+      }
+      const days = Math.trunc(rawDays);
       const reason = String(body?.reason || "").trim();
 
-      if (!targetUserId) return json({ success: false, error: "targetUserId is required" }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) {
+        return json({ success: false, error: "Valid targetUserId UUID is required" }, 400);
+      }
       if (!reason || reason.length < 3) {
         return json({ success: false, error: "Audit reason (min 3 chars) is mandatory for membership changes" }, 400);
       }
@@ -505,7 +515,7 @@ Deno.serve(async (req: Request) => {
 
       if (operation === "grant") {
         const expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
-        await supabaseAdmin
+        const { error: pUpdErr } = await supabaseAdmin
           .from("profiles")
           .update({
             is_premium: true,
@@ -516,9 +526,16 @@ Deno.serve(async (req: Request) => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", targetUserId);
+        if (pUpdErr) return json({ success: false, error: "Failed to update student profile" }, 500);
+
+        await supabaseAdmin
+          .from("user_subscriptions")
+          .update({ status: "superseded", updated_at: new Date().toISOString() })
+          .eq("user_id", targetUserId)
+          .eq("status", "active");
 
         // NOTE: order_id stays NULL for authorized manual grants — never fabricates a Cashfree payment order
-        await supabaseAdmin.from("user_subscriptions").insert({
+        const { error: subInsErr } = await supabaseAdmin.from("user_subscriptions").insert({
           user_id: targetUserId,
           plan_id: planId,
           order_id: null,
@@ -526,6 +543,7 @@ Deno.serve(async (req: Request) => {
           starts_at: new Date().toISOString(),
           expires_at: expiresAt,
         });
+        if (subInsErr) return json({ success: false, error: "Failed to record subscription grant" }, 500);
 
         await supabaseAdmin.from("subscription_audit_logs").insert({
           target_user_id: targetUserId,
@@ -751,9 +769,13 @@ Deno.serve(async (req: Request) => {
           .update({ status: "blocked", blocked: true, restriction_reason: reason, updated_at: nowIso })
           .eq("id", targetUserId);
       } else if (operation === "restrict_temp") {
-        const hours = Math.min(Math.max(Number(body?.hours || 24), 1), 24 * 365);
+        const rawHours = body?.hours !== undefined && body?.hours !== null ? Number(body.hours) : 24;
+        if (!Number.isFinite(rawHours) || rawHours < 1 || rawHours > 24 * 365) {
+          return json({ success: false, error: "hours must be a finite number between 1 and 8760" }, 400);
+        }
+        const hours = Math.trunc(rawHours);
         const until = new Date(Date.now() + hours * 3600_000).toISOString();
-        await supabaseAdmin
+        const { error: rErr } = await supabaseAdmin
           .from("profiles")
           .update({
             account_restricted_until: until,
@@ -761,6 +783,7 @@ Deno.serve(async (req: Request) => {
             updated_at: nowIso,
           })
           .eq("id", targetUserId);
+        if (rErr) return json({ success: false, error: "Failed to restrict account" }, 500);
       } else if (operation === "flag_suspicious") {
         await supabaseAdmin
           .from("profiles")

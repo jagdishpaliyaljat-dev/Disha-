@@ -85,28 +85,38 @@ Deno.serve(async (req: Request) => {
 
     if (action === "get_entitlements") {
       const { data, error } = await callerClient.rpc("get_my_entitlement_snapshot");
-      if (error) return json({ allowed: false, error: error.message }, 500);
+      if (error) {
+        console.error("[entitlement-guard] get_my_entitlement_snapshot error:", error.message);
+        return json({ allowed: false, error: "Could not load entitlements" }, 500);
+      }
       return json({ success: true, snapshot: data });
     }
 
     if (action === "check_access") {
       const featureKey = String(body?.featureKey || "").trim();
-      if (!KNOWN_FEATURE_KEYS.has(featureKey)) {
+      if (!/^[a-z0-9_]{2,64}$/.test(featureKey)) {
         return json({ allowed: false, reason: "unknown_feature_denied", upgrade_required: true }, 403);
       }
       const { data, error } = await callerClient.rpc("check_feature_access", {
         p_feature_key: featureKey,
       });
-      if (error) return json({ allowed: false, error: error.message }, 500);
+      if (error) {
+        console.error("[entitlement-guard] check_feature_access error:", error.message);
+        return json({ allowed: false, error: "Entitlement verification failed" }, 500);
+      }
       return json(data, (data as any)?.allowed ? 200 : 403);
     }
 
     if (action === "authorize_and_consume") {
       const featureKey = String(body?.featureKey || "").trim();
-      const amount = Math.min(Math.max(Number(body?.amount || 1), 1), 500);
+      const rawAmount = body?.amount !== undefined && body?.amount !== null ? Number(body.amount) : 1;
+      if (!Number.isFinite(rawAmount) || !Number.isInteger(rawAmount) || rawAmount < 1 || rawAmount > 500) {
+        return json({ allowed: false, error: "Invalid consumption amount" }, 400);
+      }
+      const amount = rawAmount;
       const idempotencyKey = body?.idempotencyKey ? String(body.idempotencyKey).slice(0, 120) : null;
 
-      if (!KNOWN_FEATURE_KEYS.has(featureKey)) {
+      if (!/^[a-z0-9_]{2,64}$/.test(featureKey)) {
         return json({ allowed: false, reason: "unknown_feature_denied", upgrade_required: true }, 403);
       }
 
@@ -115,7 +125,10 @@ Deno.serve(async (req: Request) => {
         p_amount: amount,
         p_idempotency_key: idempotencyKey,
       });
-      if (error) return json({ allowed: false, error: error.message }, 500);
+      if (error) {
+        console.error("[entitlement-guard] consume_feature_quota error:", error.message);
+        return json({ allowed: false, error: "Quota consumption failed" }, 500);
+      }
       return json(data, (data as any)?.allowed ? 200 : 403);
     }
 
@@ -130,7 +143,10 @@ Deno.serve(async (req: Request) => {
           .delete()
           .eq("user_id", user.id)
           .eq("question_id", questionId);
-        if (error) return json({ allowed: false, error: error.message }, 500);
+        if (error) {
+          console.error("[entitlement-guard] bookmark delete error:", error.message);
+          return json({ allowed: false, error: "Could not remove bookmark" }, 500);
+        }
         return json({ allowed: true, bookmarked: false });
       }
 
@@ -145,7 +161,7 @@ Deno.serve(async (req: Request) => {
             allowed: false,
             reason: msg.includes("BOOKMARK_CAP_REACHED") ? "bookmark_limit_exceeded" : "bookmark_denied",
             upgrade_required: true,
-            message: msg,
+            message: msg.includes("BOOKMARK_CAP_REACHED") ? "Bookmark limit reached for Free Plan." : "Bookmark denied",
           },
           403
         );
@@ -155,7 +171,10 @@ Deno.serve(async (req: Request) => {
 
     if (action === "fetch_filtered_history") {
       const { data, error } = await callerClient.rpc("get_student_test_history_filtered");
-      if (error) return json({ allowed: false, error: error.message }, 500);
+      if (error) {
+        console.error("[entitlement-guard] fetch_filtered_history error:", error.message);
+        return json({ allowed: false, error: "Could not load filtered history" }, 500);
+      }
       return json(data, (data as any)?.allowed ? 200 : 403);
     }
 

@@ -54,7 +54,7 @@ export const AdMobGovernanceTab: React.FC<AdMobGovernanceTabProps> = ({
       triggerAdminToast('आपके रोल को रोलबैक की अनुमति नहीं है', 'error');
       return;
     }
-    triggerHaptic('heavy');
+    triggerHaptic('medium');
     const res = await rollbackAdMobConfigVersion(ver.id, adminEmail, adminRole);
     if (res.success) {
       triggerAdminToast(`कॉन्फ़िगरेशन v${ver.versionNumber} पर सफलतापूर्वक रोलबैक किया गया!`, 'success');

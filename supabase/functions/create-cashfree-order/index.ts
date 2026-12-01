@@ -192,12 +192,26 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ---- 3. Master VIP switch (admin panel). OFF => no payment may start. ----
-    const { data: monetizationRow } = await supabaseAdmin
-      .from("app_settings")
-      .select("value")
-      .eq("key", "monetization_config")
-      .maybeSingle();
+    // ---- 3. Master VIP switch & CRM kill switch (admin panel). OFF => no payment may start. ----
+    const [{ data: monetizationRow }, { data: crmConfigRow }] = await Promise.all([
+      supabaseAdmin
+        .from("app_settings")
+        .select("value")
+        .eq("key", "monetization_config")
+        .maybeSingle(),
+      supabaseAdmin
+        .from("app_settings")
+        .select("value")
+        .eq("key", "app_global_configuration_live")
+        .maybeSingle(),
+    ]);
+
+    if (crmConfigRow?.value?.killSwitches?.disablePayments === true) {
+      return new Response(JSON.stringify({ error: "Payments are temporarily disabled for maintenance." }), {
+        status: 503,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
 
     if (monetizationRow?.value?.vip_enabled !== true) {
       return new Response(JSON.stringify({ error: "VIP program is currently turned off. The app is free right now." }), {
@@ -220,7 +234,7 @@ Deno.serve(async (req: Request) => {
     const [{ data: dbPlanRow }, { data: configRow }] = await Promise.all([
       supabaseAdmin
         .from("subscription_plans")
-        .select("id, name, hindi_name, amount, duration_days, is_active, is_archived, is_autopay")
+        .select("id, name, hindi_name, amount, duration_days, duration_type, is_active, is_archived, is_autopay")
         .eq("id", planId)
         .maybeSingle(),
       supabaseAdmin
@@ -234,7 +248,7 @@ Deno.serve(async (req: Request) => {
     const configuredPlan = configuredPlans.find((p: any) => p.id === planId);
     const fallbackPlan = PLANS[planId];
 
-    if ((!dbPlanRow || dbPlanRow.is_archived) && !configuredPlan && !fallbackPlan) {
+    if (dbPlanRow?.is_archived === true || (!dbPlanRow && !configuredPlan && !fallbackPlan)) {
       return new Response(JSON.stringify({ error: "This plan is no longer available." }), {
         status: 400,
         headers: { ...cors, "Content-Type": "application/json" },
@@ -252,15 +266,23 @@ Deno.serve(async (req: Request) => {
     const hasValidDbAmount = Number.isFinite(dbAmount) && dbAmount > 0 && dbAmount < 1000000;
     const hasValidConfiguredAmount =
       Number.isFinite(configuredAmount) && configuredAmount > 0 && configuredAmount < 1000000;
+    const baseOriginalAmount = hasValidDbAmount
+      ? dbAmount
+      : (hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0));
+
+    const resolvedDays =
+      dbPlanRow?.duration_type === "lifetime"
+        ? 36500
+        : Number(dbPlanRow?.duration_days) > 0
+          ? Number(dbPlanRow.duration_days)
+          : (Number(configuredPlan?.durationDays) > 0
+              ? Number(configuredPlan.durationDays)
+              : (fallbackPlan?.days || 30));
 
     const plan = {
       name: dbPlanRow?.name || dbPlanRow?.hindi_name || configuredPlan?.name || configuredPlan?.hindiName || fallbackPlan?.name || "Disha VIP Pass",
-      amount: hasValidDbAmount ? dbAmount : (hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0)),
-      days: Number(dbPlanRow?.duration_days) > 0
-        ? Number(dbPlanRow.duration_days)
-        : (Number(configuredPlan?.durationDays) > 0
-            ? Number(configuredPlan.durationDays)
-            : (fallbackPlan?.days || 30)),
+      amount: baseOriginalAmount,
+      days: resolvedDays,
     };
 
     if (!(plan.amount > 0)) {
@@ -310,40 +332,11 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // ---- 5c. Prevent duplicate pending orders from rapid double taps ----
-    const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
-    const { data: recentPending } = await supabaseAdmin
-      .from("orders")
-      .select("order_id, payment_session_id, status, created_at")
-      .eq("user_id", user.id)
-      .eq("plan_id", planId)
-      .eq("status", "PENDING")
-      .gt("created_at", oneMinuteAgo)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (recentPending && recentPending.payment_session_id) {
-      // Re-use active payment session instead of spawning duplicate gateway sessions
-      return new Response(
-        JSON.stringify({
-          success: true,
-          orderId: recentPending.order_id,
-          paymentSessionId: recentPending.payment_session_id,
-          order_id: recentPending.order_id,
-          payment_session_id: recentPending.payment_session_id,
-          order_status: "ACTIVE",
-          environment: cashfreeEnv,
-        }),
-        { status: 200, headers: { ...cors, "Content-Type": "application/json" } }
-      );
-    }
-
     const baseUrl = cashfreeEnv === "SANDBOX" || cashfreeEnv === "TEST"
       ? "https://sandbox.cashfree.com/pg"
       : "https://api.cashfree.com/pg";
 
-    // ---- Optional Coupon Validation & Discount ----
+    // ---- Optional Coupon Validation & Discount (validated BEFORE pending order reuse) ----
     let couponCode: string | null = null;
     let discountAmount: number = 0;
     const requestedCoupon = typeof body?.couponCode === "string" ? body.couponCode.trim().toUpperCase() : "";
@@ -356,14 +349,129 @@ Deno.serve(async (req: Request) => {
         p_user_id: user.id,
       });
 
-      if (!couponErr && couponRes?.valid === true) {
-        couponCode = couponRes.code;
-        discountAmount = Number(couponRes.discount_amount) || 0;
-        const parsedFinal = Number(couponRes.final_amount);
-        if (couponRes.final_amount !== undefined && couponRes.final_amount !== null && Number.isFinite(parsedFinal) && parsedFinal >= 0) {
-          plan.amount = parsedFinal;
-        }
+      if (couponErr || couponRes?.valid !== true) {
+        return new Response(
+          JSON.stringify({ error: couponRes?.error || "यह कूपन कोड अमान्य है या इस प्लान पर लागू नहीं है।" }),
+          { status: 400, headers: { ...cors, "Content-Type": "application/json" } }
+        );
       }
+
+      couponCode = couponRes.code;
+      discountAmount = Number(couponRes.discount_amount) || 0;
+      const parsedFinal = Number(couponRes.final_amount);
+      if (couponRes.final_amount !== undefined && couponRes.final_amount !== null && Number.isFinite(parsedFinal) && parsedFinal >= 0) {
+        plan.amount = parsedFinal;
+      }
+    }
+
+    const isAutoPayPlan =
+      dbPlanRow?.is_autopay !== undefined && dbPlanRow?.is_autopay !== null
+        ? Boolean(dbPlanRow.is_autopay)
+        : (configuredPlan?.isAutoPay === true || Object.prototype.hasOwnProperty.call(AUTOPAY_PLANS, planId));
+
+    // ---- 5c. Prevent duplicate pending orders (matching coupon, amount & AutoPay mode) ----
+    if (!couponCode) {
+      const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString();
+      const { data: recentPending } = await supabaseAdmin
+        .from("orders")
+        .select("order_id, payment_session_id, status, amount, is_autopay, cf_subscription_id, recurring_amount, created_at")
+        .eq("user_id", user.id)
+        .eq("plan_id", planId)
+        .eq("status", "PENDING")
+        .is("coupon_code", null)
+        .eq("is_autopay", isAutoPayPlan)
+        .gt("created_at", oneMinuteAgo)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (recentPending && recentPending.payment_session_id && Number(recentPending.amount) === plan.amount) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            isAutoPay: Boolean(recentPending.is_autopay),
+            orderId: recentPending.order_id,
+            subscriptionId: recentPending.is_autopay ? recentPending.order_id : undefined,
+            subscriptionSessionId: recentPending.is_autopay ? recentPending.payment_session_id : undefined,
+            paymentSessionId: recentPending.payment_session_id,
+            amount: Number(recentPending.amount),
+            recurringAmount: recentPending.recurring_amount ? Number(recentPending.recurring_amount) : undefined,
+            planId,
+            planName: plan.name,
+            environment: cashfreeEnv,
+            appId: cashfreeAppId,
+          }),
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // ======================================================================
+    // 100% DISCOUNT COUPON (₹0 PAYABLE) SERVER-SIDE ACTIVATION BRANCH (MUST RUN BEFORE AUTOPAY)
+    // ======================================================================
+    if (plan.amount === 0 && couponCode) {
+      const freeOrderId = makeId("DPYQ");
+      const { error: freeDbErr } = await supabaseAdmin.from("orders").insert({
+        order_id: freeOrderId,
+        user_id: user.id,
+        amount: 0,
+        currency: "INR",
+        plan_id: planId,
+        status: "PENDING",
+        payment_session_id: "COUPON_100_FREE",
+        coupon_code: couponCode,
+        discount_amount: discountAmount,
+      });
+      if (freeDbErr) {
+        return new Response(JSON.stringify({ error: "Could not record your coupon order." }), {
+          status: 500,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+      const { error: actErr } = await supabaseAdmin.rpc("activate_user_subscription", {
+        p_user_id: user.id,
+        p_order_id: freeOrderId,
+        p_plan_id: planId,
+        p_cf_payment_id: `COUPON_${couponCode}`,
+        p_payment_method: "coupon_100",
+        p_paid_amount: 0,
+      });
+      if (actErr) {
+        return new Response(JSON.stringify({ error: "Coupon activation failed." }), {
+          status: 500,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+      const { data: cRow } = await supabaseAdmin
+        .from("coupons")
+        .select("id, times_used")
+        .eq("code", couponCode)
+        .maybeSingle();
+      if (cRow) {
+        await supabaseAdmin.from("coupon_usages").insert({
+          coupon_id: cRow.id,
+          coupon_code: couponCode,
+          user_id: user.id,
+          order_id: freeOrderId,
+          discount_applied: discountAmount,
+        });
+        await supabaseAdmin
+          .from("coupons")
+          .update({ times_used: (cRow.times_used || 0) + 1, updated_at: new Date().toISOString() })
+          .eq("id", cRow.id);
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          orderId: freeOrderId,
+          freeActivation: true,
+          isPremium: true,
+          planId,
+          amount: 0,
+          currency: "INR",
+        }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+      );
     }
 
     const customerEmail = user.email || `student_${user.id.slice(0, 8)}@disha-pyq.app`;
@@ -379,19 +487,25 @@ Deno.serve(async (req: Request) => {
     // ======================================================================
     // AUTOPAY BRANCH: create a Cashfree SUBSCRIPTION (UPI mandate), not an order
     // ======================================================================
-    const isAutoPayPlan =
-      configuredPlan?.isAutoPay === true ||
-      Object.prototype.hasOwnProperty.call(AUTOPAY_PLANS, planId);
-
-    if (isAutoPayPlan) {
+    if (isAutoPayPlan && plan.amount > 0) {
       const autopay = {
         trialDays: plan.days,
         recurringPlanId: configuredPlan?.recurringPlanId || AUTOPAY_PLANS[planId]?.recurringPlanId || "monthly",
       };
       const recurringPlan = configuredPlans.find((p: any) => p.id === autopay.recurringPlanId);
-      const recurringAmount = Number(recurringPlan?.amount) > 0
+      let recurringAmount = Number(recurringPlan?.amount) > 0
         ? Number(recurringPlan.amount)
         : (PLANS[autopay.recurringPlanId]?.amount || plan.amount);
+      if (!(Number(recurringPlan?.amount) > 0)) {
+        const { data: recDbPlan } = await supabaseAdmin
+          .from("subscription_plans")
+          .select("amount")
+          .eq("id", autopay.recurringPlanId)
+          .maybeSingle();
+        if (Number(recDbPlan?.amount) > 0) {
+          recurringAmount = Number(recDbPlan.amount);
+        }
+      }
 
       const subscriptionId = makeId("DTSUB");          // merchant-generated id
       const orderId = subscriptionId;                 // 1:1 with the mandate order
@@ -512,6 +626,7 @@ Deno.serve(async (req: Request) => {
 
       if (subErr) {
         console.error("[create-cashfree-order] Failed to persist subscription state:", subErr.message);
+        await supabaseAdmin.from("orders").delete().eq("order_id", orderId).eq("status", "PENDING");
         return new Response(JSON.stringify({ error: "Could not record your AutoPay. Please try again." }), {
           status: 500,
           headers: { ...cors, "Content-Type": "application/json" },
@@ -541,75 +656,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // ======================================================================
-    // 100% DISCOUNT COUPON (₹0 PAYABLE) SERVER-SIDE ACTIVATION BRANCH
-    // ======================================================================
-    if (plan.amount === 0 && couponCode) {
-      const freeOrderId = makeId("DPYQ");
-      const { error: freeDbErr } = await supabaseAdmin.from("orders").insert({
-        order_id: freeOrderId,
-        user_id: user.id,
-        amount: 0,
-        currency: "INR",
-        plan_id: planId,
-        status: "PENDING",
-        payment_session_id: "COUPON_100_FREE",
-        coupon_code: couponCode,
-        discount_amount: discountAmount,
-      });
-      if (freeDbErr) {
-        return new Response(JSON.stringify({ error: "Could not record your coupon order." }), {
-          status: 500,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
-      }
-      const { error: actErr } = await supabaseAdmin.rpc("activate_user_subscription", {
-        p_user_id: user.id,
-        p_order_id: freeOrderId,
-        p_plan_id: planId,
-        p_cf_payment_id: `COUPON_${couponCode}`,
-        p_payment_method: "coupon_100",
-        p_paid_amount: 0,
-      });
-      if (actErr) {
-        return new Response(JSON.stringify({ error: "Coupon activation failed." }), {
-          status: 500,
-          headers: { ...cors, "Content-Type": "application/json" },
-        });
-      }
-      const { data: cRow } = await supabaseAdmin
-        .from("coupons")
-        .select("id, times_used")
-        .eq("code", couponCode)
-        .maybeSingle();
-      if (cRow) {
-        await supabaseAdmin.from("coupon_usages").insert({
-          coupon_id: cRow.id,
-          coupon_code: couponCode,
-          user_id: user.id,
-          order_id: freeOrderId,
-          discount_applied: discountAmount,
-        });
-        await supabaseAdmin
-          .from("coupons")
-          .update({ times_used: (cRow.times_used || 0) + 1, updated_at: new Date().toISOString() })
-          .eq("id", cRow.id);
-      }
-      return new Response(
-        JSON.stringify({
-          success: true,
-          orderId: freeOrderId,
-          freeActivation: true,
-          isPremium: true,
-          planId,
-          amount: 0,
-          currency: "INR",
-        }),
-        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
-      );
-    }
-
-    // ======================================================================
-    // NORMAL ONE-TIME ORDER BRANCH (unchanged behaviour)
+    // NORMAL ONE-TIME ORDER BRANCH
     // ======================================================================
     const orderId = makeId("DPYQ");
 
@@ -667,7 +714,6 @@ Deno.serve(async (req: Request) => {
     }
 
     if (couponCode && discountAmount > 0) {
-      // Record coupon usage only after order is persisted
       const { data: cRow } = await supabaseAdmin
         .from("coupons")
         .select("id, times_used")
@@ -695,7 +741,7 @@ Deno.serve(async (req: Request) => {
         orderId,
         paymentSessionId: cfData.payment_session_id,
         amount: plan.amount,
-        originalAmount: hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0),
+        originalAmount: baseOriginalAmount,
         discountAmount,
         couponCode,
         currency: "INR",

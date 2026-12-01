@@ -55,7 +55,7 @@ import {
   VolumeX,
   Lock,
 } from "lucide-react";
-import { canAccess } from "../services/payment/featureAccessService";
+import { canAccess, isAdFreeEntitled } from "../services/payment/featureAccessService";
 import { handleSwipeGesture } from "../utils/swipeNavigation";
 import { speakHindiQuestion, stopHindiSpeech } from "../utils/hindiSpeechReader";
 import confetti from "canvas-confetti";
@@ -228,13 +228,14 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
   useEffect(() => {
     if (isCompleted) {
       // Google AdMob: Check frequency & trigger Interstitial if eligible
-      const isPro = Boolean(userProfile?.isPremium);
+      const isPro = isAdFreeEntitled(userProfile);
       import('../utils/admobService').then(({ recordQuizCompletionAndMaybeShowAd }) => {
         recordQuizCompletionAndMaybeShowAd(isPro).catch(() => {});
       });
 
-      const totalAttempted = Object.keys(sessionResults).length;
-      const totalCorrect = Object.values(sessionResults).filter((r) => r.isCorrect).length;
+      const resultEntries = Object.values(sessionResults);
+      const totalAttempted = resultEntries.filter((r) => r.selectedIndex !== 4).length;
+      const totalCorrect = resultEntries.filter((r) => r.isCorrect).length;
       const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
       // Track quiz_complete in GA4
@@ -1091,31 +1092,9 @@ export const MCQSessionModal: React.FC<MCQSessionModalProps> = ({
         if (unansweredIdx !== -1) {
           handleNavigateQuestionTestMode(unansweredIdx);
         } else {
-          if (isLiveTestSession) {
-            handleConfirmSubmitTest(nextResultsSnapshot);
-            return;
-          }
-          // All answered - Complete test & flush buffered student writes
-          if (timerIntervalRef.current) {
-            clearInterval(timerIntervalRef.current);
-            timerIntervalRef.current = null;
-          }
-          hasSubmittedRef.current = true;
-          setIsCompleted(true);
-          flushStudentWriteBuffer({
-            trigger: "session_complete",
-            userProfile,
-            sessionMeta: {
-              testId: session.testId,
-              testTitle: session.title,
-              testType: session.testType || (session.source as string),
-              timeSpentSeconds: elapsedSeconds,
-              isAdminPreview: session.isAdminPreview,
-            },
-          }).catch(() => {});
-          if (typeof window !== 'undefined' && isExamMode) {
-            window.history.back();
-          }
+          // Route ALL test/exam auto-advance completions through handleConfirmSubmitTest
+          // so PYQ/Smart records are saved cleanly without triggering window.history.back().
+          handleConfirmSubmitTest(nextResultsSnapshot);
           try {
             confetti({
               particleCount: 45,

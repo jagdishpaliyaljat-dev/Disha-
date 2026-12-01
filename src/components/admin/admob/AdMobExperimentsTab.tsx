@@ -107,7 +107,7 @@ export const AdMobExperimentsTab: React.FC<AdMobExperimentsTabProps> = ({
 
   const handlePromote = async (expId: string, winner: 'A' | 'B') => {
     if (readOnly) return;
-    triggerHaptic('heavy');
+    triggerHaptic('medium');
     const res = await approveExperimentWinner(expId, winner, adminEmail, adminRole);
     if (res.success) {
       triggerAdminToast(`Variant ${winner} को लाइव कॉन्फ़िगरेशन में लागू किया गया!`, 'success');

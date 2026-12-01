@@ -6,93 +6,155 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
  * and its payment are re-fetched from Cashfree before the RPC runs.
  */
 const API_VERSION = "2025-01-01";
-const ORIGIN = Deno.env.get("APP_URL") || "https://disha-2020.vercel.app";
+const DEFAULT_ORIGIN = Deno.env.get("APP_URL") || "https://disha-2020.vercel.app";
 
-function json(body: unknown, status = 200): Response {
+function corsHeaders(origin: string | null): Record<string, string> {
+  const allowed = [DEFAULT_ORIGIN, "https://localhost", "http://localhost", "capacitor://localhost"];
+  const allowOrigin = origin && allowed.includes(origin) ? origin : allowed[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function json(body: unknown, status = 200, cors: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": ORIGIN,
-      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-      "Vary": "Origin",
-    },
+    headers: { "Content-Type": "application/json", ...cors },
   });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204 });
-  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const cors = corsHeaders(req.headers.get("Origin"));
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, cors);
 
-  const header = req.headers.get("Authorization") || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  if (!token) return json({ error: "unauthorized" }, 401);
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const appId = (Deno.env.get("CASHFREE_APP_ID") || "").trim();
+    const secret = (Deno.env.get("CASHFREE_SECRET_KEY") || "").trim();
+    if (!supabaseUrl || !serviceKey || !appId || !secret) {
+      return json({ error: "gateway_not_configured" }, 500, cors);
+    }
 
-  const admin = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-  );
-  const { data: auth, error: authErr } = await admin.auth.getUser(token);
-  if (authErr || !auth.user) return json({ error: "unauthorized" }, 401);
+    const header = req.headers.get("Authorization") || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!token) return json({ error: "unauthorized" }, 401, cors);
 
-  let body: any = {};
-  try { body = await req.json(); } catch { return json({ error: "invalid_body" }, 400); }
-  const orderId = String(body.order_id || "").trim();
-  if (!orderId) return json({ error: "order_id_required" }, 400);
+    const admin = createClient(supabaseUrl, serviceKey);
+    const { data: auth, error: authErr } = await admin.auth.getUser(token);
+    if (authErr || !auth.user) return json({ error: "unauthorized" }, 401, cors);
 
-  const { data: order } = await admin
-    .from("orders")
-    .select("order_id, user_id, plan_id, amount, currency, status")
-    .eq("order_id", orderId)
-    .maybeSingle();
-  if (!order || order.user_id !== auth.user.id) return json({ error: "order_not_found" }, 404);
-  if (order.status === "PAID") return json({ success: true, already_active: true, orderId });
+    let body: any = {};
+    try { body = await req.json(); } catch { return json({ error: "invalid_body" }, 400, cors); }
+    const orderId = String(body.order_id || body.orderId || "").trim();
+    if (!/^[A-Za-z0-9_-]{4,80}$/.test(orderId)) return json({ error: "invalid_order_id" }, 400, cors);
 
-  const env = Deno.env.get("CASHFREE_ENV") || "PRODUCTION";
-  const base = env === "SANDBOX" || env === "TEST"
-    ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg";
-  const res = await fetch(`${base}/orders/${encodeURIComponent(orderId)}`, {
-    headers: {
-      "x-client-id": Deno.env.get("CASHFREE_APP_ID")!,
-      "x-client-secret": Deno.env.get("CASHFREE_SECRET_KEY")!,
+    const { data: order } = await admin
+      .from("orders")
+      .select("order_id, user_id, plan_id, amount, currency, status, refund_status")
+      .eq("order_id", orderId)
+      .maybeSingle();
+    if (!order || order.user_id !== auth.user.id) return json({ error: "order_not_found" }, 404, cors);
+
+    if (String(order.refund_status || "").toUpperCase() === "REFUNDED") {
+      return json({ success: false, isPremium: false, status: "REFUNDED", orderId }, 200, cors);
+    }
+    if (order.status === "PAID") {
+      const { data: existingSub } = await admin
+        .from("user_subscriptions")
+        .select("status, expires_at, plan_id")
+        .eq("order_id", orderId)
+        .maybeSingle();
+      const active = existingSub?.status === "active" && (!existingSub.expires_at || new Date(existingSub.expires_at) > new Date());
+      return json({ success: true, already_active: true, isPremium: active, orderId }, 200, cors);
+    }
+
+    let env = (Deno.env.get("CASHFREE_ENV") || "PRODUCTION").toUpperCase();
+    const { data: gwCfg } = await admin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "payment_gateway_config")
+      .maybeSingle();
+    const dbEnv = String(gwCfg?.value?.cashfree?.environment || "").toUpperCase();
+    if (dbEnv === "SANDBOX" || dbEnv === "TEST" || dbEnv === "PRODUCTION") env = dbEnv;
+
+    const base = env === "SANDBOX" || env === "TEST"
+      ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg";
+    const cfHeaders = {
+      "x-client-id": appId,
+      "x-client-secret": secret,
       "x-api-version": API_VERSION,
-    },
-  });
-  if (!res.ok) return json({ error: "gateway_lookup_failed", gatewayStatus: res.status }, 502);
-  const gw = await res.json();
-  if (String(gw.order_status) !== "PAID") {
-    return json({ success: false, status: String(gw.order_status || "PENDING"), orderId }, 200);
+    };
+
+    const res = await fetch(`${base}/orders/${encodeURIComponent(orderId)}`, { headers: cfHeaders });
+    if (!res.ok) return json({ error: "gateway_lookup_failed", gatewayStatus: res.status }, 502, cors);
+    const gw = await res.json().catch(() => ({}));
+    if (String(gw.order_status) !== "PAID") {
+      return json({ success: false, isPremium: false, status: String(gw.order_status || "PENDING"), orderId }, 200, cors);
+    }
+
+    let paidPayment: any = null;
+    try {
+      const payRes = await fetch(`${base}/orders/${encodeURIComponent(orderId)}/payments`, { headers: cfHeaders });
+      if (payRes.ok) {
+        const payList = await payRes.json().catch(() => []);
+        if (Array.isArray(payList)) {
+          paidPayment = payList.find(
+            (p: any) =>
+              String(p.payment_status).toUpperCase() === "SUCCESS" &&
+              Number.isFinite(Number(p.payment_amount)) &&
+              String(p.payment_currency || gw.order_currency || "INR").toUpperCase() === String(order.currency || "INR").toUpperCase()
+          );
+        }
+      }
+    } catch {}
+
+    const paidAmount = Number(paidPayment?.payment_amount ?? gw.order_amount);
+    const expectedAmount = Number(order.amount);
+    const maxTol = expectedAmount <= 1 ? 0 : 1;
+    const gwCurrency = String(gw.order_currency || order.currency || "INR").toUpperCase();
+    if (
+      !Number.isFinite(paidAmount) ||
+      !Number.isFinite(expectedAmount) ||
+      Math.abs(paidAmount - expectedAmount) > maxTol ||
+      gwCurrency !== String(order.currency || "INR").toUpperCase()
+    ) {
+      return json({ error: "payment_mismatch", orderId }, 409, cors);
+    }
+
+    const { error: rpcErr } = await admin.rpc("activate_user_subscription", {
+      p_user_id: auth.user.id,
+      p_order_id: orderId,
+      p_plan_id: order.plan_id,
+      p_cf_payment_id: paidPayment?.cf_payment_id ? String(paidPayment.cf_payment_id) : null,
+      p_payment_method: String(paidPayment?.payment_group || paidPayment?.payment_method || "ONLINE"),
+      p_paid_amount: paidAmount,
+    });
+    if (rpcErr) {
+      console.error("[cashfree-activate-premium] RPC error:", rpcErr.message);
+      return json({ error: "activation_failed" }, 500, cors);
+    }
+
+    const { data: subscription } = await admin
+      .from("user_subscriptions")
+      .select("status, expires_at, plan_id")
+      .eq("order_id", orderId)
+      .maybeSingle();
+
+    return json({
+      success: true,
+      orderId,
+      isPremium: subscription?.status === "active",
+      subscription: subscription
+        ? { status: subscription.status, expiresAt: subscription.expires_at, planId: subscription.plan_id }
+        : null,
+    }, 200, cors);
+  } catch (err: any) {
+    console.error("[cashfree-activate-premium] Error:", err?.message || err);
+    return json({ error: "internal_error" }, 500, cors);
   }
-
-  const paid = (gw.payments || []).find(
-    (p: any) => String(p.payment_status) === "SUCCESS" && Number(p.payment_amount) >= Number(order.amount)
-  );
-  if (!paid || String(paid.currency || order.currency) !== String(order.currency)) {
-    return json({ error: "payment_mismatch", orderId }, 409);
-  }
-
-  const { error: rpcErr } = await admin.rpc("activate_user_subscription", {
-    p_user_id: auth.user.id,
-    p_order_id: orderId,
-    p_plan_id: order.plan_id,
-    p_cf_payment_id: String(paid.cf_payment_id || ""),
-    p_payment_method: String(paid.payment_method || ""),
-    p_paid_amount: Number(paid.payment_amount),
-  });
-  if (rpcErr) return json({ error: "activation_failed", detail: rpcErr.message }, 500);
-
-  const { data: subscription } = await admin
-    .from("user_subscriptions")
-    .select("status, expires_at, plan_id")
-    .eq("order_id", orderId)
-    .maybeSingle();
-
-  return json({
-    success: true,
-    orderId,
-    isPremium: true,
-    subscription: subscription
-      ? { status: subscription.status, expiresAt: subscription.expires_at, planId: subscription.plan_id }
-      : null,
-  });
 });

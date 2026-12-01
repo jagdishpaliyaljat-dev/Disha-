@@ -130,8 +130,8 @@ CREATE POLICY "Admins manage config versions"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR staff_role IN ('admin', 'super_admin', 'monetization_manager', 'analyst'))
     )
   );
 
@@ -150,8 +150,8 @@ CREATE POLICY "Admins manage all experiments"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR staff_role IN ('admin', 'super_admin', 'monetization_manager', 'analyst'))
     )
   );
 
@@ -163,8 +163,8 @@ CREATE POLICY "Admins manage smart alerts"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR staff_role IN ('admin', 'super_admin', 'monetization_manager', 'analyst'))
     )
   );
 
@@ -176,8 +176,8 @@ CREATE POLICY "Admins view request telemetry"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM public.user_profiles
-      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR is_super_admin = true)
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (role IN ('admin', 'super_admin', 'monetization_manager', 'analyst') OR staff_role IN ('admin', 'super_admin', 'monetization_manager', 'analyst'))
     )
   );
 
@@ -198,8 +198,8 @@ DECLARE
 BEGIN
   -- Check permissions if authenticated
   IF auth.uid() IS NOT NULL THEN
-    SELECT COALESCE(role, 'student') INTO v_role
-    FROM public.user_profiles
+    SELECT COALESCE(NULLIF(staff_role, ''), role, 'student') INTO v_role
+    FROM public.profiles
     WHERE id = auth.uid();
 
     IF v_role NOT IN ('admin', 'super_admin', 'monetization_manager') THEN
@@ -253,21 +253,24 @@ BEGIN
     updated_at = timezone('utc'::text, now());
 
   -- Write immutable audit log
-  INSERT INTO public.plan_audit_logs (
-    entity_type,
-    entity_id,
+  INSERT INTO public.admin_audit_logs (
+    module,
     action,
-    changed_by,
+    target_type,
+    target_id,
+    actor_email,
+    actor_role,
     details
   ) VALUES (
+    'app_config',
+    'UPDATE_V' || v_next_version,
     'admob_config_version',
     v_version_id::text,
-    'UPDATE_V' || v_next_version,
     p_admin_email,
+    v_role,
     jsonb_build_object(
       'version', v_next_version,
-      'summary', p_summary,
-      'role', v_role
+      'summary', p_summary
     )
   );
 

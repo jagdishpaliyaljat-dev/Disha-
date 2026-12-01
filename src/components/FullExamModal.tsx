@@ -188,6 +188,9 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
   }, []);
 
   // Timestamp-based Countdown Timer Hook (drift-free on Android background/resume)
+  const handleTimeExpiredRef = useRef<() => void>(() => {});
+  handleTimeExpiredRef.current = () => handleTimeExpired();
+
   useEffect(() => {
     if (screen !== "active-exam") {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -200,7 +203,7 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
       setRemainingSeconds(next);
       if (next <= 0) {
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-        handleTimeExpired();
+        handleTimeExpiredRef.current();
       }
     };
 
@@ -218,14 +221,18 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
 
   // Active exam back-button & accidental tab-close protection
   useEffect(() => {
-    if (screen !== "active-exam") return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (screen !== "active-exam") return;
       e.preventDefault();
       e.returnValue = "";
     };
     const onHardwareBack = (e: Event) => {
       e.preventDefault();
-      setExitWarningModal(true);
+      if (screen === "active-exam") {
+        setExitWarningModal(true);
+      } else {
+        onClose();
+      }
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("disha:sessionHardwareBack", onHardwareBack);
@@ -233,7 +240,7 @@ export const FullExamModal: React.FC<FullExamModalProps> = ({
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("disha:sessionHardwareBack", onHardwareBack);
     };
-  }, [screen]);
+  }, [screen, onClose]);
 
   // Per-question timer start tracking
   useEffect(() => {
