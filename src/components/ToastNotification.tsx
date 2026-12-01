@@ -197,10 +197,16 @@ const CompactToastItem: React.FC<ItemProps> = ({ toast, onDismiss }) => {
   const isError = toast.type === "error";
   const isInfo = toast.type === "info";
 
-  // Construct concise display text (Title + optional highlight)
-  const displayText = toast.itemName 
-    ? `${toast.title}: ${toast.itemName}` 
-    : toast.title || toast.message || "Operation completed";
+  // Construct concise display text (prefer actual message over generic "Admin Notice")
+  const cleanTitle = toast.title && toast.title !== "Admin Notice" ? toast.title.trim() : "";
+  const cleanMessage = (toast.message || "").trim();
+  const displayText = toast.itemName
+    ? `${cleanTitle || toast.title}: ${toast.itemName}`
+    : cleanMessage
+    ? cleanTitle && cleanTitle !== cleanMessage
+      ? `${cleanTitle}: ${cleanMessage}`
+      : cleanMessage
+    : cleanTitle || "Operation completed";
 
   return (
     <motion.div
@@ -234,7 +240,7 @@ const CompactToastItem: React.FC<ItemProps> = ({ toast, onDismiss }) => {
 
       {/* Concise Notification Text (12–13px, max 2 lines, no oversized descriptions) */}
       <div className="flex-1 min-w-0 pr-1">
-        <p className="text-[12px] sm:text-[13px] font-semibold text-white leading-tight truncate sm:whitespace-normal line-clamp-2">
+        <p className="text-[12px] sm:text-[13px] font-semibold text-white leading-tight line-clamp-2">
           {displayText}
         </p>
       </div>

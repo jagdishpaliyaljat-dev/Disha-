@@ -85,7 +85,7 @@ export function triggerAdminToast(
     if (typeof typeOrPayloadOrMessage === "object" && typeOrPayloadOrMessage !== null) {
       toastDetail = {
         type: typeOrPayloadOrMessage.type || "info",
-        title: typeOrPayloadOrMessage.title || "Admin Notice",
+        title: typeOrPayloadOrMessage.title || "",
         message: typeOrPayloadOrMessage.message,
         itemName: typeOrPayloadOrMessage.itemName,
         category: typeOrPayloadOrMessage.category,
@@ -98,7 +98,7 @@ export function triggerAdminToast(
       // Called as: triggerAdminToast("Some message", "success")
       toastDetail = {
         type: titleOrType as AdminToastPayload["type"],
-        title: "Admin Notice",
+        title: "",
         message: String(typeOrPayloadOrMessage || ""),
         ...extra,
       };
@@ -126,7 +126,7 @@ export function showAdminToast(
   type: "add" | "delete" | "success" | "error" | "info" | "update" = "info",
   title?: string
 ) {
-  triggerAdminToast(type, title || "Admin Notice", message);
+  triggerAdminToast(type, title || "", message);
 }
 
 /**
