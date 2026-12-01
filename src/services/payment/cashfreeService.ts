@@ -191,8 +191,11 @@ async function invokePaymentEdgeFunction(
   fnName: string,
   body: Record<string, any>
 ): Promise<{ data: any; errorMsg: string | null }> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token;
+  let token: string | undefined;
+  try {
+    const sessionData = await supabase?.auth?.getSession?.();
+    token = sessionData?.data?.session?.access_token;
+  } catch {}
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     apikey: SUPABASE_ANON_KEY,
@@ -380,7 +383,7 @@ export async function prewarmPaymentSession(
 
   const prewarmPromise = (async (): Promise<PrewarmedPaymentSession | null> => {
     try {
-      const returnUrl = buildCashfreeReturnUrl();
+      const returnUrl = buildCashfreeReturnUrl(Capacitor.isNativePlatform());
       const { data: orderData, errorMsg: orderErrMsg } = await invokePaymentEdgeFunction("create-cashfree-order", {
         planId,
         returnUrl,
@@ -432,11 +435,120 @@ export async function prewarmPaymentSession(
   return prewarmPromise;
 }
 
+async function launchPlatformCheckout(params: {
+  orderId: string;
+  paymentSessionId?: string;
+  subscriptionSessionId?: string;
+  subscriptionId?: string;
+  isAutoPay: boolean;
+  mode: "production" | "sandbox";
+  bridgeUrl: string;
+  onStatusUpdate?: (status: "creating_order" | "ready_to_pay" | "verifying" | "success" | "failed", msg?: string) => void;
+}): Promise<{
+  success: boolean;
+  orderId: string;
+  subscriptionId?: string;
+  isAutoPay: boolean;
+  isPremium?: boolean;
+  checkoutUrl: string;
+  error?: string;
+}> {
+  const {
+    orderId,
+    paymentSessionId,
+    subscriptionSessionId,
+    subscriptionId,
+    isAutoPay,
+    mode,
+    bridgeUrl,
+    onStatusUpdate,
+  } = params;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
+      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+    } catch (openErr: any) {
+      console.warn("[Cashfree] Browser.open failed, trying _system fallback:", openErr);
+      if (typeof window !== "undefined") {
+        window.open(bridgeUrl, "_system");
+      }
+      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+    }
+  }
+
+  // Web: prefer Cashfree JS SDK _modal for zero popup-blocker & zero page-reload experience
+  try {
+    const cashfree = await loadCashfreeSdk(mode).catch(() => null);
+    if (cashfree) {
+      if (isAutoPay && subscriptionSessionId && typeof cashfree.subscriptionsCheckout === "function") {
+        const result = await cashfree.subscriptionsCheckout({
+          subsSessionId: subscriptionSessionId,
+          redirectTarget: "_modal",
+        });
+        if (result?.error) {
+          return {
+            success: false,
+            orderId,
+            subscriptionId,
+            isAutoPay,
+            checkoutUrl: bridgeUrl,
+            error: result.error.message || "AutoPay चेकआउट पूरा नहीं हो सका।",
+          };
+        }
+        if (subscriptionId) {
+          onStatusUpdate?.("verifying", "AutoPay मैंडेट की पुष्टि की जा रही है...");
+          const verified = await verifyCashfreeSubscription(subscriptionId);
+          if (verified.success || verified.isPremium) {
+            clearPendingOrder();
+            return { success: true, orderId, subscriptionId, isAutoPay, isPremium: true, checkoutUrl: bridgeUrl };
+          }
+        }
+        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+      }
+
+      if (!isAutoPay && paymentSessionId && typeof cashfree.checkout === "function") {
+        const result = await cashfree.checkout({
+          paymentSessionId,
+          redirectTarget: "_modal",
+        });
+        if (result?.error) {
+          return {
+            success: false,
+            orderId,
+            subscriptionId,
+            isAutoPay,
+            checkoutUrl: bridgeUrl,
+            error: result.error.message || "पेमेंट पूरा नहीं हो सका।",
+          };
+        }
+        onStatusUpdate?.("verifying", "भुगतान की पुष्टि की जा रही है...");
+        const verified = await verifyCashfreeOrder(orderId);
+        if (verified.success || verified.isPremium) {
+          clearPendingOrder();
+          return { success: true, orderId, subscriptionId, isAutoPay, isPremium: true, checkoutUrl: bridgeUrl };
+        }
+        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+      }
+    }
+  } catch (webSdkErr) {
+    console.warn("[Cashfree] Web _modal checkout failed, falling back to hosted redirect:", webSdkErr);
+  }
+
+  // Fallback on Web if SDK script is blocked: same-tab redirect (never popup-blocked)
+  if (!isAutoPay && paymentSessionId) {
+    openCashfreeHostedCheckout(paymentSessionId, mode);
+  } else if (typeof window !== "undefined") {
+    window.location.assign(bridgeUrl);
+  }
+  return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
+}
+
 /**
  * Initiates complete Cashfree checkout flow:
  * 1. Checks for a pre-warmed order session (instant launch in 0ms)
  * 2. Falls back to sequential Edge function creation if not pre-warmed
- * 3. Launches Cashfree in-app checkout via Chrome Custom Tabs on verified domain
+ * 3. Launches Cashfree in-app checkout via Chrome Custom Tabs on Android or _modal on Web
  * 4. Automatic verification handles activation without manual verify button
  */
 export async function initiateCashfreePayment(
@@ -468,38 +580,33 @@ export async function initiateCashfreePayment(
       // Consume the session from cache so subsequent retries create a fresh session
       prewarmedSessionCache.delete(planId);
 
-      const { orderId, subscriptionId, isAutoPay, bridgeUrl } = prewarmed;
+      const { orderId, paymentSessionId, subscriptionSessionId, subscriptionId, isAutoPay, bridgeUrl } = prewarmed;
       savePendingOrder(orderId);
 
       onStatusUpdate?.(
         "ready_to_pay",
         isAutoPay
           ? "₹1 ट्रायल के लिए UPI AutoPay मैंडेट शुरू किया जा रहा है..."
-          : "सुरक्षित वेबसाइट पेमेंट पेज खोला जा रहा है..."
+          : "सुरक्षित पेमेंट विंडो खोली जा रही है..."
       );
 
       console.log("[Cashfree] Instant launch via pre-warmed session:", bridgeUrl);
-
-      try {
-        if (Capacitor.isNativePlatform()) {
-          await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
-        } else {
-          openWebCheckoutSafely(bridgeUrl);
-        }
-        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
-      } catch (openErr: any) {
-        console.warn("[Cashfree] Browser.open failed, trying _system fallback:", openErr);
-        if (typeof window !== "undefined") {
-          window.open(bridgeUrl, "_system");
-        }
-        return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
-      }
+      return await launchPlatformCheckout({
+        orderId,
+        paymentSessionId,
+        subscriptionSessionId,
+        subscriptionId,
+        isAutoPay,
+        mode: getCashfreeMode(),
+        bridgeUrl,
+        onStatusUpdate,
+      });
     }
 
     onStatusUpdate?.("creating_order", "ऑर्डर तैयार किया जा रहा है...");
 
     // 1. Call create-cashfree-order Edge function.
-    const returnUrl = buildCashfreeReturnUrl();
+    const returnUrl = buildCashfreeReturnUrl(Capacitor.isNativePlatform());
 
     const { data: orderData, errorMsg: orderErrMsg } = await invokePaymentEdgeFunction("create-cashfree-order", {
       planId,
@@ -545,39 +652,24 @@ export async function initiateCashfreePayment(
       "ready_to_pay",
       isAutoPay
         ? "₹1 ट्रायल के लिए UPI AutoPay मैंडेट शुरू किया जा रहा है..."
-        : "सुरक्षित वेबसाइट पेमेंट पेज खोला जा रहा है..."
+        : "सुरक्षित पेमेंट विंडो खोली जा रही है..."
     );
 
-    // 2. Launch Cashfree hosted checkout on verified website domain (https://disha-2020.vercel.app/checkout.html)
-    // Cashfree runs cleanly on the approved domain, eliminating "https://localhost/ is not enabled" errors.
-    // Upon payment completion, payment-return.html automatically redirects to disha2020://payment-callback
-    // which brings the user back into the app and activates VIP access.
     const bridgeUrl = isAutoPay
       ? getSubscriptionCheckoutBridgeUrl(subscriptionSessionId, subscriptionId, orderId, mode)
       : getCheckoutBridgeUrl(paymentSessionId, orderId, mode);
 
-    console.log("[Cashfree] Opening website checkout page:", bridgeUrl);
-
-    // Open bridge URL — MUST use Chrome Custom Tabs (Browser.open) on Android.
-    // window.location.href is FORBIDDEN here: it opens inside the WebView which
-    // has https://localhost/ origin, causing "Broken Link! https://localhost/ is
-    // not enabled or approved" from Cashfree. Chrome Custom Tabs use the real
-    // disha-2020.vercel.app domain which is whitelisted.
-    try {
-      if (Capacitor.isNativePlatform()) {
-        await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
-      } else {
-        openWebCheckoutSafely(bridgeUrl);
-      }
-      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
-    } catch (openErr: any) {
-      console.warn("[Cashfree] Browser.open failed, trying _system fallback:", openErr);
-      // Last resort: _system asks Android OS to open URL in default browser
-      if (typeof window !== "undefined") {
-        window.open(bridgeUrl, "_system");
-      }
-      return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
-    }
+    console.log("[Cashfree] Launching checkout:", bridgeUrl);
+    return await launchPlatformCheckout({
+      orderId,
+      paymentSessionId,
+      subscriptionSessionId,
+      subscriptionId,
+      isAutoPay,
+      mode,
+      bridgeUrl,
+      onStatusUpdate,
+    });
   } catch (err: any) {
     console.error("[Cashfree] Payment initiation error:", err);
     onStatusUpdate?.("failed", err.message || "कुछ गड़बड़ हुई");
@@ -585,44 +677,57 @@ export async function initiateCashfreePayment(
   }
 }
 
+const inFlightVerifyOrderMap = new Map<string, Promise<{ success: boolean; isPremium?: boolean; planId?: string; error?: string }>>();
+
 /**
  * Verifies a completed Cashfree order and activates VIP subscription
  */
 export async function verifyCashfreeOrder(
   orderId: string
 ): Promise<{ success: boolean; isPremium?: boolean; planId?: string; error?: string }> {
-  try {
-    const { data: verifyData, errorMsg: verifyErrMsg } = await invokePaymentEdgeFunction("verify-cashfree-order", {
-      orderId,
-    });
+  if (!orderId) return { success: false, error: "Order ID missing" };
+  const existing = inFlightVerifyOrderMap.get(orderId);
+  if (existing) return existing;
 
-    if (verifyErrMsg) {
-      return { success: false, error: verifyErrMsg };
-    }
+  const task = (async () => {
+    try {
+      const { data: verifyData, errorMsg: verifyErrMsg } = await invokePaymentEdgeFunction("verify-cashfree-order", {
+        orderId,
+      });
 
-    if (verifyData?.success || verifyData?.isPremium) {
-      triggerSuccessCelebration();
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("disha_subscription_updated", {
-            detail: { isPremium: true, orderId, planId: verifyData.planId },
-          })
-        );
+      if (verifyErrMsg) {
+        return { success: false, error: verifyErrMsg };
       }
-      return { success: true, isPremium: true, planId: verifyData.planId };
-    }
 
-    const gwStatus = String(verifyData?.status || "").toUpperCase();
-    return {
-      success: false,
-      error: gwStatus && gwStatus !== "ACTIVE"
-        ? `भुगतान स्थिति: ${gwStatus}। यदि पैसे कट गए हैं तो 1 मिनट बाद पुनः जांचें।`
-        : "भुगतान अभी पूर्ण नहीं हुआ है या लंबित है।",
-    };
-  } catch (err: any) {
-    console.error("[Cashfree] Verification exception:", err);
-    return { success: false, error: err.message };
-  }
+      if (verifyData?.success || verifyData?.isPremium) {
+        triggerSuccessCelebration();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("disha_subscription_updated", {
+              detail: { isPremium: true, orderId, planId: verifyData.planId },
+            })
+          );
+        }
+        return { success: true, isPremium: true, planId: verifyData.planId };
+      }
+
+      const gwStatus = String(verifyData?.status || "").toUpperCase();
+      return {
+        success: false,
+        error: gwStatus && gwStatus !== "ACTIVE"
+          ? `भुगतान स्थिति: ${gwStatus}। यदि पैसे कट गए हैं तो 1 मिनट बाद पुनः जांचें।`
+          : "भुगतान अभी पूर्ण नहीं हुआ है या लंबित है।",
+      };
+    } catch (err: any) {
+      console.error("[Cashfree] Verification exception:", err);
+      return { success: false, error: err.message };
+    } finally {
+      inFlightVerifyOrderMap.delete(orderId);
+    }
+  })();
+
+  inFlightVerifyOrderMap.set(orderId, task);
+  return task;
 }
 
 type SubscriptionAction = "verify" | "status" | "cancel";

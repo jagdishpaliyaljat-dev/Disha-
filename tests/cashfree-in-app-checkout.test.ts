@@ -28,7 +28,14 @@ vi.mock("capacitor-plugin-cashfree-pg", () => ({
 
 // Mock Supabase
 vi.mock("../src/lib/supabase", () => ({
+  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_ANON_KEY: "test-anon-key",
   supabase: {
+    auth: {
+      getSession: vi.fn(async () => ({
+        data: { session: { access_token: "test-jwt-token" } },
+      })),
+    },
     functions: {
       invoke: vi.fn(async (funcName: string) => {
         if (funcName === "create-cashfree-order") {
@@ -170,5 +177,31 @@ describe("In-App Cashfree Checkout Flow", () => {
     const rec = await cashfreeService.recoverPendingOrder();
     expect(rec.success).toBe(true);
     expect(cashfreeService.getPendingOrder()).toBeNull();
+  });
+
+  test("initiateCashfreePayment uses in-page Cashfree _modal on Web and verifies inline", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
+    cashfreeService.clearPrewarmedSession();
+
+    const mockCheckout = vi.fn().mockResolvedValue({ paymentDetails: { paymentMessage: "Success" } });
+    (window as any).Cashfree = vi.fn(() => ({
+      checkout: mockCheckout,
+      subscriptionsCheckout: vi.fn(),
+    }));
+
+    const res = await cashfreeService.initiateCashfreePayment(
+      "monthly",
+      { id: "user_web", email: "web@example.com", name: "Web Student" }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.isPremium).toBe(true);
+    expect(mockCheckout).toHaveBeenCalledWith({
+      paymentSessionId: "session_test_456",
+      redirectTarget: "_modal",
+    });
+    expect(Browser.open).not.toHaveBeenCalled();
+
+    delete (window as any).Cashfree;
   });
 });

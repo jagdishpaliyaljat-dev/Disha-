@@ -78,6 +78,7 @@
       var orderId = params.get("order_id") || "";
       var subscriptionId = params.get("subscription_id") || "";
       var autopay = params.get("autopay") || "";
+      var isApp = params.get("platform") === "app";
 
       var q = new URLSearchParams();
       if (orderId) q.set("order_id", orderId);
@@ -90,11 +91,14 @@
 
       var appBtn = document.getElementById("open-app-btn");
       var webBtn = document.getElementById("open-web-btn");
-      if (appBtn) appBtn.setAttribute("href", customSchemeUrl);
+      if (appBtn) {
+        appBtn.setAttribute("href", customSchemeUrl);
+        if (!isApp) appBtn.style.display = "none";
+      }
       if (webBtn) webBtn.setAttribute("href", webUrl);
 
       var isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-      if (isMobile) {
+      if (isApp && isMobile) {
         try {
           window.location.replace(customSchemeUrl);
         } catch (e) {}

@@ -96,8 +96,9 @@ export function getCashfreeMode(environmentFromServer?: string | null): "product
 
 /** Return URL sent to Cashfree. Uses the literal {order_id} placeholder;
  *  the Edge Function replaces it with the authoritative order id. */
-export function buildCashfreeReturnUrl(): string {
-  return `${getAppOrigin()}/payment-return.html?order_id={order_id}`;
+export function buildCashfreeReturnUrl(isNativeApp = false): string {
+  const base = `${getAppOrigin()}/payment-return.html?order_id={order_id}`;
+  return isNativeApp ? `${base}&platform=app` : base;
 }
 
 /**

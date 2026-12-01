@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { clearIndexedDB } from "../utils/indexedDbCache";
 import { safeClearLocalStorage, safeClearSessionStorage } from "../utils/safeStorage";
 import {
@@ -173,6 +173,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     return progressValues.filter((p) => p.status !== "unattempted").length;
   }, [questions, progressStore, progressValues]);
 
+  const accuracyPercent = useMemo(() => {
+    const attemptedEntries = progressValues.filter((p) => p.status !== "unattempted");
+    if (attemptedEntries.length === 0) return 0;
+    const correctEntries = attemptedEntries.filter((p) => p.status === "correct").length;
+    return Math.round((correctEntries / attemptedEntries.length) * 100);
+  }, [progressValues]);
+
   const dailyGoal = activeProfile?.dailyGoalQuestions || settings.dailyGoal || 30;
 
   // Level & XP System
@@ -181,9 +188,17 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const remainingForNextLevel = 25 - questionsInCurrentLevel;
   const levelProgressPercent = Math.min(100, Math.round((questionsInCurrentLevel / 25) * 100));
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
   };
 
   const handleShareInvite = () => {
@@ -218,10 +233,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       id="profile-tab"
     >
       {/* ─────────────────────────────────────────────────────────────
-          1. MINIMAL STICKY APP BAR
+          1. MINIMAL STICKY APP BAR (40px+ Touch Targets)
       ───────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 md:top-14 z-30 bg-white/95 dark:bg-[#130E26]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#31275E] select-none w-full max-w-full overflow-hidden transition-colors pt-[env(safe-area-inset-top,0px)] md:pt-0">
-        <div className="min-h-[58px] px-4 sm:px-6 py-2 max-w-2xl mx-auto flex items-center justify-between gap-3">
+        <div className="min-h-[60px] px-4 sm:px-6 py-2 max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -233,19 +248,19 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   window.history.back();
                 }
               }}
-              className="md:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="Back to Home"
+              className="md:hidden w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+              aria-label="होम पर वापस जाएं"
             >
               <ArrowLeft className="w-4.5 h-4.5" />
             </button>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-slate-50 leading-tight truncate">
-                Profile &amp; Settings
+                प्रोफ़ाइल एवं सेटिंग्स
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Eye Comfort Toggle */}
             <button
               type="button"
@@ -253,12 +268,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 onUpdateSettings({ eyeComfort: !settings.eyeComfort });
               }}
-              className={`w-9 h-9 rounded-xl border flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
                 settings.eyeComfort
-                  ? "bg-amber-500/15 border-amber-500 text-amber-500"
+                  ? "bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-400"
                   : "bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border-slate-200 dark:border-[#31275E] text-slate-600 dark:text-slate-300"
               }`}
-              aria-label="Toggle Eye Comfort"
+              aria-label={settings.eyeComfort ? "Eye Comfort बंद करें" : "Eye Comfort चालू करें"}
               title={settings.eyeComfort ? "Eye Comfort On" : "Eye Comfort Off"}
             >
               <Eye className="w-4 h-4" />
@@ -277,9 +292,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   onUpdateSettings({ darkMode: false, amoledBlack: false });
                 }
               }}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="Toggle Theme"
-              title="Toggle Theme"
+              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+              aria-label="थीम बदलें (Light / Dark / AMOLED)"
+              title="थीम बदलें"
             >
               {!settings.darkMode ? (
                 <Moon className="w-4 h-4 text-[#7045D8]" />
@@ -289,35 +304,24 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 <Sun className="w-4 h-4 text-amber-400" />
               )}
             </button>
-
-            {/* Quick Practice Settings */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setShowSettingsModal(true);
-              }}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="Practice Settings"
-              title="Practice Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
           </div>
         </div>
       </header>
 
       {/* ─────────────────────────────────────────────────────────────
-          2. MAIN CONTENT CONTAINER (MINIMALIST & CLEAN)
+          2. MAIN CONTENT CONTAINER (PRIORITIZED ARCHITECTURE)
       ───────────────────────────────────────────────────────────── */}
       <main className="px-4 sm:px-6 pt-4 space-y-5 max-w-2xl mx-auto w-full">
-        {/* HERO ASPIRANT IDENTITY CARD */}
-        <section className="bg-white dark:bg-[#1B1536] p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs relative overflow-hidden">
-          <div className="flex items-start gap-3">
+        {/* 1. HERO ASPIRANT IDENTITY & STATS CARD */}
+        <section
+          aria-label="Aspirant Profile Summary"
+          className="bg-white dark:bg-[#1B1536] p-4 rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs relative overflow-hidden"
+        >
+          <div className="flex items-start gap-3.5">
             {/* Avatar with Disha Royal Ring */}
             <div className="relative shrink-0">
-              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl p-0.5 bg-gradient-to-tr from-[#7045D8] via-[#5B32BF] to-[#A78BFA] shadow-xs">
-                <div className="w-full h-full rounded-[10px] overflow-hidden bg-slate-100 dark:bg-[#130E26] flex items-center justify-center">
+              <div className="w-14 h-14 rounded-2xl p-0.5 bg-gradient-to-tr from-[#7045D8] via-[#5B32BF] to-[#A78BFA] shadow-xs">
+                <div className="w-full h-full rounded-[14px] overflow-hidden bg-slate-100 dark:bg-[#130E26] flex items-center justify-center">
                   <UserAvatar
                     name={userName}
                     photoURL={activeProfile?.photoURL}
@@ -333,34 +337,50 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                     return;
                   }
                   triggerHaptic("light");
-                  setShowSettingsModal(true);
+                  setShowEditProfileModal(true);
                 }}
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
-                aria-label="Edit Profile & Settings"
+                className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
+                aria-label="प्रोफ़ाइल संपादित करें"
               >
-                <Edit2 size={11} />
+                <Edit2 size={12} />
               </button>
             </div>
 
             {/* Profile Info */}
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-50 tracking-tight truncate leading-tight">
-                  {userName}
-                </h2>
-                {isAdmin ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider border border-[#7045D8]/20">
-                    <Crown size={9} className="text-amber-500" />
-                    Admin
-                  </span>
-                ) : !isAuthenticated ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase tracking-wider border border-amber-500/20">
-                    Guest
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider border border-[#7045D8]/20">
-                    Aspirant
-                  </span>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <h2 className="text-base font-black text-slate-900 dark:text-slate-50 tracking-tight truncate leading-tight">
+                    {userName}
+                  </h2>
+                  {isAdmin ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider border border-[#7045D8]/20">
+                      <Crown size={9} className="text-amber-500" />
+                      Admin
+                    </span>
+                  ) : !isAuthenticated ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase tracking-wider border border-amber-500/20">
+                      Guest
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider border border-[#7045D8]/20">
+                      Aspirant
+                    </span>
+                  )}
+                </div>
+
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("light");
+                      setShowEditProfileModal(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#241D48] hover:bg-[#7045D8]/10 text-slate-700 dark:text-slate-200 hover:text-[#7045D8] text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Edit2 size={11} />
+                    <span>Edit</span>
+                  </button>
                 )}
               </div>
 
@@ -373,25 +393,53 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               )}
 
               {/* Target Exam Chip */}
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E] text-[11px] font-semibold text-[#7045D8] dark:text-[#A78BFA] max-w-full">
-                <Target size={11} className="text-[#7045D8] shrink-0" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E] text-[11px] font-semibold text-[#7045D8] dark:text-[#A78BFA] max-w-full">
+                <Target size={12} className="text-[#7045D8] shrink-0" />
                 <span className="truncate">{activeProfile?.targetExam || "RPSC RAS Pre"}</span>
               </div>
             </div>
           </div>
 
-          {/* Level & XP Mini Bar */}
-          <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-[#31275E]/60">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+          {/* 3-Pill Study Stats Summary Strip */}
+          <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-[#31275E]/60 grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/60 dark:border-[#31275E]/70 px-2.5 py-2 text-center">
+              <div className="text-sm font-black text-slate-900 dark:text-slate-50 tabular-nums">
+                {attemptedCount}
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                हल प्रश्न
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/60 dark:border-[#31275E]/70 px-2.5 py-2 text-center">
+              <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {accuracyPercent}%
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                सटीकता
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/60 dark:border-[#31275E]/70 px-2.5 py-2 text-center">
+              <div className="text-sm font-black text-[#7045D8] dark:text-[#A78BFA] tabular-nums">
+                {dailyGoal} Qs
+              </div>
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                दैनिक लक्ष्य
+              </div>
+            </div>
+          </div>
+
+          {/* Level & XP Progress Bar */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-[#31275E]/60">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
               <span className="flex items-center gap-1.5">
-                <Zap size={12} className="text-amber-500" />
+                <Zap size={13} className="text-amber-500" />
                 Level {currentLevel} Aspirant
               </span>
-              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                {remainingForNextLevel} Qs to Level {currentLevel + 1}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                अगले स्तर तक {remainingForNextLevel} प्रश्न
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#130E26] overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#130E26] overflow-hidden">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#7045D8] to-[#A78BFA] transition-all duration-500"
                 style={{ width: `${levelProgressPercent}%` }}
@@ -401,9 +449,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
           {/* Guest Mode Sign-In Banner */}
           {!isAuthenticated && (
-            <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-[#31275E]/60 flex items-center justify-between gap-3">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sign in to sync your bookmarks, streaks &amp; live ranks.
+            <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#31275E]/60 flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                अपनी प्रोग्रेस, बुकमार्क और लाइव रैंक सुरक्षित रखने के लिए साइन इन करें।
               </p>
               <button
                 type="button"
@@ -411,33 +459,41 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   triggerHaptic("medium");
                   onOpenLogin?.();
                 }}
-                className="px-3.5 py-1.5 bg-[#7045D8] hover:bg-[#5B32BF] text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-3.5 py-2 min-h-[40px] bg-[#7045D8] hover:bg-[#5B32BF] text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
               >
-                <LogIn size={13} />
+                <LogIn size={14} />
                 <span>Sign In</span>
               </button>
             </div>
           )}
         </section>
 
-        {/* VIP PASS ENTRY (only when the admin has switched monetization ON) */}
-        {vipEnabled && isAuthenticated && (
+        {/* 2. VIP PASS MEMBERSHIP CARD (Visible for BOTH Logged-in & Guest when enabled) */}
+        {vipEnabled && (
           <section
-            className={`relative overflow-hidden p-3.5 rounded-2xl border shadow-xs flex items-center justify-between gap-3 ${
+            aria-label="VIP Pass Status"
+            className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex items-center justify-between gap-3 ${
               isVipActive
-                ? "bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-300/40 text-white"
-                : "bg-gradient-to-r from-amber-500 via-orange-500 to-[#7045D8] border-amber-300/40 text-white"
+                ? "bg-gradient-to-r from-emerald-700 to-teal-700 border-emerald-400/40 text-white"
+                : "bg-gradient-to-r from-[#4C1D95] via-[#6D28D9] to-[#7045D8] border-[#A78BFA]/40 text-white"
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <Crown size={18} className="text-amber-200" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <Crown size={19} className="text-amber-300" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
-                  {isVipActive ? "VIP Active" : "VIP Pass"}
-                  {isVipActive && <CheckCircle2 size={14} className="text-emerald-100" />}
+                <h3 className="text-sm font-black tracking-tight text-white flex items-center gap-1.5">
+                  {isVipActive ? "VIP पास सक्रिय है" : "Disha VIP पास अनलॉक करें"}
+                  {isVipActive && <CheckCircle2 size={14} className="text-emerald-200 shrink-0" />}
                 </h3>
+                <p className="text-[11px] font-medium text-white/90 truncate mt-0.5">
+                  {isVipActive
+                    ? vipValidTill
+                      ? `मान्य तिथि: ${vipValidTill}`
+                      : "सभी प्रीमियम फीचर्स व एड-फ़्री अनुभव सक्रिय"
+                    : "असीमित PYQ, AI ट्यूटर और 100% विज्ञापन-मुक्त"}
+                </p>
               </div>
             </div>
             <button
@@ -446,23 +502,26 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("medium");
                 onOpenPremium?.();
               }}
-              className="px-3 py-1.5 bg-white text-[#7045D8] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
+              className="px-3.5 py-2 min-h-[40px] bg-white text-[#4C1D95] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
             >
-              <span>{isVipActive ? "Details" : "Upgrade"}</span>
-              <ChevronRight size={13} />
+              <span>{isVipActive ? "विवरण" : "अपग्रेड"}</span>
+              <ChevronRight size={14} />
             </button>
           </section>
         )}
 
-        {/* ADMIN PORTAL QUICK ACCESS (IF ADMIN) */}
+        {/* 3. ADMIN PORTAL QUICK ACCESS (IF ADMIN) */}
         {isAdmin && (
-          <section className="bg-gradient-to-r from-[#7045D8] to-[#5B32BF] text-white p-3.5 rounded-2xl border border-[#A78BFA]/30 shadow-xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                <Crown size={18} className="text-amber-400" />
+          <section className="bg-gradient-to-r from-[#1E1B4B] to-[#312E81] text-white p-4 rounded-2xl border border-indigo-400/30 shadow-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                <Shield size={18} className="text-amber-400" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold tracking-tight text-white">Administrator</h3>
+                <h3 className="text-sm font-black tracking-tight text-white">Administrator Portal</h3>
+                <p className="text-[11px] text-indigo-200 truncate">
+                  डैशबोर्ड, PYQ प्रबंधन व मॉनेटाइज़ेशन कंट्रोल
+                </p>
               </div>
             </div>
             <button
@@ -471,40 +530,134 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("medium");
                 onNavigateTab?.("admin");
               }}
-              className="px-3 py-1.5 bg-white text-[#7045D8] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
+              className="px-3.5 py-2 min-h-[40px] bg-white text-[#1E1B4B] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
             >
               <span>Admin Panel</span>
-              <ChevronRight size={13} />
+              <ChevronRight size={14} />
             </button>
           </section>
         )}
 
         {/* ─────────────────────────────────────────────────────────────
-            3. GROUPED MINIMAL ACTION LISTS
+            4. GROUP 1: STUDY & APP PREFERENCES (Highest Daily Utility)
         ───────────────────────────────────────────────────────────── */}
-
-        {/* Group A: Community & Support */}
         <section className="space-y-1.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            Community
+            पढ़ाई और ऐप सेटिंग्स
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
-            {/* Rate on Google Play (ASO Trigger) */}
+            {/* Edit Profile Row */}
+            <button
+              type="button"
+              onClick={() => {
+                if (!isAuthenticated) {
+                  onOpenLogin?.();
+                  return;
+                }
+                triggerHaptic("light");
+                setShowEditProfileModal(true);
+              }}
+              className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                  <User size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    प्रोफ़ाइल संपादित करें
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    नाम, लक्ष्य परीक्षा और दैनिक प्रश्न लक्ष्य बदलें
+                  </span>
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
+            </button>
+
+            {/* Practice & App Settings Row */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                setShowSettingsModal(true);
+              }}
+              className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <Settings size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    प्रैक्टिस और डिस्प्ले सेटिंग्स
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    फ़ॉन्ट साइज़, हैप्टिक्स, साउंड और टेस्ट प्राथमिकताएँ
+                  </span>
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
+            </button>
+
+            {/* Admin-only AI API Settings Row */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("light");
+                  setShowApiSettingsModal(true);
+                }}
+                className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <Sparkles size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                      AI ट्यूटर API सेटिंग्स
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                      मॉडल और कस्टम Gemini API कुंजी प्रबंधन
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* ─────────────────────────────────────────────────────────────
+            5. GROUP 2: COMMUNITY & FEEDBACK
+        ───────────────────────────────────────────────────────────── */}
+        <section className="space-y-1.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+            कम्युनिटी और शेयरिंग
+          </h3>
+          <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
+            {/* Rate on Google Play */}
             <button
               type="button"
               onClick={() => {
                 triggerHaptic("light");
                 setShowReviewModal(true);
               }}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                  <Star size={17} className="fill-amber-500" />
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                  <Star size={18} className="fill-amber-500" />
                 </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                  Rate App
-                </span>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    ऐप को रेट करें
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    Google Play पर 5-स्टार समीक्षा दें
+                  </span>
+                </div>
               </div>
               <ChevronRight size={16} className="text-amber-400 group-hover:text-amber-500 transition-colors shrink-0" />
             </button>
@@ -513,15 +666,20 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <button
               type="button"
               onClick={handleShareInvite}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
-                  <Share2 size={17} />
+                <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                  <Share2 size={18} />
                 </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                  Share App
-                </span>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    दोस्तों के साथ शेयर करें
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    अन्य राजस्थान परीक्षार्थियों को आमंत्रित करें
+                  </span>
+                </div>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
             </button>
@@ -533,25 +691,34 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 window.open("https://t.me/disha2020_official", "_blank", "noopener,noreferrer");
               }}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                  <Send size={17} />
+                <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                  <Send size={18} />
                 </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                  Telegram Channel
-                </span>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    Telegram चैनल से जुड़ें
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    दैनिक PYQ अपडेट्स और परीक्षा सूचनाएँ
+                  </span>
+                </div>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
             </button>
           </div>
         </section>
 
-        {/* Group C: Transparency & Legal Button with Sub-Buttons */}
+        {/* ─────────────────────────────────────────────────────────────
+            6. GROUP 3: LEGAL & TRANSPARENCY (With Section Header)
+        ───────────────────────────────────────────────────────────── */}
         <section className="space-y-1.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+            कानूनी जानकारी और सहायता
+          </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden transition-all duration-200">
-            {/* Main Transparency & Legal Button */}
             <button
               type="button"
               onClick={() => {
@@ -559,15 +726,20 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 setIsLegalExpanded((prev) => !prev);
               }}
               aria-expanded={isLegalExpanded}
-              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                   <ShieldCheck size={18} />
                 </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                  Legal &amp; Support
-                </span>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    नियम, गोपनीयता व सहायता (Legal &amp; Support)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    Privacy Policy, Terms, Disclaimer व संपर्क
+                  </span>
+                </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 text-slate-400 group-hover:text-[#7045D8] transition-colors ml-2">
                 <ChevronDown
@@ -579,7 +751,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </div>
             </button>
 
-            {/* Sub-buttons Accordion */}
             <AnimatePresence>
               {isLegalExpanded && (
                 <motion.div
@@ -589,7 +760,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   transition={{ duration: 0.2, ease: "easeInOut" }}
                   className="overflow-hidden border-t border-slate-100 dark:border-[#31275E]/60 bg-slate-50/50 dark:bg-[#150F2E]/60 divide-y divide-slate-100 dark:divide-[#31275E]/40"
                 >
-                  {/* Sub-button 1: About Us */}
                   <button
                     type="button"
                     onClick={() => {
@@ -603,13 +773,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Info size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        About Us
+                        हमारे बारे में (About Us)
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
                   </button>
 
-                  {/* Sub-button 2: Privacy Policy */}
                   <button
                     type="button"
                     onClick={() => {
@@ -623,13 +792,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Shield size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        Privacy Policy
+                        गोपनीयता नीति (Privacy Policy)
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0" />
                   </button>
 
-                  {/* Sub-button 3: Terms of Service */}
                   <button
                     type="button"
                     onClick={() => {
@@ -643,13 +811,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <FileText size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        Terms of Service
+                        सेवा की शर्तें (Terms of Service)
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" />
                   </button>
 
-                  {/* Sub-button 4: Government Disclaimer */}
                   <button
                     type="button"
                     onClick={() => {
@@ -663,13 +830,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <AlertCircle size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        Disclaimer
+                        सरकारी अस्वीकरण (Disclaimer)
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-amber-500 transition-colors shrink-0" />
                   </button>
 
-                  {/* Sub-button 5: Help & Contact Desk */}
                   <button
                     type="button"
                     onClick={() => {
@@ -683,7 +849,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Mail size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        Contact &amp; Help
+                        संपर्क और सहायता (Contact &amp; Help)
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
@@ -694,13 +860,40 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
         </section>
 
-        {/* Group D: Storage & Account Zone */}
-        <section className="space-y-1.5">
+        {/* ─────────────────────────────────────────────────────────────
+            7. GROUP 4: ACCOUNT & DATA (Safe Controls Separated from Danger Zone)
+        ───────────────────────────────────────────────────────────── */}
+        <section className="space-y-2.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            Account &amp; Data
+            खाता और डेटा प्रबंधन
           </h3>
+
+          {/* Safe Account Actions */}
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
-            {/* Logout */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                setShowCacheResetConfirm(true);
+              }}
+              className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <RefreshCw size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                    ऑफ़लाइन कैश साफ़ करें (Clear Cache)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    सर्वर से नए प्रश्न और डेटा रीफ़्रेश करें
+                  </span>
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
+            </button>
+
             {isAuthenticated && (
               <button
                 type="button"
@@ -708,122 +901,110 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   triggerHaptic("light");
                   onLogout?.();
                 }}
-                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+                className="w-full min-h-[54px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
-                    <LogOut size={17} />
+                  <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                    <LogOut size={18} />
                   </div>
-                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                    Sign Out
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
+                      साइन आउट करें (Sign Out)
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                      आपका क्लाउड डेटा सुरक्षित रहेगा
+                    </span>
+                  </div>
                 </div>
                 <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
               </button>
             )}
+          </div>
 
-            {/* Collapsible Data & Account Controls */}
-            <div>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("light");
-                  setIsDataControlsExpanded((prev) => !prev);
-                }}
-                aria-expanded={isDataControlsExpanded}
-                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                    <Settings size={17} />
-                  </div>
-                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
-                    Data &amp; Account Controls
+          {/* Collapsible Danger Zone */}
+          <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-rose-200/80 dark:border-rose-900/40 shadow-xs overflow-hidden transition-all duration-200">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                setIsDataControlsExpanded((prev) => !prev);
+              }}
+              aria-expanded={isDataControlsExpanded}
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertCircle size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-rose-700 dark:text-rose-400 block truncate">
+                    डेटा रीसेट व खाता हटाने के विकल्प (Danger Zone)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                    सावधानी: ये क्रियाएँ स्थायी (Irreversible) हैं
                   </span>
                 </div>
-                <ChevronDown
-                  size={18}
-                  className={`text-slate-400 group-hover:text-[#7045D8] transition-transform duration-200 shrink-0 ${
-                    isDataControlsExpanded ? "rotate-180 text-[#7045D8]" : ""
-                  }`}
-                />
-              </button>
+              </div>
+              <ChevronDown
+                size={18}
+                className={`text-rose-400 transition-transform duration-200 shrink-0 ${
+                  isDataControlsExpanded ? "rotate-180 text-rose-600" : ""
+                }`}
+              />
+            </button>
 
-              <AnimatePresence>
-                {isDataControlsExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
-                    className="overflow-hidden border-t border-slate-100 dark:border-[#31275E]/60 bg-slate-50/50 dark:bg-[#150F2E]/60 divide-y divide-slate-100 dark:divide-[#31275E]/40"
+            <AnimatePresence>
+              {isDataControlsExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2, ease: "easeInOut" }}
+                  className="overflow-hidden border-t border-rose-100 dark:border-rose-900/40 bg-rose-50/20 dark:bg-[#150F2E]/60 divide-y divide-rose-100 dark:divide-rose-900/30"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("light");
+                      setShowResetConfirm(true);
+                    }}
+                    className="w-full min-h-[50px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/60 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
                   >
-                    {/* Sub-button 1: Clear Cache */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic("light");
-                        setShowCacheResetConfirm(true);
-                      }}
-                      className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-slate-200/80 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                          <RefreshCw size={15} />
-                        </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                          Clear Cache
-                        </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <RotateCcw size={15} />
                       </div>
-                      <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
-                    </button>
+                      <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400 truncate">
+                        प्रोग्रेस रीसेट करें (Reset Progress)
+                      </span>
+                    </div>
+                    <ChevronRight size={15} className="text-rose-400/80 shrink-0" />
+                  </button>
 
-                    {/* Sub-button 2: Reset Progress */}
+                  {isAuthenticated && (
                     <button
                       type="button"
                       onClick={() => {
-                        triggerHaptic("light");
-                        setShowResetConfirm(true);
+                        triggerHaptic("medium");
+                        setShowDeleteAccountModal(true);
+                        setDeleteConfirmText("");
                       }}
-                      className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
+                      className="w-full min-h-[50px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/60 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                          <RotateCcw size={15} />
+                          <Trash2 size={15} />
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
-                          Reset Progress
+                        <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400 truncate">
+                          खाता स्थायी रूप से हटाएं (Delete Account)
                         </span>
                       </div>
-                      <ChevronRight size={15} className="text-rose-400/80 shrink-0" />
+                      <ChevronRight size={15} className="text-rose-400 shrink-0" />
                     </button>
-
-                    {/* Sub-button 3: Delete Account (Mandatory Google Play Policy) */}
-                    {isAuthenticated && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic("medium");
-                          setShowDeleteAccountModal(true);
-                          setDeleteConfirmText("");
-                        }}
-                        className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-rose-50/50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                            <Trash2 size={15} />
-                          </div>
-                          <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
-                            Delete Account
-                          </span>
-                        </div>
-                        <ChevronRight size={15} className="text-rose-400 shrink-0" />
-                      </button>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </section>
 

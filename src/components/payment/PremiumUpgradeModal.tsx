@@ -364,7 +364,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     // Pre-warm Cashfree JS SDK and payment order session in the background
     // immediately so checkout opens with 0ms delay when the student taps unlock!
     prewarmCashfreeSdk();
-    if (defaultSelectedId && currentUser?.id) {
+    if (defaultSelectedId && currentUser?.id && !isAlreadyActiveAndLocked) {
       prewarmPaymentSession(defaultSelectedId, {
         id: currentUser.id,
         email: currentUser.email,
@@ -373,11 +373,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       });
     }
     fetchPaymentGatewayConfigFromCloud().then(setGateway).catch(() => {});
-  }, [isOpen, defaultSelectedId, premium.isPremium, currentUser]);
+  }, [isOpen, defaultSelectedId, premium.isPremium, isAlreadyActiveAndLocked, currentUser]);
 
   // Pre-warm newly selected plan when user switches tabs (1 Week / 1 Month / 12 Months)
   useEffect(() => {
-    if (isOpen && selectedPlanId && currentUser?.id) {
+    if (isOpen && selectedPlanId && currentUser?.id && !isAlreadyActiveAndLocked) {
       prewarmPaymentSession(selectedPlanId, {
         id: currentUser.id,
         email: currentUser.email,
@@ -385,7 +385,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
         phone: (currentUser as any).phone,
       });
     }
-  }, [isOpen, selectedPlanId, currentUser]);
+  }, [isOpen, selectedPlanId, isAlreadyActiveAndLocked, currentUser]);
 
   if (!isOpen) return null;
 
@@ -414,12 +414,12 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
     // Check if order session was pre-warmed in background
     const isPrewarmed = !!getCachedPrewarmedSession(selectedPlan.id);
-    if (!isPrewarmed) {
+    if (!isPrewarmed && Capacitor.isNativePlatform()) {
       setIsOpeningGateway(true);
     }
 
     // Guaranteed timeout to ensure loading curtain never traps the user screen
-    const curtainTimer = window.setTimeout(() => setIsOpeningGateway(false), 2000);
+    const curtainTimer = window.setTimeout(() => setIsOpeningGateway(false), 1000);
 
     try {
       const res = await initiateCashfreePayment(
@@ -470,6 +470,11 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
         } else {
           setStatus("idle");
         }
+        return;
+      }
+
+      if (res.isPremium) {
+        handleActivationSuccess();
         return;
       }
 

@@ -1091,19 +1091,21 @@ function AppContent({
             const deepLinkParams: string[] = [];
             if (returnedOrderId) deepLinkParams.push(`order_id=${encodeURIComponent(returnedOrderId)}`);
             if (returnedSubscriptionId) deepLinkParams.push(`subscription_id=${encodeURIComponent(returnedSubscriptionId)}`);
-            // If user paid in Chrome Custom Tabs or mobile browser, return to app via deep link
-            if (window.location.hostname !== "localhost" && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+            const isFromNativeApp = urlParams.get("platform") === "app";
+            // Only redirect back to native app if the checkout was initiated from the native app
+            if (isFromNativeApp && window.location.hostname !== "localhost" && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
               setTimeout(() => {
                 try {
-                  window.location.href = `disha2020://auth-callback?${deepLinkParams.join("&")}`;
+                  window.location.href = `disha2020://payment-callback?${deepLinkParams.join("&")}`;
                 } catch (_) {}
-              }, 1500);
+              }, 1200);
             } else {
               // Clean payment params from browser URL without reloading
               const cleanUrl = new URL(window.location.href);
               cleanUrl.searchParams.delete("order_id");
               cleanUrl.searchParams.delete("subscription_id");
               cleanUrl.searchParams.delete("autopay");
+              cleanUrl.searchParams.delete("platform");
               window.history.replaceState({}, document.title, cleanUrl.pathname + (cleanUrl.search ? cleanUrl.search : ""));
             }
           }
