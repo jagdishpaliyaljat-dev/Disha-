@@ -36,6 +36,11 @@ import {
   getRecommendedPlan,
 } from "../../services/payment/premiumConfigService";
 import {
+  fetchSubscriptionPlans,
+  getLocalSubscriptionPlans,
+} from "../../services/payment/planManagementService";
+import type { SubscriptionPlan } from "../../types/planManagement";
+import {
   initiateCashfreePayment,
   openCashfreeCheckoutUrl,
   verifyCashfreeOrder,
@@ -88,6 +93,35 @@ const WHAT_IS_INCLUDED = [
   "Unlimited PDF question papers export & offline save",
 ];
 
+function normalizePaidPlans(raw: Array<AdminPremiumPlan | SubscriptionPlan | any>): AdminPremiumPlan[] {
+  return (raw || [])
+    .filter(
+      (p) =>
+        p &&
+        p.enabled !== false &&
+        p.isActive !== false &&
+        !p.isArchived &&
+        p.type !== "free" &&
+        p.id !== "free" &&
+        Number(p.amount) > 0
+    )
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      hindiName: p.hindiName || p.name,
+      amount: Number(p.amount),
+      originalAmount: p.originalAmount !== undefined ? Number(p.originalAmount) : undefined,
+      durationDays: Number(p.durationDays ?? 30),
+      isAutoPay: Boolean(p.isAutoPay ?? p.isAutopay),
+      isPopular: Boolean(p.isPopular),
+      enabled: p.isActive !== undefined ? Boolean(p.isActive) && !p.isArchived : p.enabled !== false,
+      tag: p.tag,
+      benefits: Array.isArray(p.benefits) ? p.benefits : [],
+      displayOrder: Number(p.displayOrder ?? 0),
+    }))
+    .sort((a: any, b: any) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+}
+
 export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   isOpen,
   onClose,
@@ -96,47 +130,48 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   onSuccess,
   onOpenLogin,
 }) => {
-  // Dynamic live plans from admin panel / Supabase Cloud
+  // Dynamic live plans from Admin Panel (subscription_plans table) / Supabase Cloud
   const [plans, setPlans] = useState<AdminPremiumPlan[]>(() => {
-    const local = getLocalPremiumPlans().filter((p) => p.enabled !== false && Number(p.amount) > 0);
-    return local.length > 0 ? local : DEFAULT_PREMIUM_PLANS;
+    const v2Local = normalizePaidPlans(getLocalSubscriptionPlans());
+    if (v2Local.length > 0) return v2Local;
+    const legacyLocal = normalizePaidPlans(getLocalPremiumPlans());
+    return legacyLocal.length > 0 ? legacyLocal : DEFAULT_PREMIUM_PLANS;
   });
 
-  // Re-fetch cloud plans whenever modal opens
+  // Re-fetch live Admin Panel plans from Supabase whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
-    fetchPremiumConfigFromCloud().then((res) => {
-      if (res?.plans && res.plans.length > 0) {
-        const filtered = res.plans.filter((p) => p.enabled !== false && Number(p.amount) > 0);
+    fetchSubscriptionPlans()
+      .then((livePlans) => {
+        const filtered = normalizePaidPlans(livePlans);
         if (filtered.length > 0) setPlans(filtered);
-      }
-    }).catch(() => {});
+      })
+      .catch(() => {});
+    fetchPremiumConfigFromCloud().catch(() => {});
   }, [isOpen]);
 
-  // Listen to Realtime updates dispatched when Admin saves changes
+  // Listen to Realtime updates dispatched when Admin modifies plans
   useEffect(() => {
     const handler = (e: any) => {
       const incoming = e.detail?.plans || (Array.isArray(e.detail) ? e.detail : null);
       if (Array.isArray(incoming)) {
-        const filtered = incoming.filter((p: any) => p.enabled !== false && p.isActive !== false && !p.isArchived && Number(p.amount) > 0);
+        const filtered = normalizePaidPlans(incoming);
         if (filtered.length > 0) setPlans(filtered);
       }
     };
-    window.addEventListener("disha_premium_config_updated", handler);
     window.addEventListener("disha_plans_updated", handler);
+    window.addEventListener("disha_premium_config_updated", handler);
     return () => {
-      window.removeEventListener("disha_premium_config_updated", handler);
       window.removeEventListener("disha_plans_updated", handler);
+      window.removeEventListener("disha_premium_config_updated", handler);
     };
   }, []);
 
   // Present all active configured plans dynamically
   const displayPlans = useMemo(() => {
-    const active = plans.filter((p) => p.enabled !== false && (p as any).isActive !== false && !(p as any).isArchived && Number(p.amount) > 0);
+    const active = normalizePaidPlans(plans);
     if (active.length > 0) return active;
-    return DEFAULT_PREMIUM_PLANS.filter((p) =>
-      ["monthly", "yearly", "lifetime"].includes(p.id)
-    );
+    return DEFAULT_PREMIUM_PLANS.filter((p) => p.enabled !== false && Number(p.amount) > 0);
   }, [plans]);
 
   // Default selection: Yearly (recommended / best value) or first available
@@ -824,10 +859,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     plan.isPopular ||
                     /बेस्ट|बेस्ट वैल्यू|best\s*value/i.test(plan.tag || "");
 
-                  let displayTitle = plan.hindiName || plan.name;
-                  if (isTrial) displayTitle = "7 दिन स्पेशल ट्रायल";
-                  else if (plan.id === "monthly") displayTitle = "1 माह पास";
-                  else if (isYearly) displayTitle = "12 माह वार्षिक पास";
+                  const displayTitle = plan.hindiName || plan.name;
 
                   const subtitle = formatPlanSubtitle(plan);
                   const strikePrice =

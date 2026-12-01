@@ -73,7 +73,7 @@ import {
   syncEntitlementSnapshotFromServer,
   isAdFreeEntitled,
 } from './services/payment/featureAccessService';
-import { fetchFreePlanConfig } from './services/payment/planManagementService';
+import { fetchFreePlanConfig, fetchSubscriptionPlans } from './services/payment/planManagementService';
 import { loadUserProfile, saveUserProfile, isUserAdmin, isProfileAuthenticated } from './utils/userProfileStorage';
 import { createGuestUserProfile } from './utils/guestManager';
 import { setSentryUser, clearSentryUser } from './utils/sentryInit';
@@ -535,6 +535,7 @@ export default function App() {
       try {
         await Promise.all([
           fetchFreePlanConfig().catch(() => {}),
+          fetchSubscriptionPlans().catch(() => {}),
           fetchFeatureRulesFromCloud().catch(() => {}),
           syncEntitlementSnapshotFromServer().catch(() => {}),
           fetchPremiumConfigFromCloud().catch(() => {}),
@@ -578,6 +579,14 @@ export default function App() {
               { event: "*", schema: "public", table: "free_plan_versions" },
               () => {
                 fetchFreePlanConfig().catch(() => {});
+                syncEntitlementSnapshotFromServer().catch(() => {});
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "subscription_plans" },
+              () => {
+                fetchSubscriptionPlans().catch(() => {});
                 syncEntitlementSnapshotFromServer().catch(() => {});
               }
             )
