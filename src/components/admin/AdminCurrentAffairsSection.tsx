@@ -176,7 +176,7 @@ export const AdminCurrentAffairsSection: React.FC<AdminCurrentAffairsSectionProp
     e.preventDefault();
     if (!selectedTopicId || !subTitle.trim()) return;
     if (subPdfUrl.trim() && !toGoogleDrivePreviewUrl(subPdfUrl)) {
-      showAppToast("Please enter a valid Google Drive file link or ID.", "warning");
+      showAppToast("Please enter a valid Google Drive file link or ID.", "error");
       return;
     }
     try {

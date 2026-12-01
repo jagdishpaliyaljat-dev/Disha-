@@ -77,12 +77,14 @@ export function toGoogleDrivePreviewUrl(rawUrl: string): string | null {
 }
 
 export function mapCAMcqsToSessionQuestions(mcqs: CAMcq[], subTopicTitle: string): Question[] {
+  const optionOrder = ["A", "B", "C", "D"] as const;
   return mcqs.map((m, idx) => ({
     id: `ca_${m.id}`,
     chapterId: m.subtopic_id,
     topicId: m.subtopic_id,
     number: idx + 1,
     question: m.question,
+    text: m.question,
     options: [
       { id: "A", text: m.option_a },
       { id: "B", text: m.option_b },
@@ -90,6 +92,7 @@ export function mapCAMcqsToSessionQuestions(mcqs: CAMcq[], subTopicTitle: string
       { id: "D", text: m.option_d },
     ],
     correctAnswer: m.correct_option,
+    correctIndex: Math.max(0, optionOrder.indexOf(m.correct_option)),
     explanation: m.explanation || "",
     examSource: m.exam_tag || subTopicTitle || "Current Affairs",
   }));
