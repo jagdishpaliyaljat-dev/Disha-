@@ -299,6 +299,7 @@ export async function syncEntitlementSnapshotFromServer(): Promise<{
   synced: boolean;
   configVersion?: number;
   isPremium?: boolean;
+  planId?: string | null;
 }> {
   if (isTestEnvironment() || !isSupabaseConfigured()) {
     return { synced: false };
@@ -308,6 +309,29 @@ export async function syncEntitlementSnapshotFromServer(): Promise<{
     if (error || !data) return { synced: false };
 
     const snap = data as any;
+    if (snap.authenticated) {
+      try {
+        const currentProfile = loadUserProfile();
+        if (currentProfile && currentProfile.id) {
+          const nextIsPremium = Boolean(snap.is_premium);
+          const nextPlanId = snap.plan_id ?? undefined;
+          const nextUntil = snap.premium_until ?? undefined;
+          if (
+            Boolean(currentProfile.isPremium) !== nextIsPremium ||
+            currentProfile.premiumPlan !== nextPlanId ||
+            currentProfile.premiumUntil !== nextUntil
+          ) {
+            const { saveUserProfile } = await import("../../utils/userProfileStorage");
+            saveUserProfile({
+              ...currentProfile,
+              isPremium: nextIsPremium,
+              premiumPlan: nextPlanId,
+              premiumUntil: nextUntil,
+            });
+          }
+        }
+      } catch {}
+    }
     if (snap.free_plan_config && typeof snap.free_plan_config === "object") {
       const cfg: FreePlanConfig = {
         ...DEFAULT_FREE_PLAN_CONFIG,
@@ -340,6 +364,7 @@ export async function syncEntitlementSnapshotFromServer(): Promise<{
       synced: true,
       configVersion: Number(snap.config_version || 1),
       isPremium: Boolean(snap.is_premium),
+      planId: snap.plan_id ?? null,
     };
   } catch {
     return { synced: false };

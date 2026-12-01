@@ -1470,14 +1470,16 @@ export async function assignStudentPlan(
 export async function extendStudentPlan(
   userId: string,
   additionalDays: number,
-  notes: string = "Admin manual extension"
+  notes: string = "Admin manual extension",
+  adminEmail: string = "admin"
 ): Promise<{ success: boolean; error?: string }> {
   if (!isSupabaseConfigured()) return { success: true };
   try {
-    const { error } = await supabase.rpc("admin_extend_user_subscription", {
-      p_target_user_id: userId,
-      p_additional_days: additionalDays,
-      p_notes: notes,
+    const { error } = await supabase.rpc("extend_user_subscription", {
+      p_user_id: userId,
+      p_days: additionalDays,
+      p_reason: notes,
+      p_admin_email: adminEmail,
     });
     if (error) return { success: false, error: error.message };
     return { success: true };
@@ -1506,16 +1508,24 @@ export async function revokeStudentPlan(
 export async function refundStudentPlan(
   userId: string,
   orderId: string,
-  notes: string = "Admin refund processed"
+  notes: string = "Admin refund processed",
+  adminEmail: string = "admin"
 ): Promise<{ success: boolean; error?: string }> {
   if (!isSupabaseConfigured()) return { success: true };
   try {
-    const { error } = await supabase.rpc("admin_refund_user_subscription", {
-      p_target_user_id: userId,
-      p_order_id: orderId,
-      p_notes: notes,
+    const { error } = await supabase.rpc("cancel_user_subscription", {
+      p_user_id: userId,
+      p_reason: orderId ? `${notes} (Order: ${orderId})` : notes,
+      p_admin_email: adminEmail,
     });
     if (error) return { success: false, error: error.message };
+    if (orderId) {
+      await supabase
+        .from("orders")
+        .update({ status: "REFUNDED", updated_at: new Date().toISOString() })
+        .eq("order_id", orderId)
+        .eq("user_id", userId);
+    }
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to process refund" };
