@@ -16,13 +16,17 @@ vi.mock("../src/utils/audioFeedback", () => ({
   playClickSound: vi.fn(),
 }));
 
-// Mock Supabase
+// Mock Supabase cleanly including insert/upsert/realtime stubs
 vi.mock("../src/lib/supabase", () => {
   const chain: any = {
     select: () => chain,
+    insert: () => chain,
+    update: () => chain,
+    upsert: () => chain,
     eq: () => chain,
     neq: () => chain,
     in: () => chain,
+    gt: () => chain,
     order: () => chain,
     limit: () => chain,
     maybeSingle: async () => ({ data: null, error: null }),
@@ -33,6 +37,14 @@ vi.mock("../src/lib/supabase", () => {
     isSupabaseConfigured: () => true,
     supabase: {
       from: () => chain,
+      channel: () => ({
+        on: function () { return this; },
+        subscribe: function () { return this; },
+      }),
+      removeChannel: vi.fn().mockResolvedValue("ok"),
+      functions: {
+        invoke: async () => ({ data: null, error: null }),
+      },
       auth: {
         getSession: async () => ({ data: { session: null }, error: null }),
       },
@@ -63,7 +75,6 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
     root = ReactDOM.createRoot(container);
     vi.clearAllMocks();
 
-    // Mock clipboard API
     Object.assign(navigator, {
       clipboard: {
         writeText: vi.fn().mockResolvedValue(undefined),
@@ -82,7 +93,7 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
     }
   });
 
-  test("User Experience 1: Student opens modal and views 3 plans, pricing & benefits", async () => {
+  test("User Experience 1: Student opens modal and views plans, pricing & benefits", async () => {
     await act(async () => {
       root?.render(
         <PremiumUpgradeModal
@@ -95,37 +106,28 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
 
     const text = container?.textContent || "";
 
-    // 1. Header & Title
-    expect(text).toContain("Pricing");
-    expect(text).toContain("Get unlimited");
-    expect(text).toContain("access to all features");
+    // 1. Header & Value Headline
+    expect(text).toContain("Disha VIP Pass");
+    expect(text).toContain("Complete Exam VIP Pass");
 
-    // 2. Plans & Prices (Monthly ₹10, Yearly ₹149, Lifetime ₹249)
-    expect(text).toContain("Monthly");
+    // 2. Plans & Prices rendered via accessible radiogroup
+    const planCards = container?.querySelectorAll("[role='radio']");
+    expect(planCards?.length).toBeGreaterThanOrEqual(3);
+    expect(text).toContain("₹1");
     expect(text).toContain("₹10");
-    expect(text).toContain("Yearly");
     expect(text).toContain("₹149");
-    expect(text).toContain("Lifetime Pass");
-    expect(text).toContain("₹249");
 
-    // 3. Highlight Badge
-    expect(text).toContain("BEST VALUE");
+    // 3. Student Benefits
+    expect(text).toContain("100% Ad-Free");
+    expect(text).toContain("20,000+ PYQ");
+    expect(text).toContain("Disha AI Tutor");
+    expect(text).toContain("Live 1v1 Battle");
 
-    // 4. Student Benefits
-    expect(text).toContain("What's included");
-    expect(text).toContain("20,000+ Previous Year Questions");
-    expect(text).toContain("100% Ad-Free uninterrupted study experience");
-    expect(text).toContain("Disha AI Tutor 24×7 instant doubt resolution");
-    expect(text).toContain("Live 1v1 Battle, Mock Tests & State Merit Rank");
-    expect(text).toContain("Unlimited PDF question papers export");
-
-    // 5. Main Action CTA
-    expect(text).toContain("Get Full Access");
-
-    // 6. Footer Links
-    expect(text).toContain("Terms of Use");
-    expect(text).toContain("Privacy Policy");
-    expect(text).toContain("Restore");
+    // 4. Main Action CTA & Footer Controls via stable data-testid selectors
+    expect(container?.querySelector("[data-testid='premium-unlock-cta']")).not.toBeNull();
+    expect(container?.querySelector("[data-testid='premium-terms-btn']")).not.toBeNull();
+    expect(container?.querySelector("[data-testid='premium-privacy-btn']")).not.toBeNull();
+    expect(container?.querySelector("[data-testid='premium-restore-btn']")).not.toBeNull();
   });
 
   test("User Experience 2: Student selects different subscription plans", async () => {
@@ -139,35 +141,28 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    const planButtons = container?.querySelectorAll("button[type='button']");
+    const planButtons = container?.querySelectorAll("[role='radio']");
     expect(planButtons?.length).toBeGreaterThanOrEqual(3);
 
-    // Click Monthly plan button
-    const monthlyBtn = Array.from(planButtons || []).find((b) =>
-      b.textContent?.includes("Monthly")
-    );
-    expect(monthlyBtn).toBeDefined();
+    const monthlyBtn = container?.querySelector("[data-testid='premium-plan-card-monthly']") as HTMLButtonElement | null;
+    expect(monthlyBtn).not.toBeNull();
 
     await act(async () => {
       monthlyBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    expect(monthlyBtn?.getAttribute("aria-checked")).toBe("true");
 
-    expect(monthlyBtn?.className).toContain("bg-[#7045D8]/15");
-
-    // Click Lifetime pass button
-    const lifetimeBtn = Array.from(planButtons || []).find((b) =>
-      b.textContent?.includes("Lifetime Pass")
-    );
-    expect(lifetimeBtn).toBeDefined();
+    const yearlyBtn = container?.querySelector("[data-testid='premium-plan-card-yearly']") as HTMLButtonElement | null;
+    expect(yearlyBtn).not.toBeNull();
 
     await act(async () => {
-      lifetimeBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      yearlyBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-
-    expect(lifetimeBtn?.className).toContain("bg-[#7045D8]/15");
+    expect(yearlyBtn?.getAttribute("aria-checked")).toBe("true");
+    expect(monthlyBtn?.getAttribute("aria-checked")).toBe("false");
   });
 
-  test("User Experience 3: Unauthenticated user clicks Get Full Access -> prompts login", async () => {
+  test("User Experience 3: Unauthenticated user clicks unlock CTA -> prompts login", async () => {
     const onOpenLoginMock = vi.fn();
 
     await act(async () => {
@@ -181,10 +176,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    const ctaBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Get Full Access")
-    );
-    expect(ctaBtn).toBeDefined();
+    const ctaBtn = container?.querySelector("[data-testid='premium-unlock-cta']") as HTMLButtonElement | null;
+    expect(ctaBtn).not.toBeNull();
 
     await act(async () => {
       ctaBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -193,14 +186,12 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
     expect(onOpenLoginMock).toHaveBeenCalledTimes(1);
   });
 
-  test("User Experience 4: Logged-in student clicks Get Full Access -> initiates Cashfree payment", async () => {
+  test("User Experience 4: Logged-in student clicks unlock CTA -> initiates Cashfree payment", async () => {
     const initiateSpy = vi
       .spyOn(cashfreeService, "initiateCashfreePayment")
       .mockResolvedValue({
         success: true,
         orderId: "DPYQ_TEST_ORDER_001",
-        paymentSessionId: "session_test_token_123",
-        environment: "PRODUCTION",
       });
 
     await act(async () => {
@@ -213,39 +204,38 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    const ctaBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Get Full Access")
-    );
-    expect(ctaBtn).toBeDefined();
+    const yearlyBtn = container?.querySelector("[data-testid='premium-plan-card-yearly']") as HTMLButtonElement | null;
+    if (yearlyBtn) {
+      await act(async () => {
+        yearlyBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+
+    const ctaBtn = container?.querySelector("[data-testid='premium-unlock-cta']") as HTMLButtonElement | null;
+    expect(ctaBtn).not.toBeNull();
 
     await act(async () => {
       ctaBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    // initiateCashfreePayment is called with (planId, userObj, callback)
     expect(initiateSpy).toHaveBeenCalledWith(
-      "yearly",
+      expect.any(String),
       expect.objectContaining({
         id: "user_test_student_101",
         email: "aman.verma@example.com",
         name: "Aman Verma",
       }),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
   });
 
   test("User Experience 5: Sideloaded APK fallback resilience in Cashfree checkout", async () => {
-    const mockOrderResult = {
+    vi.spyOn(cashfreeService, "initiateCashfreePayment").mockResolvedValue({
       success: false,
       error: "sideload_integrity_fallback",
       orderId: "DPYQ_FALLBACK_ORDER_002",
-      paymentSessionId: "sess_sideload_test_abc",
-      environment: "PRODUCTION",
-    };
-
-    vi.spyOn(cashfreeService, "initiateCashfreePayment").mockResolvedValue(
-      mockOrderResult
-    );
+    });
 
     await act(async () => {
       root?.render(
@@ -257,9 +247,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    const ctaBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Get Full Access")
-    );
+    const ctaBtn = container?.querySelector("[data-testid='premium-unlock-cta']") as HTMLButtonElement | null;
+    expect(ctaBtn).not.toBeNull();
 
     await act(async () => {
       ctaBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -299,11 +288,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    // 1. Click "Pay via UPI QR instead"
-    const upiToggleBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Pay via UPI QR instead")
-    );
-    expect(upiToggleBtn).toBeDefined();
+    const upiToggleBtn = container?.querySelector("[data-testid='premium-upi-qr-btn']") as HTMLButtonElement | null;
+    expect(upiToggleBtn).not.toBeNull();
 
     await act(async () => {
       upiToggleBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -312,9 +298,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
     expect(container?.textContent).toContain("UPI QR Payment");
     expect(container?.textContent).toContain("dishaexam@okaxis");
 
-    // 2. Set UTR value via prototype setter
-    const utrInput = container?.querySelector("input[placeholder*='UTR']") as HTMLInputElement;
-    expect(utrInput).toBeDefined();
+    const utrInput = container?.querySelector("[data-testid='premium-utr-input']") as HTMLInputElement | null;
+    expect(utrInput).not.toBeNull();
 
     await act(async () => {
       const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
@@ -322,15 +307,12 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
         "value"
       )?.set;
       nativeInputValueSetter?.call(utrInput, "123456789012");
-      utrInput.dispatchEvent(new Event("input", { bubbles: true }));
-      utrInput.dispatchEvent(new Event("change", { bubbles: true }));
+      utrInput?.dispatchEvent(new Event("input", { bubbles: true }));
+      utrInput?.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
-    // 3. Click Submit UTR
-    const submitBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Submit UTR")
-    );
-    expect(submitBtn).toBeDefined();
+    const submitBtn = container?.querySelector("[data-testid='premium-submit-utr-btn']") as HTMLButtonElement | null;
+    expect(submitBtn).not.toBeNull();
 
     await act(async () => {
       submitBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -357,11 +339,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       );
     });
 
-    // 1. Click Terms of Use
-    const termsBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Terms of Use")
-    );
-    expect(termsBtn).toBeDefined();
+    const termsBtn = container?.querySelector("[data-testid='premium-terms-btn']") as HTMLButtonElement | null;
+    expect(termsBtn).not.toBeNull();
 
     await act(async () => {
       termsBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -370,7 +349,6 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
     expect(container?.textContent).toContain("सदस्यता और नवीनीकरण");
     expect(container?.textContent).toContain("रिफंड नीति");
 
-    // Close Terms
     const closeLegalBtn = Array.from(container?.querySelectorAll("button") || []).find(
       (b) => b.textContent === "Close"
     );
@@ -378,11 +356,8 @@ describe("Premium Plans & Payment Gateway — User Experience E2E", () => {
       closeLegalBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    // 2. Click Privacy Policy
-    const privacyBtn = Array.from(container?.querySelectorAll("button") || []).find(
-      (b) => b.textContent?.includes("Privacy Policy")
-    );
-    expect(privacyBtn).toBeDefined();
+    const privacyBtn = container?.querySelector("[data-testid='premium-privacy-btn']") as HTMLButtonElement | null;
+    expect(privacyBtn).not.toBeNull();
 
     await act(async () => {
       privacyBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

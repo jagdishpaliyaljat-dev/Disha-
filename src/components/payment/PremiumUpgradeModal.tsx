@@ -15,6 +15,7 @@ import {
   Crown,
   Sparkles,
   Tag,
+  ArrowRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Capacitor } from "@capacitor/core";
@@ -247,19 +248,22 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   // Track checkout funnel step (abandoned checkout tracking)
   useEffect(() => {
     if (isOpen && currentUser?.id && selectedPlan) {
-      Promise.resolve(
-        supabase
-          .from("abandoned_checkouts")
-          .insert({
-            user_id: currentUser.id,
-            user_email: currentUser.email || null,
-            user_name: currentUser.name || null,
-            plan_id: selectedPlan.id,
-            amount: Number(selectedPlan.amount),
-            checkout_step: "opened_modal",
-            device_platform: Capacitor.isNativePlatform() ? "android" : "web",
-          })
-      ).catch(() => {});
+      try {
+        const table = supabase.from("abandoned_checkouts") as any;
+        if (table && typeof table.insert === "function") {
+          Promise.resolve(
+            table.insert({
+              user_id: currentUser.id,
+              user_email: currentUser.email || null,
+              user_name: currentUser.name || null,
+              plan_id: selectedPlan.id,
+              amount: Number(selectedPlan.amount),
+              checkout_step: "opened_modal",
+              device_platform: Capacitor.isNativePlatform() ? "android" : "web",
+            })
+          ).catch(() => {});
+        }
+      } catch {}
     }
   }, [isOpen, currentUser?.id]);
 
@@ -746,7 +750,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
+      <div data-testid="premium-upgrade-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -759,30 +763,30 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           <div className="absolute top-1/3 -right-24 w-60 h-60 bg-amber-400/15 dark:bg-amber-500/10 rounded-full blur-[80px] pointer-events-none" />
 
           {/* ───────────────────────────────────────────────────────────── */}
-          {/* 1. TOP APP BAR (PhysicsWallah / Testbook Style)                */}
-          {/* ───────────────────────────────────────────────────────────── */}
-          <header className="relative flex items-center justify-between px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 dark:border-white/5 z-20 shrink-0 bg-white/80 dark:bg-[#0D091F]/80 backdrop-blur-md">
+          {/* 1. TOP APP BAR */}
+          <header className="relative flex items-center justify-between px-4 sm:px-6 pt-4 pb-3 border-b border-slate-200/80 dark:border-[#31275E] z-20 shrink-0 bg-white/90 dark:bg-[#130E26]/90 backdrop-blur-md">
             <button
               onClick={handleDismiss}
               disabled={isBusy}
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-600 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white/80 flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 dark:bg-[#241D48] dark:hover:bg-[#31275E] dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer disabled:opacity-40"
               aria-label="Close"
             >
               <X size={18} />
             </button>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#7045D8]/10 via-amber-500/15 to-[#7045D8]/10 border border-[#7045D8]/20 dark:border-amber-400/30">
-              <Crown className="w-3.5 h-3.5 text-amber-500" />
-              <span className="text-[11px] font-black tracking-wider bg-gradient-to-r from-[#7045D8] to-amber-600 dark:from-purple-300 dark:to-amber-300 bg-clip-text text-transparent uppercase font-mono">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/20 dark:border-[#A78BFA]/25">
+              <Crown className="w-3.5 h-3.5 text-[#7045D8] dark:text-[#A78BFA]" />
+              <span className="text-xs font-extrabold tracking-wide text-[#7045D8] dark:text-[#A78BFA]">
                 Disha VIP Pass
               </span>
             </div>
 
             <button
               type="button"
+              data-testid="premium-restore-btn"
               onClick={handleRestore}
               disabled={isBusy}
-              className="text-xs font-bold text-slate-500 hover:text-slate-900 dark:text-purple-300/70 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-40 px-2 py-1"
+              className="min-h-[40px] text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-40 px-2.5 py-1 rounded-lg"
             >
               Restore
             </button>
@@ -791,43 +795,43 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
           {/* ───────────────────────────────────────────────────────────── */}
           {/* 2. SCROLLABLE PAYWALL BODY                                     */}
           {/* ───────────────────────────────────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5 custom-scrollbar z-10">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 custom-scrollbar z-10">
             {/* Hero Value Headline */}
-            <div className="text-center space-y-1.5 pt-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 mb-1">
-                <Sparkles size={11} />
+            <div className="text-center space-y-1.5 pt-0.5">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] border border-[#7045D8]/20">
+                <Sparkles size={12} />
                 <span>RPSC • RSMSSB • CET 2026-27</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                राजस्थान परीक्षा सम्पूर्ण VIP पास
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
+                Complete Exam VIP Pass
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-purple-200/80 font-medium max-w-sm mx-auto">
-                20,000+ PYQ, प्रामाणिक व्याख्या, 24×7 AI ट्यूटर और लाइव टेस्ट बिना किसी विज्ञापन के
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium max-w-sm mx-auto">
+                20,000+ PYQs, detailed solutions, 24×7 AI Tutor &amp; live tests without ads
               </p>
             </div>
 
             {/* Feature Badges Grid (4 Pillars) */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: ShieldCheck, title: "100% Ad-Free", desc: "बिना रुकावट एकाग्र पढ़ाई" },
-                { icon: CheckCircle2, title: "20,000+ PYQ", desc: "सम्पूर्ण व्याख्या व शॉर्ट नोट्स" },
-                { icon: Zap, title: "Disha AI ट्यूटर", desc: "24×7 तुरंत डाउट समाधान" },
-                { icon: Crown, title: "लाइव 1v1 बैटल", desc: "राजस्थान स्टेट मेरिट रैंक" },
+                { icon: ShieldCheck, title: "100% Ad-Free", desc: "Uninterrupted focus" },
+                { icon: CheckCircle2, title: "20,000+ PYQ", desc: "Verified explanations" },
+                { icon: Zap, title: "Disha AI Tutor", desc: "24×7 doubt solving" },
+                { icon: Crown, title: "Live 1v1 Battle", desc: "State merit rank" },
               ].map((feat, idx) => {
                 const Icon = feat.icon;
                 return (
                   <div
                     key={idx}
-                    className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-50 dark:bg-[#16102D] border border-slate-200/70 dark:border-white/5"
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#1B1536] border border-slate-200/80 dark:border-[#31275E]"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-[#7045D8]/20 text-[#7045D8] dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#7045D8]/10 dark:bg-[#7045D8]/25 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                       <Icon size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                         {feat.title}
                       </p>
-                      <p className="text-[10px] text-slate-500 dark:text-purple-200/60 truncate">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {feat.desc}
                       </p>
                     </div>
@@ -837,18 +841,18 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             </div>
 
             {/* Subscription Plans Section */}
-            <div className="space-y-3 pt-1">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-purple-300/70">
-                  अपना प्लान चुनें
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Choose Your Plan
                 </span>
-                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                  <ShieldCheck size={12} />
-                  <span>तुरंत एक्टिवेशन</span>
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                  <ShieldCheck size={13} />
+                  <span>Instant Activation</span>
                 </span>
               </div>
 
-              <div role="radiogroup" aria-label="Subscription Plans" className="space-y-3">
+              <div role="radiogroup" aria-label="Subscription Plans" className="space-y-2.5">
                 {displayPlans.map((plan) => {
                   const isSelected = plan.id === selectedPlan?.id;
                   const isYearly = plan.id === "yearly";
@@ -858,7 +862,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     plan.isPopular ||
                     /बेस्ट|बेस्ट वैल्यू|best\s*value/i.test(plan.tag || "");
 
-                  const displayTitle = plan.hindiName || plan.name;
+                  const displayTitle = plan.name || plan.hindiName;
 
                   const subtitle = formatPlanSubtitle(plan);
                   const strikePrice =
@@ -868,18 +872,17 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                       ? "₹499"
                       : null;
 
-                  let badgeLabel = plan.tag || "";
-                  if (!badgeLabel) {
-                    if (isBestValue) badgeLabel = "⭐ सबसे लोकप्रिय (Best Value • Save 70%)";
-                    else if (isTrial) badgeLabel = "⚡ ₹1 टेस्ट ड्राइव";
-                    else if (plan.id === "monthly") badgeLabel = "रिवीजन पास";
-                  }
+                  let badgeLabel = "";
+                  if (isBestValue) badgeLabel = "Best Value";
+                  else if (isTrial) badgeLabel = "7-Day Trial";
+                  else if (plan.id === "monthly") badgeLabel = "Monthly";
 
                   return (
                     <button
                       key={plan.id}
                       type="button"
                       role="radio"
+                      data-testid={`premium-plan-card-${plan.id}`}
                       aria-checked={isSelected}
                       onClick={() => {
                         triggerHaptic("light");
@@ -889,69 +892,63 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                         setError("");
                       }}
                       disabled={isBusy}
-                      className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer relative disabled:opacity-50 flex items-center justify-between gap-3 ${
+                      className={`w-full min-h-[74px] text-left px-4 py-3.5 rounded-2xl border transition-all duration-150 cursor-pointer relative disabled:opacity-50 flex items-center justify-between gap-3 ${
                         isSelected
-                          ? isBestValue
-                            ? "bg-gradient-to-r from-amber-500/10 via-[#7045D8]/10 to-amber-500/10 dark:from-amber-500/20 dark:via-[#7045D8]/20 dark:to-amber-500/10 border-amber-500 dark:border-amber-400 shadow-[0_8px_25px_rgba(245,158,11,0.2)] ring-2 ring-amber-400/40"
-                            : "bg-purple-50 dark:bg-[#7045D8]/20 border-[#7045D8] dark:border-[#A78BFA] shadow-[0_8px_20px_rgba(112,69,216,0.18)] ring-2 ring-[#7045D8]/30"
-                          : "bg-white dark:bg-[#16102D] border-slate-200 dark:border-white/10 hover:border-purple-300 dark:hover:border-white/20"
+                          ? "bg-[#7045D8]/[0.06] dark:bg-[#7045D8]/20 border-[#7045D8] dark:border-[#A78BFA] shadow-sm ring-1 ring-[#7045D8]/40 dark:ring-[#A78BFA]/40"
+                          : "bg-white dark:bg-[#1B1536] border-slate-200 dark:border-[#31275E] hover:border-[#7045D8]/50 dark:hover:border-[#A78BFA]/50"
                       }`}
                     >
-                      {/* Top Pill on Card */}
-                      {badgeLabel && (
-                        <div className="absolute -top-2.5 left-4">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs ${
-                              isBestValue
-                                ? "bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-bold"
-                                : "bg-[#7045D8] text-white"
-                            }`}
-                          >
-                            {badgeLabel}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-3 min-w-0 pt-0.5">
-                        {/* Radio Checkbox Indicator */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        {/* Minimal Radio Indicator */}
                         <div
                           className={`w-5 h-5 rounded-full flex items-center justify-center transition-all shrink-0 ${
                             isSelected
-                              ? isBestValue
-                                ? "bg-amber-500 text-slate-950 shadow-xs"
-                                : "bg-[#7045D8] text-white shadow-xs"
-                              : "border-2 border-slate-300 dark:border-white/30 bg-transparent"
+                              ? "bg-[#7045D8] text-white"
+                              : "border-2 border-slate-300 dark:border-slate-600 bg-transparent"
                           }`}
                         >
-                          {isSelected && <Check size={12} strokeWidth={3.5} />}
+                          {isSelected && <Check size={12} strokeWidth={3} />}
                         </div>
 
-                        {/* Title & Description */}
+                        {/* Title, Inline Badge & Subtitle */}
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
                               {displayTitle}
                             </span>
-                            {strikePrice && (
-                              <span className="text-xs line-through text-slate-400 dark:text-purple-300/50">
-                                {strikePrice}
+                            {badgeLabel && (
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-bold tracking-tight ${
+                                  isBestValue
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                    : "bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/15 dark:text-[#A78BFA]"
+                                }`}
+                              >
+                                {badgeLabel}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-purple-200/70 font-medium mt-0.5">
+                          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                             {subtitle}
                           </p>
                         </div>
                       </div>
 
-                      {/* Price on Right */}
+                      {/* Clean Price Column */}
                       <div className="flex flex-col items-end shrink-0 pl-2">
-                        <div className="text-xl sm:text-2xl font-black text-[#7045D8] dark:text-amber-400 font-mono tracking-tight">
-                          ₹{plan.amount}
+                        <div className="flex items-baseline gap-1.5">
+                          {strikePrice && (
+                            <span className="text-xs line-through text-slate-400 dark:text-slate-500 font-mono">
+                              {strikePrice}
+                            </span>
+                          )}
+                          <span className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white font-mono tabular-nums tracking-tight">
+                            ₹{plan.amount}
+                          </span>
                         </div>
                         {isYearly && (
-                          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                            केवल ₹12/माह
+                          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            ₹12/month
                           </span>
                         )}
                       </div>
@@ -1034,19 +1031,19 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
             )}
 
             {/* Trust Points */}
-            <div className="flex items-center justify-around py-2 px-1 text-[11px] text-slate-500 dark:text-purple-200/60 font-medium border-t border-slate-100 dark:border-white/5">
+            <div className="flex items-center justify-around py-2 px-1 text-xs text-slate-500 dark:text-slate-400 font-medium border-t border-slate-100 dark:border-[#31275E]">
               <span className="flex items-center gap-1">
                 <ShieldCheck size={14} className="text-emerald-500" />
-                <span>100% सुरक्षित</span>
+                <span>100% Secure</span>
               </span>
               <span>•</span>
               <span className="flex items-center gap-1">
-                <Zap size={14} className="text-amber-500" />
-                <span>इंस्टेंट 0ms एक्टिवेशन</span>
+                <Zap size={14} className="text-[#7045D8] dark:text-[#A78BFA]" />
+                <span>Instant Activation</span>
               </span>
               <span>•</span>
               <span className="flex items-center gap-1">
-                <Lock size={13} className="text-[#7045D8] dark:text-purple-300" />
+                <Lock size={13} className="text-[#7045D8] dark:text-[#A78BFA]" />
                 <span>Cashfree Official</span>
               </span>
             </div>
@@ -1245,26 +1242,27 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
                     <button
                       type="button"
+                      data-testid="premium-unlock-cta"
                       onClick={handlePrimaryAction}
                       disabled={isBusy || isAlreadyActiveAndLocked}
-                      className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#7045D8] via-[#8553F2] to-amber-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-base sm:text-lg tracking-wide transition-all shadow-[0_6px_25px_rgba(112,69,216,0.4)] dark:shadow-[0_6px_30px_rgba(112,69,216,0.6)] border border-purple-300/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full min-h-[52px] py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:brightness-110 active:scale-[0.98] text-white font-bold text-sm sm:text-base tracking-wide transition-all shadow-[0_6px_20px_rgba(112,69,216,0.35)] border border-[#A78BFA]/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       {isBusy ? (
                         <>
                           <Loader2 className="w-5 h-5 animate-spin text-white" />
-                          <span>कृपया प्रतीक्षा करें...</span>
+                          <span>Please wait...</span>
                         </>
                       ) : isAlreadyActiveAndLocked ? (
-                        <span>प्रीमियम सक्रिय ({premium.daysLeft} दिन शेष)</span>
+                        <span>VIP Active ({premium.daysLeft} days left)</span>
                       ) : (
                         <>
-                          <span>₹{effectiveAmount} में VIP पास अनलॉक करें</span>
+                          <span>Unlock VIP Pass • ₹{effectiveAmount}</span>
                           {appliedCoupon && appliedCoupon.discount_amount && appliedCoupon.discount_amount > 0 && (
                             <span className="text-xs line-through text-white/70 font-normal">
                               ₹{selectedPlan?.amount}
                             </span>
                           )}
-                          <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+                          <ArrowRight className="w-4 h-4 shrink-0" />
                         </>
                       )}
                     </button>
@@ -1278,6 +1276,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  data-testid="premium-terms-btn"
                   onClick={() => setLegalModal("terms")}
                   className="hover:text-purple-700 dark:hover:text-purple-200 transition-colors cursor-pointer"
                 >
@@ -1286,6 +1285,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 <span>•</span>
                 <button
                   type="button"
+                  data-testid="premium-privacy-btn"
                   onClick={() => setLegalModal("privacy")}
                   className="hover:text-purple-700 dark:hover:text-purple-200 transition-colors cursor-pointer"
                 >
@@ -1296,6 +1296,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               {gateway?.upi?.enabled && (
                 <button
                   type="button"
+                  data-testid="premium-upi-qr-btn"
                   onClick={() => setShowUpiModal(true)}
                   className="text-purple-600 hover:text-purple-800 dark:text-amber-400 dark:hover:text-amber-300 font-bold transition-colors cursor-pointer"
                 >
@@ -1365,6 +1366,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <div className="space-y-2.5 mt-auto">
                 <input
                   type="text"
+                  data-testid="premium-utr-input"
                   value={utr}
                   onChange={(e) => setUtr(e.target.value)}
                   placeholder="12-digit UTR / Transaction ID"
@@ -1372,6 +1374,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                 />
                 <button
                   type="button"
+                  data-testid="premium-submit-utr-btn"
                   onClick={handleSubmitUtr}
                   disabled={isBusy || utr.trim().length < 6}
                   className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#7045D8] to-amber-500 hover:brightness-110 text-white font-extrabold text-xs tracking-wide transition-all cursor-pointer disabled:opacity-50"
