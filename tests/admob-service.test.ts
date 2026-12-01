@@ -28,6 +28,12 @@ vi.mock('@capacitor-community/admob', () => ({
   RewardAdPluginEvents: {
     Rewarded: 'onRewarded',
   },
+  MaxAdContentRating: {
+    General: 'G',
+    ParentalGuidance: 'PG',
+    Teen: 'T',
+    MatureAudience: 'MA',
+  },
 }));
 
 vi.mock('../src/lib/supabase', () => ({

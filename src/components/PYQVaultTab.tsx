@@ -143,7 +143,7 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
         new CustomEvent("open_premium_modal", {
           detail: {
             trigger: "pyq_practice",
-            message: access.message || "दैनिक PYQ अभ्यास सीमा पूर्ण। असीमित PYQ हेतु VIP पास लें।",
+            message: access.message || "Daily PYQ practice limit reached. Upgrade to VIP Pass for unlimited PYQs.",
           },
         })
       );
@@ -248,18 +248,17 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
         new CustomEvent("open_premium_modal", {
           detail: {
             trigger: "pdf_export",
-            message: pdfAccess.message || "PDF टेस्ट पेपर डाउनलोड केवल VIP पास में उपलब्ध है।",
+            message: pdfAccess.message || "PDF test paper download is available exclusively with VIP Pass.",
           },
         })
       );
       return;
     }
-    trackFeatureUsage("pdf_export", userProfile?.id).catch(() => {});
-
     triggerHaptic("light");
     playClickSound();
 
     if (paper.pdfUrl) {
+      trackFeatureUsage("pdf_export", userProfile?.id).catch(() => {});
       window.open(paper.pdfUrl, "_blank", "noopener,noreferrer");
       return;
     }
@@ -269,6 +268,8 @@ export const PYQVaultTab: React.FC<PYQVaultTabProps> = ({
       showAppToast("No questions available in this paper for PDF export.", "info", "PDF Export");
       return;
     }
+
+    trackFeatureUsage("pdf_export", userProfile?.id).catch(() => {});
 
     const sanitized = rawList.map((q: any, idx: number) => ({
       ...q,

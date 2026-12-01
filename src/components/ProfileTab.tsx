@@ -437,15 +437,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-                  {isVipActive ? "VIP सक्रिय है" : "VIP पास"}
+                  {isVipActive ? "VIP Active" : "VIP Pass"}
                   {isVipActive && <CheckCircle2 size={13} className="text-emerald-100" />}
                 </h3>
-                <p className="text-[11px] text-white/85 truncate">
+                <p className="text-xs text-white/90 truncate">
                   {isVipActive
                     ? vipValidTill
-                      ? `आपका पास ${vipValidTill} तक मान्य है`
-                      : "सभी प्रीमियम फीचर्स अनलॉक हैं"
-                    : "लाइव टेस्ट, AI ट्यूटर और विश्लेषण अनलॉक करें"}
+                      ? `Valid until ${vipValidTill}`
+                      : "All premium features unlocked"
+                    : "Unlock live tests, AI Tutor & analytics"}
                 </p>
               </div>
             </div>
@@ -457,7 +457,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               }}
               className="px-3 py-1.5 bg-white text-[#7045D8] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
             >
-              <span>{isVipActive ? "विवरण" : "अपग्रेड करें"}</span>
+              <span>{isVipActive ? "Details" : "Upgrade"}</span>
               <ChevronRight size={13} />
             </button>
           </section>

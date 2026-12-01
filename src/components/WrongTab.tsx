@@ -748,9 +748,9 @@ export const WrongTab: React.FC<WrongTabProps> = ({
         {/* Segmented Filter Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           {[
-            { id: "bookmarked", label: `बुकमार्क (${totalBookmarkedCount})` },
-            { id: "mistakes", label: `गलत प्रश्न (${totalWrongCount})` },
-            { id: "by-chapter", label: "चैप्टर अनुसार (By Chapter)" },
+            { id: "bookmarked", label: `Bookmarks (${totalBookmarkedCount})` },
+            { id: "mistakes", label: `Mistakes (${totalWrongCount})` },
+            { id: "by-chapter", label: "By Chapter" },
           ].map((tab) => {
             const isActive = activeFilter === tab.id;
             return (
@@ -875,10 +875,10 @@ export const WrongTab: React.FC<WrongTabProps> = ({
             ) : filteredBookmarkedQuestions.length === 0 ? (
               <div className="p-5 text-center bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] space-y-2">
                 <p className="font-extrabold text-xs text-slate-900 dark:text-slate-50">
-                  इस टैग में कोई बुकमार्क प्रश्न नहीं है
+                  No bookmarked questions in this tag
                 </p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  किसी भी प्रश्न के बुकमार्क बटन पर टैप करके उसे &quot;रटना है&quot;, &quot;कन्फ्यूजिंग पेयर&quot;, &quot;सिल्ली मिस्टेक&quot; या &quot;हाई-यील्ड PYQ&quot; टैग दे सकते हैं।
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Tap the bookmark icon on any question to tag it as &quot;Memorize&quot;, &quot;Confusing Pair&quot;, &quot;Silly Mistake&quot;, or &quot;High-Yield PYQ&quot;.
                 </p>
               </div>
             ) : (

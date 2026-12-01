@@ -415,8 +415,8 @@ export const AIWeaknessHeatmap: React.FC<AIWeaknessHeatmapProps> = ({
                 <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-[#31275E]/80 flex items-center justify-between">
                   <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">
                     {item.weakQuestions.length > 0
-                      ? `${item.weakQuestions.length} गलत प्रश्न अभ्यास के लिए उपलब्ध`
-                      : "नया अभ्यास उपलब्ध"}
+                      ? `${item.weakQuestions.length} incorrect questions available`
+                      : "New practice available"}
                   </span>
                   <button
                     onClick={() => handleStartDrill(item)}

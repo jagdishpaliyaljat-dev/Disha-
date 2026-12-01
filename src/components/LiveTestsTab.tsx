@@ -35,7 +35,7 @@ import ShareModal, { ShareData } from "./ShareModal";
 import { buildLiveTestShareData } from "../utils/shareService";
 import { CoachingHierarchySection } from "./CoachingHierarchySection";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
-import { canAccess, consumeFeatureQuota, applyTestHistoryRetentionFilter } from "../services/payment/featureAccessService";
+import { canAccess, consumeFeatureQuota, applyTestHistoryRetentionFilter, isUserActivePremium } from "../services/payment/featureAccessService";
 import { FeatureAccessDeniedCard } from "./payment/FeatureAccessDeniedCard";
 
 interface LiveTestsTabProps {
@@ -176,11 +176,6 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
       return;
     }
 
-    if (!userProfile?.isPremium) {
-      const todayStamp = new Date().toISOString().slice(0, 10);
-      await consumeFeatureQuota("mock_tests", 1, userProfile, `mock_${test.id}_${todayStamp}`);
-    }
-
     triggerHaptic("light");
     playClickSound();
 
@@ -245,6 +240,15 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
       if (rawQuestions.length === 0) {
         const { getAllLocalMCQs } = await import("../utils/localDatabaseEngine");
         rawQuestions = await getAllLocalMCQs();
+      }
+
+      if (rawQuestions.length === 0) {
+        return;
+      }
+
+      if (!isUserActivePremium(userProfile)) {
+        const todayStamp = new Date().toISOString().slice(0, 10);
+        await consumeFeatureQuota("mock_tests", 1, userProfile, `mock_${test.id}_${todayStamp}`);
       }
 
       const extraQs = rawQuestions.map((q, idx) => ({
@@ -931,7 +935,7 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
                           All-Rajasthan Realtime Merit Rank
                         </h4>
                         <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
-                          हजारों अभ्यर्थियों के बीच आपकी सटीक राज्यस्तरीय रैंक और परसेंटाइल केवल VIP Pass में उपलब्ध है।
+                          Your exact state-level rank and percentile among thousands of aspirants is available with VIP Pass.
                         </p>
                       </div>
                       <button

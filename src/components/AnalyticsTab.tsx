@@ -403,8 +403,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
             <div className="flex items-center gap-2.5">
               <Lock className="w-4 h-4 text-amber-500 shrink-0" />
               <div className="text-xs">
-                <span className="font-bold">परफॉर्मेंस एनालिटिक्स केवल VIP पास में उपलब्ध है।</span>
-                <span className="block text-[11px] opacity-80">{analyticsAccess.message}</span>
+                <span className="font-bold">Performance Analytics is available exclusively in VIP Pass.</span>
+                <span className="block text-xs opacity-80">{analyticsAccess.message}</span>
               </div>
             </div>
             <button
@@ -414,7 +414,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
               }}
               className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
             >
-              अनलॉक करें
+              Unlock Now
             </button>
           </div>
         </div>

@@ -21,19 +21,19 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const { isEnabled } = useAppFeatures();
 
   const items: { id: ActiveTab; label: string; icon: any; hasLiveIndicator?: boolean }[] = [
-    { id: "home" as ActiveTab, label: "होम", icon: Home },
-    { id: "topics" as ActiveTab, label: "विषय", icon: BookOpen },
+    { id: "home" as ActiveTab, label: "Home", icon: Home },
+    { id: "topics" as ActiveTab, label: "Subjects", icon: BookOpen },
   ];
 
   if (isEnabled("live_tests")) {
-    items.push({ id: "live_tests" as ActiveTab, label: "टेस्ट", icon: Trophy, hasLiveIndicator: true });
+    items.push({ id: "live_tests" as ActiveTab, label: "Tests", icon: Trophy, hasLiveIndicator: true });
   }
 
   if (isAdmin) {
-    items.push({ id: "admin" as ActiveTab, label: "एडमिन", icon: ShieldCheck });
+    items.push({ id: "admin" as ActiveTab, label: "Admin", icon: ShieldCheck });
   }
 
-  items.push({ id: "profile" as ActiveTab, label: "प्रोफ़ाइल", icon: User });
+  items.push({ id: "profile" as ActiveTab, label: "Profile", icon: User });
 
   const handleTabClick = (tabId: ActiveTab) => {
     triggerHaptic("light");
@@ -56,6 +56,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             <button
               key={item.id}
               type="button"
+              data-testid={`nav-tab-${item.id}`}
               onClick={() => handleTabClick(item.id)}
               aria-current={isActive ? "page" : undefined}
               className="flex-1 min-h-[52px] flex flex-col items-center justify-center py-1 transition-all duration-200 select-none active:scale-90 cursor-pointer relative group rounded-2xl focus-visible:outline-none"
@@ -76,7 +77,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 )}
               </div>
               <span
-                className={`text-xs mt-1 tracking-tight transition-all duration-200 truncate max-w-full leading-tight font-hindi ${
+                className={`text-xs mt-1 tracking-tight transition-all duration-200 truncate max-w-full leading-tight ${
                   isActive
                     ? "text-[#7045D8] dark:text-[#A78BFA] font-extrabold scale-105"
                     : "text-slate-600 dark:text-slate-400 font-semibold"

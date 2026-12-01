@@ -499,8 +499,8 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
                             )}
                           </h4>
                           {isSubjectRecommendedForExam(subject.name || subject.hindiName || '', targetExam) && (
-                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/20 dark:text-[#A78BFA] text-[10px] font-black uppercase tracking-wider">
-                              🎯 लक्ष्य
+                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#7045D8]/10 text-[#7045D8] dark:bg-[#A78BFA]/20 dark:text-[#A78BFA] text-xs font-black uppercase tracking-wider">
+                              Target
                             </span>
                           )}
                         </div>
@@ -639,7 +639,7 @@ function TopicDetailView({
         new CustomEvent("disha_open_premium_modal", {
           detail: {
             trigger: featureKey,
-            message: access.message || "यह सुविधा वर्तमान मुफ़्त प्लान में सीमित या बंद है। VIP पास लें।",
+            message: access.message || "This feature is limited or unavailable on the free plan. Upgrade to VIP Pass.",
           },
         })
       );
@@ -856,9 +856,10 @@ function TopicDetailView({
 
             <button
               type="button"
+              data-testid="offline-download-btn"
               onClick={handleOfflineDownload}
               disabled={isDownloading || isDownloaded}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 shadow-xs border ${
+              className={`offlineDownload px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 shadow-xs border ${
                 isDownloaded
                   ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/40"
                   : "bg-white/15 hover:bg-white/25 text-white border-white/25 cursor-pointer"
@@ -961,8 +962,8 @@ function TopicDetailView({
                 </div>
                 <span className="font-extrabold text-slate-900 dark:text-white">Practice Mode</span>
               </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                तुरंत सही उत्तर व पूरी व्याख्या देखें
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Instant answers &amp; detailed explanations
               </span>
             </button>
 
@@ -985,8 +986,8 @@ function TopicDetailView({
                     </div>
                     <span className="font-extrabold text-white">Live Test Mode</span>
                   </div>
-                  <span className="text-[11px] text-purple-100 font-medium">
-                    टाइमर + 1/3 नेगेटिव मार्किंग + रिजल्ट
+                  <span className="text-xs text-purple-100 font-medium">
+                    Timer + 1/3 Negative Marking + Result
                   </span>
                 </>
               )}

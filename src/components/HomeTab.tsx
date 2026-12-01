@@ -406,16 +406,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <Crown size={18} className="text-amber-200" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-black tracking-tight text-white font-hindi">
-                  VIP पास से सब कुछ अनलॉक करें
+                <h2 className="text-sm font-black tracking-tight text-white">
+                  Unlock Everything with VIP Pass
                 </h2>
-                <p className="text-xs text-white/90 truncate font-hindi">
-                  लाइव मॉक टेस्ट, AI ट्यूटर, राज्यस्तरीय रैंक और विश्लेषण
+                <p className="text-xs text-white/90 truncate">
+                  Live mock tests, AI Tutor, state-level rank &amp; analytics
                 </p>
               </div>
             </div>
             <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#7045D8] text-xs font-black shadow-xs">
-              देखें
+              Upgrade
               <ChevronRight size={13} />
             </span>
           </button>
@@ -423,39 +423,39 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
         {/* 2.5 ACTION-FIRST QUICK START CARD */}
         <section
-          aria-label="आज का अभ्यास"
+          aria-label="Today's Practice"
           className="rounded-2xl p-3.5 sm:p-4 bg-white dark:bg-[#1B1536] border border-[#7045D8]/25 dark:border-[#A78BFA]/25 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 text-[#7045D8] dark:text-[#A78BFA] text-xs font-extrabold font-hindi">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 text-[#7045D8] dark:text-[#A78BFA] text-xs font-extrabold">
                 <Flame className="w-3.5 h-3.5" />
-                <span>{currentUserProfile?.streakDays || 0} दिन स्ट्रीक</span>
+                <span>{currentUserProfile?.streakDays || 0} Day Streak</span>
               </span>
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 font-hindi truncate">
-                {currentUserProfile?.targetExam || "राजस्थान प्रतियोगी परीक्षा"}
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                {currentUserProfile?.targetExam || "Competitive Exam Prep"}
               </span>
             </div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-50 font-hindi leading-snug">
-              आज का 20-20 PYQ अभ्यास शुरू करें
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-50 leading-snug">
+              Start Today&apos;s 20-20 PYQ Practice
             </h2>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onNavigateTab?.("topics")}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs sm:text-sm font-extrabold font-hindi inline-flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>अभ्यास शुरू करें</span>
+              <span>Start Practice</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab?.("pyq_vault")}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#31275E] text-xs sm:text-sm font-bold font-hindi inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#31275E] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
               <FileText className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
-              <span>PYQ पेपर</span>
+              <span>PYQ Papers</span>
             </button>
           </div>
         </section>
@@ -471,39 +471,39 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <BarChart2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
-                      तैयारी सारांश
+                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
+                      Preparation Overview
                     </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 font-hindi">
-                      दैनिक अभ्यास और सटीकता स्कोर
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Daily practice and accuracy score
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-extrabold text-[#7045D8] dark:text-[#A78BFA] tracking-wide font-hindi">
-                  {accuracy >= 70 ? "मज़बूत" : accuracy >= 40 ? "अच्छा" : "शुरुआत"}
+                <span className="text-xs font-extrabold text-[#7045D8] dark:text-[#A78BFA] uppercase tracking-wider">
+                  {accuracy >= 70 ? "Strong" : accuracy >= 40 ? "On Track" : "Building"}
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
-                    प्रयास किए
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Attempted
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
                     {attemptedCount}
                   </p>
                 </div>
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
-                    सटीकता
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Accuracy
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-[#7045D8] dark:text-[#A78BFA] font-mono tabular-nums">
                     {accuracy}%
                   </p>
                 </div>
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
-                    सही उत्तर
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Correct
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                     {correctCount}
@@ -543,11 +543,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
-                  लाइव टेस्ट
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
+                  Live Tests
                 </h3>
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
-                  {isEnabled("live_tests") ? "रियल-टाइम टेस्ट और रैंकिंग" : "अस्थायी रूप से बंद"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug">
+                  {isEnabled("live_tests") ? "Real-time tests & rankings" : "Temporarily Closed"}
                 </p>
               </div>
             </motion.button>
@@ -580,11 +580,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
-                  PYQ वॉल्ट
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
+                  PYQ Vault
                 </h3>
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
-                  {isEnabled("pyq_vault") ? "पिछले वर्षों के प्रश्न-पत्र" : "अस्थायी रूप से बंद"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug">
+                  {isEnabled("pyq_vault") ? "Previous year papers" : "Temporarily Closed"}
                 </p>
               </div>
             </motion.button>
@@ -624,11 +624,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
-                  कस्टम टेस्ट
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
+                  Custom Test
                 </h3>
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
-                  {isEnabled("custom_test") ? "विषय और प्रश्न संख्या चुनें" : "अस्थायी रूप से बंद"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug">
+                  {isEnabled("custom_test") ? "Select subjects & count" : "Temporarily Closed"}
                 </p>
               </div>
             </motion.button>
@@ -644,16 +644,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <FileX className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className="text-xs font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400 font-hindi">
-                  रिवीज़न
+                <span className="text-xs font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400 uppercase">
+                  REVISION
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
-                  गलती बैंक
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
+                  Mistake Bank
                 </h3>
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
-                  बुकमार्क और गलत प्रश्न
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug">
+                  Bookmarks &amp; wrong questions
                 </p>
               </div>
             </motion.button>
@@ -663,12 +663,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         {/* 3.5 SMART PRACTICE & EXAM TOOLS */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 flex items-center gap-1.5 font-hindi">
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
               <Brain className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
-              <span>स्मार्ट अभ्यास टूल्स</span>
+              <span>Smart Practice &amp; Exam Tools</span>
             </h2>
-            <span className="text-xs font-bold text-[#7045D8] dark:text-[#A78BFA] tracking-wide font-hindi">
-              स्मार्ट लैब
+            <span className="text-xs font-bold text-[#7045D8] dark:text-[#A78BFA] uppercase tracking-wider">
+              Smart Lab
             </span>
           </div>
 
@@ -700,12 +700,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
-                      1v1 लाइव बैटल
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
+                      1v1 Live Quiz Battle
                     </h3>
                     {!isEnabled("live_battle") ? (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
-                        बंद
+                        Closed
                       </span>
                     ) : !isAdmin && !canAccess("live_battle", currentUserProfile).allowed ? (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">
@@ -713,8 +713,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
-                    {isEnabled("live_battle") ? "साथियों के साथ रियल-टाइम मुकाबला" : (features.live_battle?.maintenanceMessage || "अस्थायी रूप से बंद")}
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                    {isEnabled("live_battle") ? "Real-time match with peers" : (features.live_battle?.maintenanceMessage || "Closed for Maintenance")}
                   </p>
                 </div>
               </div>
@@ -733,11 +733,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   <Target className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
-                    AI कमज़ोरी रडार
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
+                    AI Diagnosis Radar
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
-                    कमज़ोर विषयों की पहचान व सुधार
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                    Identify &amp; strengthen weak topics
                   </p>
                 </div>
               </div>
@@ -778,17 +778,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
-                      OMR व पेपर स्कैनर
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
+                      Paper &amp; OMR Scanner
                     </h3>
                     {!isEnabled("omr_scanner") && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
-                        बंद
+                        Closed
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
-                    {isEnabled("omr_scanner") ? "प्रश्न-पत्र या OMR शीट स्कैन करें" : (features.omr_scanner?.maintenanceMessage || "अस्थायी रूप से बंद")}
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                    {isEnabled("omr_scanner") ? "Scan question paper or OMR sheet" : (features.omr_scanner?.maintenanceMessage || "Closed for Maintenance")}
                   </p>
                 </div>
               </div>
