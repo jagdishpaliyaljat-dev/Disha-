@@ -323,9 +323,39 @@ export async function saveMonetizationConfigToCloud(
 /**
  * Get synchronously cached plans
  */
+function mapSubscriptionRowToAdminPlan(row: any): AdminPremiumPlan {
+  return {
+    id: row.id,
+    name: row.name,
+    hindiName: row.hindiName || row.hindi_name || row.name,
+    amount: Number(row.amount),
+    originalAmount: row.originalAmount !== undefined ? Number(row.originalAmount) : (row.original_amount !== undefined ? Number(row.original_amount) : undefined),
+    durationDays: Number(row.durationDays ?? row.duration_days ?? 30),
+    isAutoPay: Boolean(row.isAutoPay ?? row.is_autopay),
+    isPopular: Boolean(row.isPopular ?? row.is_popular),
+    enabled: row.isActive !== undefined ? (Boolean(row.isActive) && !row.isArchived) : (row.is_active !== undefined ? (Boolean(row.is_active) && !row.is_archived) : row.enabled !== false),
+    tag: row.tag || undefined,
+    benefits: Array.isArray(row.benefits) ? row.benefits : [],
+  };
+}
+
 export function getLocalPremiumPlans(): AdminPremiumPlan[] {
   if (typeof window === "undefined") return DEFAULT_PREMIUM_PLANS;
   try {
+    // Prefer unified v2 subscription_plans cache so legacy & new UIs always show identical plans
+    const rawV2 = localStorage.getItem("disha_subscription_plans_v2");
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2);
+      if (Array.isArray(parsedV2) && parsedV2.length > 0) {
+        const paidV2 = parsedV2
+          .filter((p: any) => p && p.id !== "free" && p.type !== "free" && Number(p.amount) > 0)
+          .map(mapSubscriptionRowToAdminPlan);
+        if (paidV2.length > 0) {
+          inMemoryPlans = paidV2;
+          return paidV2;
+        }
+      }
+    }
     const raw = localStorage.getItem(STORAGE_KEY_PLANS);
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -430,12 +460,18 @@ export async function fetchPremiumConfigFromCloud(): Promise<{
   }
 
   try {
-    const { data, error } = await supabase
-      .from("app_settings")
-      .select("key, value")
-      .in("key", ["premium_plans_config", "paywall_rules", "monetization_config"]);
+    const [{ data, error }, { data: subPlanRows }] = await Promise.all([
+      supabase
+        .from("app_settings")
+        .select("key, value")
+        .in("key", ["premium_plans_config", "paywall_rules", "monetization_config"]),
+      supabase
+        .from("subscription_plans")
+        .select("*")
+        .order("display_order", { ascending: true }),
+    ]);
 
-    if (error) {
+    if (error && !Array.isArray(subPlanRows)) {
       console.warn("[premiumConfig] Failed to fetch settings:", error.message);
       return {
         plans: getLocalPremiumPlans(),
@@ -449,10 +485,6 @@ export async function fetchPremiumConfigFromCloud(): Promise<{
     for (const row of data || []) {
       if (row.key === "premium_plans_config" && Array.isArray(row.value)) {
         loadedPlans = row.value;
-        inMemoryPlans = loadedPlans;
-        if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY_PLANS, JSON.stringify(loadedPlans));
-        }
       }
       if (row.key === "paywall_rules" && row.value && typeof row.value === "object") {
         loadedRules = { ...DEFAULT_PAYWALL_RULES, ...row.value };
@@ -473,6 +505,21 @@ export async function fetchPremiumConfigFromCloud(): Promise<{
           localStorage.setItem(STORAGE_KEY_MONETIZATION, JSON.stringify(merged));
         }
       }
+    }
+
+    // Authoritative override: always use live `subscription_plans` table when available
+    if (Array.isArray(subPlanRows) && subPlanRows.length > 0) {
+      const mapped = subPlanRows
+        .filter((r: any) => r && r.id !== "free" && r.type !== "free" && Number(r.amount) > 0)
+        .map(mapSubscriptionRowToAdminPlan);
+      if (mapped.length > 0) {
+        loadedPlans = mapped;
+      }
+    }
+
+    inMemoryPlans = loadedPlans;
+    if (typeof window !== "undefined") {
+      localStorage.setItem(STORAGE_KEY_PLANS, JSON.stringify(loadedPlans));
     }
 
     if (typeof window !== "undefined") {

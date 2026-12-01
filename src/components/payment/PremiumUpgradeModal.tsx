@@ -160,10 +160,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       }
     };
     window.addEventListener("disha_plans_updated", handler);
-    window.addEventListener("disha_premium_config_updated", handler);
     return () => {
       window.removeEventListener("disha_plans_updated", handler);
-      window.removeEventListener("disha_premium_config_updated", handler);
     };
   }, []);
 
