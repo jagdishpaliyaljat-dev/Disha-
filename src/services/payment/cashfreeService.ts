@@ -323,6 +323,7 @@ export async function initiateCashfreePayment(
   isAutoPay?: boolean;
   isPremium?: boolean;
   checkoutUrl?: string;
+  message?: string;
   error?: string;
 }> {
   try {
