@@ -120,55 +120,6 @@ export const LiveBattleDashboard: React.FC<LiveBattleDashboardProps> = () => {
     return list;
   }, [summary.recentBattles, statusFilter, searchQuery]);
 
-  // Quick Demo Simulator (Creates a realistic battle to test live monitoring immediately)
-  const handleSimulateDemoBattle = () => {
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const demoRoomCode = `RJ-${randomNum}`;
-    const host = {
-      id: `host_${randomNum}`,
-      name: "Player #" + randomNum,
-      avatar: "👑",
-      isHost: true,
-      isReady: true,
-      score: 0,
-      streak: 0,
-      correctCount: 0,
-      wrongCount: 0,
-      avgResponseTimeMs: 0,
-    };
-
-    trackBattleRoomCreated({
-      roomCode: demoRoomCode,
-      config: {
-        roomCode: demoRoomCode,
-        hostId: host.id,
-        questionCount: 30,
-        timePerQuestionSec: 10,
-        category: "all",
-        questionSource: "curated",
-        createdAt: Date.now(),
-      },
-      hostPlayer: host,
-    });
-
-    const botPlayer = {
-      id: `bot_${randomNum}`,
-      name: "Tanjiro AI",
-      avatar: "⚔️",
-      isBot: true,
-      isHost: false,
-      isReady: true,
-      score: 0,
-      streak: 0,
-      correctCount: 0,
-      wrongCount: 0,
-      avgResponseTimeMs: 0,
-    };
-
-    trackBattleRoomStarted(demoRoomCode, [host, botPlayer]);
-    refreshData();
-  };
-
   // Export Battle Data as CSV
   const handleExportCSV = () => {
     try {
@@ -428,16 +379,6 @@ export const LiveBattleDashboard: React.FC<LiveBattleDashboardProps> = () => {
             <span>Patterns & Analytics</span>
           </button>
         </div>
-
-        {/* Quick Simulation Button for Immediate Admin Verification */}
-        <button
-          onClick={handleSimulateDemoBattle}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold border border-amber-300/40 transition-all cursor-pointer"
-          title="Simulate a real live battle room to test monitoring"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-          <span>+ Simulate Live Room</span>
-        </button>
       </div>
 
       {/* 4. Sub-Tab 1: Currently Active Live Battles */}
@@ -467,15 +408,6 @@ export const LiveBattleDashboard: React.FC<LiveBattleDashboardProps> = () => {
               <p className="text-xs text-stone-500 dark:text-stone-400 max-w-md mx-auto">
                 As soon as students start a 1v1 or multiplayer live battle, the room and player status will appear here immediately.
               </p>
-              <div className="pt-2">
-                <button
-                  onClick={handleSimulateDemoBattle}
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-stone-950 font-black text-xs rounded-xl shadow-xs transition-all active:scale-95 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Simulate Live Battle</span>
-                </button>
-              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

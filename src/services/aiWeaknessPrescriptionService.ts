@@ -330,14 +330,14 @@ ${topWeak || "None (General performance)"}
 ${diagnosis.vulnerablePatterns.map((p) => `- ${p.pattern}: ${p.count} errors`).join("\n") || "None identified"}
 
 INSTRUCTIONS:
-1. Provide a direct, compassionate, yet strict clinical academic diagnosis in bilingual Hindi/English.
-2. Formulate exactly 3 concrete, actionable daily steps with memory tips or mnemonics.
+1. Provide a direct, compassionate, yet strict clinical academic diagnosis strictly in clear Hindi (Devanagari).
+2. Formulate exactly 3 concrete, actionable daily steps with memory tips or mnemonics in Hindi.
 3. Calculate estimated score gain if 1/3rd negative marking bleed is stopped.
 4. Cite official authentic sources (Rajasthan Hindi Granth Academy, NCERT, Economic Survey 2024-25).
 
 Return strictly valid JSON only:
 {
-  "diagnosisSummary": "<2-line clinical diagnosis of primary academic weakness in Hindi/English>",
+  "diagnosisSummary": "<2-3 line detailed clinical diagnosis of primary academic weakness in Hindi>",
   "rootCauseAnalysis": "<Why the student is failing: e.g. option confusion, rushing without reading 'not true', lack of factual revision>",
   "negativeMarksImpactAdvice": "<Exact warning about negative marks lost and how to avoid guessing on 50-50 questions>",
   "dailySteps": [

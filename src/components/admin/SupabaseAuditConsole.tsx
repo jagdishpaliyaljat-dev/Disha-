@@ -48,27 +48,7 @@ export const SupabaseAuditConsole: React.FC<SupabaseAuditConsoleProps> = ({ user
         if (stored) return JSON.parse(stored);
       } catch (_) {}
     }
-    // Initial seeded logs
-    return [
-      {
-        id: `aud_${Date.now()}_1`,
-        timestamp: new Date().toLocaleTimeString(),
-        operation: "SYNC",
-        table: "all",
-        user: userProfile?.email || "admin@disha2020.in",
-        status: "success",
-        details: "Clean-slate baseline synchronized with Supabase PostgreSQL."
-      },
-      {
-        id: `aud_${Date.now()}_2`,
-        timestamp: new Date().toLocaleTimeString(),
-        operation: "SELECT",
-        table: "subjects",
-        user: userProfile?.email || "admin@disha2020.in",
-        status: "success",
-        details: "Validated authoritative subjects schema."
-      }
-    ];
+    return [];
   });
 
   const [tableFilter, setTableFilter] = React.useState<string>("all");

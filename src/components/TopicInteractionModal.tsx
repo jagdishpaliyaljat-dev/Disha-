@@ -129,45 +129,67 @@ export const TopicInteractionModal: React.FC<TopicInteractionModalProps> = ({
               </p>
             </div>
 
-            {/* Action Buttons: 2 Distinct Modes (Practice vs Exam Test) */}
+            {/* Action Buttons: 2 High-Affordance Direct Action Cards (Practice vs Live Test) */}
             <div className="space-y-3 pt-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* 1. Practice Mode (Instant Answers & Explanations) */}
                 <button
+                  type="button"
+                  data-testid="modal-practice-mode-btn"
                   onClick={() => {
                     onClose();
                     onStartPractice(false);
                   }}
-                  className="w-full py-3 px-4 rounded-2xl bg-white dark:bg-[#241D48] hover:bg-slate-50 dark:hover:bg-[#2D2559] text-slate-900 dark:text-white font-bold text-xs sm:text-sm border-2 border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer text-center group"
+                  className="group w-full min-h-[96px] p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white border-b-4 border-emerald-800/70 active:border-b-0 active:translate-y-0.5 shadow-md shadow-emerald-600/20 flex flex-col justify-between gap-2.5 transition-all cursor-pointer text-left"
                 >
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                      <BookOpen className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
+                      <BookOpen className="w-4 h-4" />
                     </div>
-                    <span className="font-extrabold text-slate-900 dark:text-white">Practice Mode</span>
+                    <div>
+                      <span className="font-black text-sm text-white block leading-tight">Practice Mode</span>
+                      <span className="text-[10px] text-emerald-100 font-semibold">
+                        तुरंत सही उत्तर व व्याख्या
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                    तुरंत सही उत्तर व व्याख्या देखें
-                  </span>
+                  <div className="flex items-center justify-between pt-2 border-t border-white/15 w-full">
+                    <span className="text-[10px] font-bold text-emerald-50/90">No Negative</span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-emerald-800 text-[11px] font-black group-hover:scale-105 transition-transform">
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>शुरू करें</span>
+                    </span>
+                  </div>
                 </button>
 
                 {/* 2. Test Mode (Timed Exam with Final Score & Rank) */}
                 <button
+                  type="button"
+                  data-testid="modal-test-mode-btn"
                   onClick={() => {
                     onClose();
                     onStartPractice(true);
                   }}
-                  className="w-full py-3 px-4 rounded-2xl bg-[#7045D8] hover:bg-[#5B32BF] text-white font-bold text-xs sm:text-sm border border-purple-400/30 shadow-md shadow-[#7045D8]/20 flex flex-col items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer text-center group"
+                  className="group w-full min-h-[96px] p-4 rounded-2xl bg-gradient-to-br from-[#7045D8] to-[#4F29AC] hover:from-[#7C52E2] hover:to-[#5B32BF] text-white border-b-4 border-[#381B7E] active:border-b-0 active:translate-y-0.5 shadow-md shadow-[#7045D8]/25 flex flex-col justify-between gap-2.5 transition-all cursor-pointer text-left"
                 >
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-white/20 text-white flex items-center justify-center">
-                      <Timer className="w-3.5 h-3.5 text-amber-300" />
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
+                      <Timer className="w-4 h-4 text-amber-300" />
                     </div>
-                    <span className="font-extrabold text-white">Live Test Mode</span>
+                    <div>
+                      <span className="font-black text-sm text-white block leading-tight">Live Test Mode</span>
+                      <span className="text-[10px] text-purple-100 font-semibold">
+                        टाइमर + 1/3 नेगेटिव मार्किंग
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-[10px] text-purple-100 font-medium">
-                    एग्जाम टाइमर + 1/3 नेगेटिव मार्किंग
-                  </span>
+                  <div className="flex items-center justify-between pt-2 border-t border-white/15 w-full">
+                    <span className="text-[10px] font-bold text-amber-200">Exam Timer</span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#4F29AC] text-[11px] font-black group-hover:scale-105 transition-transform">
+                      <span>टेस्ट दें</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
                 </button>
               </div>
 

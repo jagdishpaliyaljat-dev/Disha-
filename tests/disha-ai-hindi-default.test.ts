@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import * as aiProviderService from "../src/utils/aiProviderService";
+import {
+  askDishaAITutor,
+  explainQuestionWithAI,
+  formatFriendlyAIError,
+} from "../src/utils/aiTutorService";
+import { Question } from "../src/types";
+
+const ROOT = path.resolve(__dirname, "..");
+
+describe("Disha AI Tutor — Default Hindi & Detailed Explanations", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+    // Provide a dummy active key in storage for credential resolution
+    localStorage.setItem(
+      "disha_ai_api_keys_v1",
+      JSON.stringify([
+        {
+          id: "k1",
+          provider: "gemini",
+          label: "Test Key",
+          apiKey: "AIzaSyDummyTestKey1234567890",
+          model: "gemini-flash-lite-latest",
+          isActive: true,
+        },
+      ])
+    );
+  });
+
+  it("askDishaAITutor uses Hindi system prompt and detailed Hindi instructions by default", async () => {
+    const execSpy = vi
+      .spyOn(aiProviderService, "executeAICompletion")
+      .mockResolvedValue("विस्तृत हिंदी उत्तर");
+
+    const res = await askDishaAITutor("मेवाड़ का इतिहास बताओ");
+    expect(res).toBe("विस्तृत हिंदी उत्तर");
+    expect(execSpy).toHaveBeenCalledTimes(1);
+
+    const callArg = execSpy.mock.calls[0][0];
+    expect(callArg.systemPrompt).toContain("शुद्ध एवं सरल हिंदी");
+    expect(callArg.systemPrompt).toContain("विस्तृत और गहन व्याख्या");
+    expect(callArg.prompt).toContain("हिंदी (देवनागरी)");
+    expect(callArg.prompt).toContain("छोटा उत्तर न दें");
+  });
+
+  it("askDishaAITutor switches to English detailed mode only when explicitly requested", async () => {
+    const execSpy = vi
+      .spyOn(aiProviderService, "executeAICompletion")
+      .mockResolvedValue("Detailed English answer");
+
+    await askDishaAITutor("Explain 1857 revolt in English");
+    const callArg = execSpy.mock.calls[0][0];
+    expect(callArg.prompt).toContain("detailed explanation in English");
+  });
+
+  it("explainQuestionWithAI requests a thorough 4-section Hindi breakdown", async () => {
+    const execSpy = vi
+      .spyOn(aiProviderService, "executeAICompletion")
+      .mockResolvedValue("विस्तृत 4-भाग व्याख्या");
+
+    const sampleQ: Question = {
+      id: "q_ai_hindi_1",
+      text: "राजस्थान का राज्य वृक्ष क्या है?",
+      options: ["रोहिड़ा", "खेजड़ी", "बबूल", "नीम"],
+      correctIndex: 1,
+      explanation: "खेजड़ी",
+    };
+
+    const res = await explainQuestionWithAI(sampleQ);
+    expect(res).toBe("विस्तृत 4-भाग व्याख्या");
+    const callArg = execSpy.mock.calls[0][0];
+    expect(callArg.prompt).toContain("विस्तृत विश्लेषण हिंदी (देवनागरी)");
+    expect(callArg.prompt).toContain("मुख्य अवधारणा");
+    expect(callArg.prompt).toContain("अन्य विकल्पों का विश्लेषण");
+    expect(callArg.prompt).toContain("याद रखने की स्मार्ट ट्रिक");
+    expect(callArg.prompt).not.toContain("2-3 clear lines");
+  });
+
+  it("formatFriendlyAIError returns Hindi messages for key errors", () => {
+    expect(formatFriendlyAIError(new Error("NO_API_KEY")).message).toContain("API कुंजी");
+    expect(formatFriendlyAIError(new Error("401 unauthorized")).message).toContain("अमान्य");
+    expect(formatFriendlyAIError(new Error("429 quota exceeded")).message).toContain("सीमा");
+    expect(formatFriendlyAIError(new Error("network timeout")).message).toContain("नेटवर्क");
+  });
+
+  it("Gemini completion config raises maxOutputTokens to 4096 and DishaAITutorModal defaults to Hindi UI", () => {
+    const providerSrc = fs.readFileSync(
+      path.join(ROOT, "src/utils/aiProviderService.ts"),
+      "utf8"
+    );
+    expect(providerSrc).toContain("maxOutputTokens: 4096");
+
+    const modalSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/DishaAITutorModal.tsx"),
+      "utf8"
+    );
+    expect(modalSrc).toContain("Disha AI गुरु (हिंदी)");
+    expect(modalSrc).toContain("अपना प्रश्न या संदेह हिंदी में पूछें...");
+    expect(modalSrc).toContain("नमस्ते परीक्षार्थी!");
+  });
+});

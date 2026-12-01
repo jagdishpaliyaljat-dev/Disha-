@@ -153,13 +153,13 @@ export function getActiveAICredentials(): {
   };
 }
 
-const SYSTEM_PROMPT_STUDY_TUTOR = `You are "Disha AI Tutor"—the authoritative, motivating, and friendly digital mentor of the Disha 20-20 Competitive Exam Preparation App.
-Your Expertise:
-1. Provide authoritative, precise, and engaging academic guidance for Rajasthan and National competitive examinations (RPSC RAS, REET, Police SI, CET, Patwar, SSC, UPSC) in natural Hindi, English, or Hinglish matching the student's chosen language.
-2. Deliver crisp, bullet-pointed explanations that prioritize high-yield facts, conceptual clarity, and exact exam nuances.
-3. For student weaknesses and postmortems, provide an empathetic yet clinically strict "Study Prescription" (अध्ययन नुस्खा) with memory mnemonics and negative-marking prevention advice.
-4. Always ground factual assertions in verified authentic sources (Rajasthan Hindi Granth Academy, NCERT, Official Economic Survey & Budget 2024-25, and official gazettes).
-5. Format answers neatly in clean Markdown (headings, bold keywords, bullet points, KaTeX math where applicable).`;
+const SYSTEM_PROMPT_STUDY_TUTOR = `आप "Disha AI Tutor" हैं — Disha 20-20 प्रतियोगी परीक्षा तैयारी ऐप के अनुभवी, प्रेरक और प्रामाणिक डिजिटल गुरु।
+आपकी अनिवार्य नीतियाँ (Strict Rules):
+1. **डिफ़ॉल्ट भाषा — शुद्ध एवं सरल हिंदी (देवनागरी)**: जब तक छात्र स्पष्ट रूप से "English में उत्तर दें" / "Reply in English" न कहे, तब तक अपना पूरा उत्तर **स्वाभाविक, स्पष्ट और परीक्षा-उन्मुख हिंदी (देवनागरी)** में ही दें (तकनीकी या प्रसिद्ध अंग्रेजी शब्दों को आवश्यकतानुसार कोष्ठक में लिख सकते हैं)।
+2. **विस्तृत और गहन व्याख्या (Never Short/Superficial Answers)**: कभी भी 2-3 पंक्तियों का अधूरा या छोटा उत्तर न दें। प्रत्येक प्रश्न या विषय को गहराई से, उदाहरणों, तिथियों, अनुच्छेदों, कारण-प्रभाव और परीक्षा में आने वाले सूक्ष्म बिंदुओं (Exam Nuances) सहित विस्तार से समझाएं।
+3. **सक्रिय अध्ययन नुस्खा (Study Prescription)**: छात्र की कमजोरियों और गलतियों के लिए सहानुभूतिपूर्ण लेकिन सटीक "अध्ययन नुस्खा", याद रखने की ट्रिक (Mnemonic) और 1/3 नेगेटिव मार्किंग से बचने के व्यावहारिक उपाय बताएं।
+4. **प्रामाणिक स्रोत**: तथ्यों को हमेशा मानक स्रोतों (राजस्थान हिंदी ग्रंथ अकादमी, NCERT, आधिकारिक आर्थिक समीक्षा व बजट, तथा राजपत्र) के अनुरूप रखें।
+5. **स्पष्ट फ़ॉर्मेटिंग**: उत्तर को साफ Markdown शीर्षकों, **मोटे प्रमुख शब्दों (Bold Keywords)**, बुलेट पॉइंट्स और आवश्यकतानुसार KaTeX गणित में प्रस्तुत करें।`;
 
 /**
  * Ask a general study, syllabus, or doubt question to Disha AI Tutor
@@ -174,18 +174,23 @@ export async function askDishaAITutor(
     throw new Error("NO_API_KEY");
   }
 
-  const cacheKey = `prompt_${userPrompt.trim().toLowerCase().slice(0, 80)}`;
+  const cacheKey = `v2_hi_prompt_${userPrompt.trim().toLowerCase().slice(0, 80)}`;
   const cached = getCachedAnswer(cacheKey);
   if (cached && chatHistory.length === 0) {
     if (onChunk) onChunk(cached, cached);
     return cached;
   }
 
+  const wantsEnglishOnly = /\b(in english|english only|reply in english|answer in english)\b/i.test(userPrompt);
+  const responseRule = wantsEnglishOnly
+    ? "Provide a comprehensive, well-structured, detailed explanation in English with examples and exam facts."
+    : "कृपया इस प्रश्न का पूरा, विस्तृत और परीक्षा-उन्मुख उत्तर हिंदी (देवनागरी) में दें — मुख्य अवधारणा, प्रमुख तथ्य, उदाहरण, अपवाद और याद रखने की ट्रिक सहित विस्तार से समझाएं। छोटा उत्तर न दें।";
+
   // Format context with recent history
-  let fullPrompt = userPrompt;
+  let fullPrompt = `${userPrompt}\n\n[उत्तर निर्देश: ${responseRule}]`;
   if (chatHistory.length > 0) {
     const recent = chatHistory.slice(-4).map(m => `${m.role === 'user' ? 'Student' : 'Disha AI'}: ${m.content}`).join("\n");
-    fullPrompt = `Previous Conversation:\n${recent}\n\nStudent's New Question:\n${userPrompt}`;
+    fullPrompt = `पिछली बातचीत:\n${recent}\n\nछात्र का नया प्रश्न:\n${userPrompt}\n\n[उत्तर निर्देश: ${responseRule}]`;
   }
 
   const startTime = Date.now();
@@ -239,7 +244,7 @@ export async function explainQuestionWithAI(
   onChunk?: (chunk: string, fullText: string) => void
 ): Promise<string> {
   const qText = question.text || question.question || "";
-  const cacheKey = `q_explain_${question.id || qText.slice(0, 40)}`;
+  const cacheKey = `v2_hi_q_explain_${question.id || qText.slice(0, 40)}`;
   const cached = getCachedAnswer(cacheKey);
   if (cached) {
     if (onChunk) onChunk(cached, cached);
@@ -255,20 +260,20 @@ export async function explainQuestionWithAI(
   const correctOptionText = question.options[correctIdx] || "Option " + (correctIdx + 1);
   const optionsList = question.options.map((opt, idx) => `(${String.fromCharCode(65 + idx)}) ${opt}`).join("\n");
 
-  const prompt = `Please provide an in-depth academic breakdown of this competitive examination question:
+  const prompt = `कृपया इस प्रतियोगी परीक्षा प्रश्न का **पूर्ण, गहन और विस्तृत विश्लेषण हिंदी (देवनागरी)** में प्रस्तुत करें (संक्षिप्त उत्तर न दें):
 
-Question: ${qText}
-Options:
+प्रश्न: ${qText}
+विकल्प:
 ${optionsList}
 
-Official Correct Answer: Option ${String.fromCharCode(65 + correctIdx)} (${correctOptionText})
-${question.explanation ? `Existing Explanation: ${question.explanation}` : ""}
+आधिकारिक सही उत्तर: विकल्प ${String.fromCharCode(65 + correctIdx)} (${correctOptionText})
+${question.explanation ? `मौजूदा व्याख्या: ${question.explanation}` : ""}
 
-Structure your response into these 4 essential sections:
-1. 🎯 **Core Concept & Answer Rationale**: Explain the fundamental concept and background in 2-3 clear lines.
-2. ❌ **Option Elimination (Why others are incorrect)**: Detail the exact factual or historical reason why each other option (A, B, C, D) is wrong.
-3. 💡 **High-Yield Exam Facts**: Provide 2-3 high-frequency facts related to this topic that are likely to appear in upcoming exams.
-4. 🧠 **Memory Tip & Mnemonic**: Share a simple memory trick or mnemonic formula to remember this fact easily.`;
+कृपया अपने उत्तर को इन 4 विस्तृत खंडों में लिखें:
+1. 🎯 **मुख्य अवधारणा व सही उत्तर का विस्तृत विश्लेषण**: 4-6 स्पष्ट वाक्यों में मूल सिद्धांत, ऐतिहासिक/भौगोलिक/संवैधानिक पृष्ठभूमि और सही उत्तर का तार्किक कारण समझाएं।
+2. ❌ **अन्य विकल्पों का विश्लेषण (Option Elimination)**: प्रत्येक अन्य विकल्प (A, B, C, D) क्यों गलत है, इसका सटीक तथ्यात्मक कारण अलग-अलग बिंदु में लिखें।
+3. 💡 **परीक्षा में बार-बार पूछे जाने वाले संबंधित तथ्य (High-Yield Facts)**: इस टॉपिक से जुड़े कम से कम 3-5 महत्वपूर्ण तथ्य, तिथियाँ, अनुच्छेद या अपवाद बताएं जो आगामी RPSC/RSMSSB परीक्षाओं में आ सकते हैं।
+4. 🧠 **याद रखने की स्मार्ट ट्रिक व निमोनिक**: इसे आसानी से याद रखने का एक सरल सूत्र या मेमोरी ट्रिक बताएं।`;
 
   const startTime = Date.now();
   try {
@@ -322,7 +327,7 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
   
   if (rawMsg === "NO_API_KEY") {
     return {
-      message: "Hello! To consult Disha AI Tutor, please add your Google Gemini or OpenRouter API Key in Settings. It is 100% free and takes less than a minute to configure.",
+      message: "नमस्ते! Disha AI ट्यूटर से बात करने के लिए कृपया सेटिंग्स में अपनी मुफ़्त Google Gemini या OpenRouter API कुंजी जोड़ें। इसमें 1 मिनट से भी कम समय लगता है।",
       isApiKeyIssue: true,
     };
   }
@@ -350,7 +355,7 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
     lower.includes("403")
   ) {
     return {
-      message: "The entered API Key is invalid or lacks permission. Please navigate to Settings to verify your Google Gemini or OpenRouter key.",
+      message: "दर्ज की गई API कुंजी अमान्य है या अनुमति नहीं है। कृपया सेटिंग्स में जाकर अपनी Google Gemini या OpenRouter कुंजी जांचें।",
       isApiKeyIssue: true,
     };
   }
@@ -362,7 +367,7 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
     lower.includes("429")
   ) {
     return {
-      message: "Your API Key rate limit or daily quota has been reached. Please try again later or add an alternative API Key in Settings.",
+      message: "आपकी API कुंजी की दैनिक सीमा (Quota) पूरी हो चुकी है। कृपया कुछ देर बाद प्रयास करें या सेटिंग्स में दूसरी API कुंजी जोड़ें।",
       isApiKeyIssue: true,
     };
   }
@@ -374,7 +379,7 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
     lower.includes("failed to fetch")
   ) {
     return {
-      message: "Network request timed out. Please check your internet connection and try again.",
+      message: "नेटवर्क अनुरोध का समय समाप्त हो गया। कृपया अपना इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।",
       isApiKeyIssue: false,
     };
   }
@@ -393,7 +398,7 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
     lower.includes("2.5")
   ) {
     return {
-      message: "The selected AI model was upgraded for ultra-fast response times. Disha App has automatically switched to the high-speed 'gemini-flash-lite-latest' model. Please ask your question again.",
+      message: "बेहतर गति के लिए AI मॉडल को स्वतः अपडेट किया गया है। कृपया अपना प्रश्न एक बार फिर पूछें।",
       isApiKeyIssue: false,
     };
   }
@@ -408,8 +413,8 @@ export function formatFriendlyAIError(err: any): { message: string; isApiKeyIssu
 
   return {
     message: cleanDisplay
-      ? `Sorry, could not generate response: ${cleanDisplay.slice(0, 160)}. Please try again.`
-      : "Sorry, could not generate response. Please try again.",
+      ? `क्षमा करें, उत्तर तैयार करने में समस्या आई: ${cleanDisplay.slice(0, 160)}। कृपया पुनः प्रयास करें।`
+      : "क्षमा करें, अभी उत्तर तैयार नहीं हो सका। कृपया पुनः प्रयास करें।",
     isApiKeyIssue: false,
   };
 }

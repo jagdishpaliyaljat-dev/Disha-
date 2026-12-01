@@ -53,13 +53,13 @@ interface DishaAITutorModalProps {
 }
 
 const QUICK_SUGGESTIONS = [
-  { label: "🎬 Watch Ad (+5 Free AI Doubts)", prompt: "ACTION_WATCH_AD_REWARD", isSpecialAction: true },
-  { label: "AI Weakness Postmortem & Study Plan", prompt: "ACTION_WEAKNESS_POSTMORTEM", isSpecialAction: true },
-  { label: "30-Day Ideal Study Plan", prompt: "My Rajasthan competitive exam is in 30 days. Please create an ideal daily study schedule and timetable for me." },
-  { label: "Trick to Memorize UNESCO 6 Hill Forts", prompt: "Explain the memory trick and key details for Rajasthan's 6 UNESCO World Heritage hill forts." },
-  { label: "How to Avoid Negative Marking?", prompt: "What is the scientific strategy to avoid 1/3 negative marking and eliminate random guessing in RPSC and RSMSSB exams?" },
-  { label: "What is the RPSC 5th Option (Option E)?", prompt: "Explain RPSC's 5th option (Option E) rule and the disqualification threshold for leaving more than 10% questions blank." },
-  { label: "6 Military Cantonments in 1857 Mutiny", prompt: "Which were the 6 military cantonments in Rajasthan during the 1857 revolt, and where did no mutiny occur?" }
+  { label: "🎬 विज्ञापन देखें (+5 मुफ़्त AI डाउट्स पाएं)", prompt: "ACTION_WATCH_AD_REWARD", isSpecialAction: true },
+  { label: "🩺 AI कमजोरी पोस्टमॉर्टम व अध्ययन योजना", prompt: "ACTION_WEAKNESS_POSTMORTEM", isSpecialAction: true },
+  { label: "📅 30-दिन की आदर्श अध्ययन समय-सारणी", prompt: "मेरी राजस्थान प्रतियोगी परीक्षा 30 दिनों में है। कृपया मेरे लिए एक विस्तृत दैनिक अध्ययन योजना और समय-सारणी हिंदी में बनाइए।" },
+  { label: "🏰 UNESCO 6 पहाड़ी किले याद करने की ट्रिक", prompt: "राजस्थान के 6 UNESCO विश्व धरोहर पहाड़ी किलों के नाम, जिले और मुख्य परीक्षा तथ्य याद करने की आसान ट्रिक हिंदी में विस्तार से समझाएं।" },
+  { label: "🎯 1/3 नेगेटिव मार्किंग से कैसे बचें?", prompt: "RPSC और RSMSSB परीक्षाओं में 1/3 नेगेटिव मार्किंग से बचने और विकल्प उन्मूलन (Option Elimination) की वैज्ञानिक रणनीति हिंदी में विस्तार से बताएं।" },
+  { label: "🔘 RPSC का 5वाँ विकल्प (Option E) नियम क्या है?", prompt: "RPSC के 5वें विकल्प (Option E) के नियम और 10% से अधिक प्रश्न खाली छोड़ने पर अयोग्यता के नियम को हिंदी में उदाहरण सहित विस्तार से समझाएं।" },
+  { label: "⚔️ 1857 की क्रांति की 6 सैनिक छावनियाँ", prompt: "1857 के विद्रोह के समय राजस्थान में 6 सैनिक छावनियाँ कौन-सी थीं और किन छावनियों में विद्रोह नहीं हुआ था? पूरा विवरण हिंदी में बताएं।" }
 ];
 
 export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
@@ -98,7 +98,7 @@ export const DishaAITutorModal: React.FC<DishaAITutorModalProps> = ({
       const initialUserMsg: ChatMessage = {
         id: `user_${Date.now()}`,
         role: "user",
-        content: `Please analyze and explain this question in detail:\n\n"${qText}"`,
+        content: `कृपया इस प्रश्न का विस्तृत विश्लेषण और व्याख्या हिंदी में समझाइए:\n\n"${qText}"`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -508,12 +508,12 @@ ${stepsMarkdown}
             <div>
               <div className="flex items-center gap-1.5">
                 <h3 className="font-black text-sm tracking-tight text-white flex items-center gap-1">
-                  <span>Disha AI Companion</span>
+                  <span>Disha AI गुरु (हिंदी)</span>
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 </h3>
               </div>
               <p className="text-[11px] text-slate-200 font-bold">
-                24×7 Rajasthan Exam Digital Mentor
+                24×7 राजस्थान परीक्षा डिजिटल मेंटर
               </p>
             </div>
           </div>
@@ -595,17 +595,17 @@ ${stepsMarkdown}
               <div className="p-4 rounded-3xl bg-gradient-to-br from-[#F8FAFC] to-slate-100 dark:from-[#1B1536] dark:to-[#241D48] border border-slate-200 dark:border-[#31275E] shadow-2xs space-y-2">
                 <div className="flex items-center gap-2 text-[#7045D8] dark:text-[#A78BFA] font-black text-xs">
                   <Sparkles className="w-4 h-4 text-[#7045D8]" />
-                  <span>Welcome Aspirant!</span>
+                  <span>नमस्ते परीक्षार्थी! (Disha AI हिंदी में)</span>
                 </div>
                 <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
-                  I am your <strong>Disha AI Digital Mentor</strong>. Ask me anything about Rajasthan competitive exams (RAS, SI, CET, REET, Patwar), GK, history, geography, memory tricks, or exam strategy!
+                  मैं आपका <strong>Disha AI डिजिटल गुरु</strong> हूँ। मुझसे राजस्थान की सभी प्रतियोगी परीक्षाओं (RAS, SI, CET, REET, Patwar), GK, इतिहास, भूगोल, याद करने की ट्रिक्स या परीक्षा रणनीति से जुड़ा कोई भी प्रश्न पूछें — आपको हर उत्तर <strong>विस्तार से हिंदी में</strong> मिलेगा!
                 </p>
               </div>
 
               {/* Quick Suggestion Chips */}
               <div className="space-y-2">
                 <span className="text-[11px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-wider block px-1">
-                  Quick Suggestions
+                  त्वरित सुझाव (Quick Suggestions)
                 </span>
                 <div className="flex flex-col gap-2">
                   {QUICK_SUGGESTIONS.map((item, idx) => (
@@ -711,10 +711,10 @@ ${stepsMarkdown}
               <div className="p-3.5 bg-white dark:bg-[#130E26] border border-slate-200 dark:border-[#31275E] rounded-2xl rounded-bl-xs shadow-xs space-y-1">
                 <div className="flex items-center gap-2 text-[13.5px] font-black text-amber-500">
                   <InlineSpinner size="xs" />
-                  <span>DISHA AI is generating response...</span>
+                  <span>DISHA AI विस्तृत उत्तर तैयार कर रहा है...</span>
                 </div>
                 <p className="text-[12px] text-[#6F768A] dark:text-[#9AA2B8]">
-                  Analyzing exam concepts and key facts...
+                  परीक्षा के तथ्य और अवधारणाओं का विश्लेषण जारी है...
                 </p>
               </div>
             </div>
@@ -750,7 +750,7 @@ ${stepsMarkdown}
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={isListening ? "Listening, please speak..." : "Ask your question or doubt..."}
+              placeholder={isListening ? "सुन रहा हूँ, कृपया बोलें..." : "अपना प्रश्न या संदेह हिंदी में पूछें..."}
               disabled={isLoading}
               className="flex-1 min-h-[44px] px-4 py-2.5 bg-slate-100 dark:bg-[#130E26] border border-slate-200 dark:border-[#31275E] rounded-xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#7045D8] dark:focus:ring-[#A78BFA] transition-all"
             />

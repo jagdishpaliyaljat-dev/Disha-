@@ -61,12 +61,6 @@ export const LeaderboardManagerSection: React.FC = () => {
     }
   };
 
-  const handleSeedData = () => {
-    LeaderboardManagerService.seedDummyLeaderboard(selectedWeek);
-    triggerAdminToast('Benchmark leaderboard participants generated', 'success');
-    loadData();
-  };
-
   const filteredEntries = entries.filter(
     (e) =>
       e.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -131,16 +125,6 @@ export const LeaderboardManagerSection: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {entries.length === 0 && (
-            <button
-              onClick={handleSeedData}
-              className="px-3 py-2 text-xs font-semibold rounded-xl bg-[#7045D8]/20 text-blue-400 border border-blue-500/30 hover:bg-[#7045D8]/30 flex items-center gap-1.5 transition"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Seed Benchmark Cohort</span>
-            </button>
-          )}
-
           <button
             onClick={handleResetLeaderboard}
             className="px-3 py-2 text-xs font-semibold rounded-xl bg-rose-600/20 text-rose-400 border border-rose-500/30 hover:bg-rose-600/30 flex items-center gap-1.5 transition"

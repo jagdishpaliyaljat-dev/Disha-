@@ -994,8 +994,11 @@ function TopicDetailView({
           </section>
         )}
 
-        {/* 3. ASSESSMENT MODE SELECTION PANEL */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 sm:p-5 shadow-sm space-y-3.5">
+        {/* 3. DIRECT-ACTION ASSESSMENT MODE BUTTONS */}
+        <section
+          aria-label="Direct Start Actions"
+          className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 sm:p-5 shadow-sm space-y-3.5"
+        >
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#31275E]">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/20 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shrink-0">
@@ -1003,7 +1006,7 @@ function TopicDetailView({
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  Select Assessment Mode
+                  सीधे शुरू करें (Choose Mode)
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Official RPSC / RSMSSB 5-Option OMR Standard
@@ -1015,67 +1018,91 @@ function TopicDetailView({
             </span>
           </div>
 
-          {/* Primary Action 1: Live Test Mode */}
-          <button
-            type="button"
-            onClick={() => handleStartTopicMCQ(true)}
-            disabled={isFetching}
-            className="w-full text-left p-4 rounded-xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:from-[#6339CA] hover:to-[#4F29AC] text-white shadow-md shadow-purple-600/20 border border-white/15 flex items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
-          >
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
-                {isFetching ? (
-                  <RefreshCw className="w-5 h-5 animate-spin text-amber-300" />
-                ) : (
-                  <Target className="w-5 h-5 text-amber-300" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm sm:text-base font-extrabold text-white">
-                    {isFetching ? "Loading Test Session..." : "Live Test Mode"}
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/25 text-amber-200 border border-amber-300/30">
-                    Exam Simulation
-                  </span>
-                  {isTestLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Direct Action 1: Practice Mode */}
+            <button
+              type="button"
+              data-testid="topic-practice-mode-btn"
+              onClick={() => handleStartTopicMCQ(false)}
+              disabled={isFetching}
+              className="group relative w-full min-h-[112px] text-left p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-lg shadow-emerald-600/20 border-b-4 border-emerald-800/70 active:border-b-0 active:translate-y-0.5 flex flex-col justify-between gap-3 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <div className="flex items-start justify-between gap-2 w-full">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                    {isFetching ? (
+                      <RefreshCw className="w-5 h-5 animate-spin text-emerald-100" />
+                    ) : (
+                      <BookOpen className="w-5 h-5 text-white" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base font-black tracking-tight text-white">
+                        Practice Mode
+                      </span>
+                      {isPracticeLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+                    </div>
+                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-white/15 text-emerald-50">
+                      No Negative · व्याख्या सहित
+                    </span>
+                  </div>
                 </div>
-                <p className="text-xs text-purple-100/90 mt-1 leading-relaxed">
-                  {estimatedMinutes} min timer · 1/3 negative marking · Detailed score &amp; rank card
-                </p>
               </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
-          </button>
 
-          {/* Secondary Action 2: Practice Mode */}
-          <button
-            type="button"
-            onClick={() => handleStartTopicMCQ(false)}
-            disabled={isFetching}
-            className="w-full text-left p-4 rounded-xl bg-slate-50/80 dark:bg-[#130E26]/80 hover:bg-purple-50/60 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] flex items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
-          >
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
-                <BookOpen className="w-5 h-5" />
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 w-full">
+                <span className="text-[11px] font-medium text-emerald-50/95">
+                  तुरंत सही उत्तर व हिंदी व्याख्या
+                </span>
+                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-emerald-800 text-xs font-black shadow-xs group-hover:scale-105 transition-transform shrink-0">
+                  <span>{isFetching ? "लोडिंग..." : "शुरू करें"}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
               </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    Practice Mode
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
-                    No Negative
-                  </span>
-                  {isPracticeLocked && <Lock className="w-3.5 h-3.5 text-amber-500" />}
+            </button>
+
+            {/* Direct Action 2: Live Test Mode */}
+            <button
+              type="button"
+              data-testid="topic-test-mode-btn"
+              onClick={() => handleStartTopicMCQ(true)}
+              disabled={isFetching}
+              className="group relative w-full min-h-[112px] text-left p-4 rounded-2xl bg-gradient-to-br from-[#7045D8] to-[#4F29AC] hover:from-[#7C52E2] hover:to-[#5B32BF] text-white shadow-lg shadow-[#7045D8]/25 border-b-4 border-[#381B7E] active:border-b-0 active:translate-y-0.5 flex flex-col justify-between gap-3 transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]"
+            >
+              <div className="flex items-start justify-between gap-2 w-full">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                    {isFetching ? (
+                      <RefreshCw className="w-5 h-5 animate-spin text-amber-300" />
+                    ) : (
+                      <Target className="w-5 h-5 text-amber-300" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base font-black tracking-tight text-white">
+                        Live Test Mode
+                      </span>
+                      {isTestLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+                    </div>
+                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/25 text-amber-200 border border-amber-300/30">
+                      {estimatedMinutes} Min · -⅓ Negative
+                    </span>
+                  </div>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                  Untimed learning · Instant answer check &amp; bilingual explanations
-                </p>
               </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-          </button>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 w-full">
+                <span className="text-[11px] font-medium text-purple-100/95">
+                  रियल एग्जाम टाइमर व रैंक कार्ड
+                </span>
+                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#4F29AC] text-xs font-black shadow-xs group-hover:scale-105 transition-transform shrink-0">
+                  <span>{isFetching ? "लोडिंग..." : "टेस्ट दें"}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
+          </div>
         </section>
 
         {/* 4. INSTITUTIONAL EXAM GUIDELINES */}

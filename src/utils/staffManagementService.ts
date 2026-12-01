@@ -33,68 +33,7 @@ let inMemoryAuditLogs: StaffAuditLog[] = [];
  * Generate default seed staff if cache is blank
  */
 function getSeedStaffMembers(): StaffMember[] {
-  return [
-    {
-      id: "9a821db5-5257-42b2-af8a-7f9369b7937f",
-      email: "jagdishpaliyaljat@gmail.com",
-      name: "Jagdish Paliyal",
-      displayName: "Jagdish Paliyal (Owner)",
-      role: "super_admin",
-      status: "active",
-      permissions: DEFAULT_ROLE_PERMISSIONS.super_admin,
-      assignedSubjects: ["All Subjects"],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      lastActiveAt: new Date().toISOString(),
-    },
-    {
-      id: "62971883-2873-4134-852d-8fe17b22c0a7",
-      email: "zdpaliyal@gmail.com",
-      name: "ZD Paliyal",
-      displayName: "ZD Paliyal (Super Admin)",
-      role: "super_admin",
-      status: "active",
-      permissions: DEFAULT_ROLE_PERMISSIONS.super_admin,
-      assignedSubjects: ["All Subjects"],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      lastActiveAt: new Date().toISOString(),
-    },
-    {
-      id: "staff-seed-sme-01",
-      email: "economics.sme@disha2020.in",
-      name: "Dr. Ramesh Sharma",
-      displayName: "Dr. Ramesh Sharma",
-      role: "sme_teacher",
-      status: "active",
-      permissions: DEFAULT_ROLE_PERMISSIONS.sme_teacher,
-      assignedSubjects: ["Economics", "Rajasthan Economy"],
-      createdAt: "2026-02-10T10:00:00.000Z",
-      lastActiveAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-    },
-    {
-      id: "staff-seed-reviewer-01",
-      email: "reviewer.pyq@disha2020.in",
-      name: "Pooja Choudhary",
-      displayName: "Pooja Choudhary",
-      role: "content_reviewer",
-      status: "active",
-      permissions: DEFAULT_ROLE_PERMISSIONS.content_reviewer,
-      assignedSubjects: ["All Subjects"],
-      createdAt: "2026-02-15T14:30:00.000Z",
-      lastActiveAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    },
-    {
-      id: "staff-seed-support-01",
-      email: "helpdesk@disha2020.in",
-      name: "Vikram Singh",
-      displayName: "Vikram Singh",
-      role: "support_agent",
-      status: "active",
-      permissions: DEFAULT_ROLE_PERMISSIONS.support_agent,
-      assignedSubjects: ["Support Desk"],
-      createdAt: "2026-02-20T09:00:00.000Z",
-      lastActiveAt: new Date(Date.now() - 3600000 * 1).toISOString(),
-    },
-  ];
+  return [];
 }
 
 export function getCachedStaffMembers(): StaffMember[] {
@@ -103,14 +42,20 @@ export function getCachedStaffMembers(): StaffMember[] {
       const raw = localStorage.getItem(STAFF_MEMBERS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((m: StaffMember) => !m?.id?.startsWith("staff-seed-"));
+          if (cleaned.length !== parsed.length) {
+            setCachedStaffMembers(cleaned);
+          }
+          if (cleaned.length > 0) return cleaned;
+        }
       }
     }
   } catch {}
-  if (inMemoryStaffMembers.length > 0) return inMemoryStaffMembers;
-  const seeds = getSeedStaffMembers();
-  setCachedStaffMembers(seeds);
-  return seeds;
+  if (inMemoryStaffMembers.length > 0) {
+    return inMemoryStaffMembers.filter((m) => !m?.id?.startsWith("staff-seed-"));
+  }
+  return getSeedStaffMembers();
 }
 
 export function setCachedStaffMembers(members: StaffMember[]): void {

@@ -91,6 +91,7 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 - Production Vite build (`pnpm build`): `✓ built in 18.18s` (zero errors) (VERIFIED after final edits).
 - Capacitor Android Sync (`./node_modules/.bin/cap sync android`): finished in `4.871s`, exited 0 (VERIFIED after final edits).
 - 2026-12-01 (Profile UI Update): Removed `पढ़ाई और ऐप सेटिंग्स` section from `src/components/ProfileTab.tsx`, added top-right Settings icon button (`AppSettingsModal`) in header, and converted all Profile UI strings to English only. Verified `./node_modules/.bin/tsc --noEmit` (0 errors) and `tests/profile-tab-ui.test.tsx` (2/2 passed).
+- 2026-12-01 (Settings UI Redesign): Redesigned `src/components/AppSettingsModal.tsx` in English-only with a 4-tab segmented filter (`All`, `Practice`, `AI Tutor`, `Backup`), removing duplicate functions already in `ProfileTab` (Profile/Exam edit, Theme/Eye Comfort toggles, Legal & Support). Verified `tests/offline-and-backup.test.tsx` (5/5), `tests/profile-tab-ui.test.tsx` (2/2), and `pnpm build` (`✓ built in 7.64s`).
 
 ## Open questions for user
 - Provide production AdMob App ID to replace Google Test App ID `ca-app-pub-3940256099942544~3347511713` in `android/app/src/main/AndroidManifest.xml` before Play Store release.

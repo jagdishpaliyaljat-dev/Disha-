@@ -15,74 +15,7 @@ const REVIEW_QUEUE_STORAGE_KEY = "disha2020_question_review_queue_v1";
  * Generate default seed pending questions if queue is completely empty
  */
 function getSeedReviewQuestions(): Question[] {
-  return [
-    {
-      id: "q_rev_seed_01",
-      topicId: "t_eco_01",
-      chapterId: "ch_eco_01",
-      subjectId: "sub_eco",
-      subject: "Economics",
-      chapter: "Macroeconomic Overview",
-      topic: "GDP & Growth Projections",
-      text: "What was the estimated real GDP growth rate projected in the Economic Survey 2023-24 for the upcoming fiscal year?",
-      options: ["6.0% - 6.5%", "6.5% - 7.0%", "7.0% - 7.5%", "8.0% - 8.5%"],
-      correctIndex: 1,
-      explanation: "The Economic Survey projected a conservative real GDP growth of 6.5–7.0% for FY25 taking global headwinds into account.",
-      importantFact: "Survey uses dynamic baseline models for macroeconomic forecasting.",
-      difficulty: "medium",
-      year: 2024,
-      examName: "UPSC CSE Prelims",
-      isPYQ: false,
-      approvalStatus: "pending_review",
-      submittedBy: "staff-seed-sme-01",
-      submittedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    },
-    {
-      id: "q_rev_seed_02",
-      topicId: "t_eco_02",
-      chapterId: "ch_eco_01",
-      subjectId: "sub_eco",
-      subject: "Economics",
-      chapter: "Fiscal Developments",
-      topic: "Fiscal Deficit Targets",
-      text: "According to the Medium-Term Fiscal Policy Statement, the Central Government committed to bring the fiscal deficit below what percentage of GDP by FY 2025-26?",
-      options: ["3.5%", "4.0%", "4.5%", "5.0%"],
-      correctIndex: 2,
-      explanation: "The fiscal consolidation glide path announced in Union Budget aims to achieve a fiscal deficit below 4.5% of GDP by FY26.",
-      importantFact: "Fiscal Responsibility and Budget Management (FRBM) targets.",
-      difficulty: "hard",
-      year: 2024,
-      examName: "RAS Prelims",
-      isPYQ: true,
-      approvalStatus: "pending_review",
-      submittedBy: "staff-seed-sme-01",
-      submittedAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-    },
-    {
-      id: "q_rev_seed_03",
-      topicId: "t_eco_03",
-      chapterId: "ch_eco_02",
-      subjectId: "sub_eco",
-      subject: "Economics",
-      chapter: "Monetary Management",
-      topic: "Inflation Targeting",
-      text: "Under the Reserve Bank of India Act, 1934, what is the flexible inflation target mandate set for the Monetary Policy Committee (MPC)?",
-      options: ["3% (+/- 1%)", "4% (+/- 2%)", "5% (+/- 2%)", "2% - 6% without mid-point"],
-      correctIndex: 1,
-      explanation: "The statutory inflation target is 4.0% with a tolerance band of +/- 2 percentage points (i.e., 2% to 6%).",
-      importantFact: "Section 45ZA of the RBI Act empowers the Central Government to determine the target in consultation with RBI.",
-      difficulty: "medium",
-      year: 2023,
-      examName: "UPSC CSE Prelims",
-      isPYQ: true,
-      approvalStatus: "pending_review",
-      reviewNotes: "Please verify whether Hindi translation of options is included and add mention of Section 45ZA in explanation.",
-      submittedBy: "staff-seed-sme-01",
-      submittedAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-      reviewedBy: "staff-seed-reviewer-01",
-      reviewedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-    },
-  ];
+  return [];
 }
 
 let inMemoryReviewQueue: Question[] = [];
@@ -93,14 +26,20 @@ export function getCachedReviewQuestions(): Question[] {
       const raw = localStorage.getItem(REVIEW_QUEUE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((q: Question) => !q?.id?.startsWith("q_rev_seed_"));
+          if (cleaned.length !== parsed.length) {
+            setCachedReviewQuestions(cleaned);
+          }
+          if (cleaned.length > 0) return cleaned;
+        }
       }
     }
   } catch {}
-  if (inMemoryReviewQueue.length > 0) return inMemoryReviewQueue;
-  const seeds = getSeedReviewQuestions();
-  setCachedReviewQuestions(seeds);
-  return seeds;
+  if (inMemoryReviewQueue.length > 0) {
+    return inMemoryReviewQueue.filter((q) => !q?.id?.startsWith("q_rev_seed_"));
+  }
+  return getSeedReviewQuestions();
 }
 
 export function setCachedReviewQuestions(questions: Question[]): void {

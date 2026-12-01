@@ -341,21 +341,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   />
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isAuthenticated) {
-                    onOpenLogin?.();
-                    return;
-                  }
-                  triggerHaptic("light");
-                  setShowEditProfileModal(true);
-                }}
-                className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
-                aria-label="Edit Profile"
-              >
-                <Edit2 size={12} />
-              </button>
             </div>
 
             {/* Profile Info */}
@@ -384,6 +369,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 {isAuthenticated && (
                   <button
                     type="button"
+                    aria-label="Edit Profile"
                     onClick={() => {
                       triggerHaptic("light");
                       setShowEditProfileModal(true);

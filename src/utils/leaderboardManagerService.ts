@@ -80,10 +80,12 @@ export class LeaderboardManagerService {
       }
     }
 
-    return entries.map((entry) => ({
-      ...entry,
-      isBanned: banned.has(entry.userId),
-    }));
+    return entries
+      .filter((entry) => !entry?.userId?.startsWith('seed-user-'))
+      .map((entry) => ({
+        ...entry,
+        isBanned: banned.has(entry.userId),
+      }));
   }
 
   public static saveWeeklyLeaderboard(entries: LeaderboardUserEntry[], weekId?: string): void {
@@ -109,35 +111,7 @@ export class LeaderboardManagerService {
     };
   }
 
-  public static seedDummyLeaderboard(weekId?: string): LeaderboardUserEntry[] {
-    const targetWeek = weekId || this.getStartOfWeekId();
-    const dummyNames = [
-      'Pooja Sharma', 'Rahul Verma', 'Anita Meena', 'Vikram Singh',
-      'Sunil Choudhary', 'Kavita Rathore', 'Deepak Yadav', 'Priya Joshi'
-    ];
-
-    const seeded: LeaderboardUserEntry[] = dummyNames.map((name, idx) => {
-      const attempted = 120 - idx * 10;
-      const correct = Math.round(attempted * (0.95 - idx * 0.04));
-      const accuracy = Math.round((correct / attempted) * 100);
-      const points = correct * 4 + 50;
-
-      return {
-        userId: `seed-user-${idx + 1}`,
-        userName: name,
-        email: `${name.toLowerCase().replace(' ', '.')}@student.exam`,
-        weekId: targetWeek,
-        totalAttempted: attempted,
-        totalCorrect: correct,
-        averageAccuracy: accuracy,
-        totalPoints: points,
-        streakDays: Math.max(1, 15 - idx),
-        isBanned: false,
-        updatedAt: new Date().toISOString(),
-      };
-    });
-
-    this.saveWeeklyLeaderboard(seeded, targetWeek);
-    return seeded;
+  public static seedDummyLeaderboard(_weekId?: string): LeaderboardUserEntry[] {
+    return [];
   }
 }

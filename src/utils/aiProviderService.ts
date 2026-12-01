@@ -859,7 +859,7 @@ export async function executeAICompletion({
             },
           });
 
-          const config: any = { temperature };
+          const config: any = { temperature, maxOutputTokens: 4096 };
           if (systemPrompt) config.systemInstruction = systemPrompt;
           if (jsonMode) config.responseMimeType = "application/json";
 
