@@ -457,11 +457,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab?.("pyq_vault")}
+              onClick={() => onNavigateTab?.("current_affairs")}
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#31275E] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
-              <FileText className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
-              <span>PYQ Papers</span>
+              <Newspaper className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
+              <span>Current Affairs</span>
             </button>
           </div>
         </section>
@@ -558,39 +558,29 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </div>
             </motion.button>
 
-            {/* PYQ Vault */}
+            {/* Current Affairs */}
             <motion.button
               type="button"
               whileTap={{ scale: 0.98 }}
               onClick={() => {
-                if (!isEnabled("pyq_vault")) {
-                  showAppToast(features.pyq_vault?.maintenanceMessage || "Previous Year Papers (PYQ) feature is temporarily disabled by admin.", "info", "Temporarily Closed");
-                  return;
-                }
-                onNavigateTab?.("pyq_vault");
+                onNavigateTab?.("current_affairs");
               }}
-              className={`bg-white dark:bg-[#1B1536] p-3.5 sm:p-4 rounded-2xl border shadow-xs flex flex-col justify-between min-h-[108px] sm:min-h-[118px] text-left transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8] ${
-                isEnabled("pyq_vault")
-                  ? "border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA]"
-                  : "border-slate-300 dark:border-slate-800 opacity-60"
-              }`}
+              className="bg-white dark:bg-[#1B1536] p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col justify-between min-h-[108px] sm:min-h-[118px] text-left transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
             >
               <div className="flex items-center justify-between w-full">
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/12 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <FileText className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
+                  <Newspaper className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className={`text-xs font-extrabold tracking-wide ${
-                  isEnabled("pyq_vault") ? "text-amber-700 dark:text-amber-400" : "text-slate-400"
-                }`}>
-                  {isEnabled("pyq_vault") ? "PYQ" : "PAUSED"}
+                <span className="text-xs font-extrabold tracking-wide text-amber-700 dark:text-amber-400">
+                  DAILY
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                  PYQ Vault
+                  Current Affairs
                 </h3>
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug">
-                  {isEnabled("pyq_vault") ? "Previous year papers" : "Temporarily Closed"}
+                  Daily GK, MCQs &amp; PDFs
                 </p>
               </div>
             </motion.button>

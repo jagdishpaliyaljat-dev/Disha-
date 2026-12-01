@@ -336,7 +336,7 @@ export interface UserPersonalAIKey {
   latencyMs?: number;
 }
 
-export type ActiveTab = "home" | "topics" | "analytics" | "wrong" | "profile" | "admin" | "notifications" | "analyzer" | "pyq_vault" | "live_tests" | "test_series" | "news" | "admin_news" | "about" | "privacy-policy" | "terms-of-service" | "contact" | "disclaimer" | "not_found" | "checkout" | "payment_return";
+export type ActiveTab = "home" | "topics" | "analytics" | "wrong" | "profile" | "admin" | "notifications" | "analyzer" | "pyq_vault" | "live_tests" | "test_series" | "current_affairs" | "news" | "admin_news" | "about" | "privacy-policy" | "terms-of-service" | "contact" | "disclaimer" | "not_found" | "checkout" | "payment_return";
 
 export interface FAQItem {
   question: string;

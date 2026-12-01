@@ -190,6 +190,7 @@ const TopicsTab = safeLazy<typeof import('./components/TopicsTab').TopicsTab>(()
 const ProfileTab = safeLazy<typeof import('./components/ProfileTab').ProfileTab>(() => import('./components/ProfileTab'), 'ProfileTab');
 const AdminTab = safeLazy<typeof import('./components/AdminTab').AdminTab>(() => import('./components/AdminTab'), 'AdminTab');
 const PYQVaultTab = safeLazy<typeof import('./components/PYQVaultTab').PYQVaultTab>(() => import('./components/PYQVaultTab'), 'PYQVaultTab');
+const CurrentAffairsTab = safeLazy<typeof import('./components/currentAffairs/CurrentAffairsTab').CurrentAffairsTab>(() => import('./components/currentAffairs/CurrentAffairsTab'), 'CurrentAffairsTab');
 const LiveTestsTab = safeLazy<typeof import('./components/LiveTestsTab').LiveTestsTab>(() => import('./components/LiveTestsTab'), 'LiveTestsTab');
 const WrongTab = safeLazy<typeof import('./components/WrongTab').WrongTab>(() => import('./components/WrongTab'), 'WrongTab');
 const NotificationsPage = safeLazy<typeof import('./components/NotificationsPage').NotificationsPage>(() => import('./components/NotificationsPage'), 'NotificationsPage');
@@ -2983,6 +2984,15 @@ function AppContent({
             onNavigateTab={(tab: ActiveTab) => setActiveTab(tab)}
             isAdmin={isAdmin}
             onOpenAdminManage={() => setIsManagePYQVaultOpen(true)}
+          />
+        )}
+
+        {activeTab === 'current_affairs' && (
+          <CurrentAffairsTab
+            onStartSession={handleStartSession}
+            onNavigateTab={(tab: ActiveTab) => setActiveTab(tab)}
+            isAdmin={isAdmin}
+            onOpenAdminManage={() => setActiveTab('admin')}
           />
         )}
 

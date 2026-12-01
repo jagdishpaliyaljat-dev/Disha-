@@ -57,6 +57,10 @@ const AdminDashboardSection = adminSafeLazy<any>(() => import("./admin/AdminDash
 const AdminAnalyticsDashboard = adminSafeLazy<any>(() => import("./admin/AdminAnalyticsDashboard"), "AdminAnalyticsDashboard");
 const AdminSyllabusSection = adminSafeLazy<any>(() => import("./admin/AdminSyllabusSection"), "AdminSyllabusSection");
 const AdminNewsSection = adminSafeLazy<any>(() => import("./admin/AdminNewsSectionV2"), "AdminNewsSection");
+const AdminCurrentAffairsSection = adminSafeLazy<any>(
+  () => import("./admin/AdminCurrentAffairsSection").then((m) => ({ default: m.AdminCurrentAffairsSection })),
+  "AdminCurrentAffairsSection"
+);
 const AdminBannerManagementSection = adminSafeLazy<any>(() => import("./admin/AdminBannerManagementSection"), "AdminBannerManagementSection");
 const AdminUserManagementSection = adminSafeLazy<any>(() => import("./admin/AdminUserManagementSection"), "AdminUserManagementSection");
 const AdminMessagesSection = adminSafeLazy<any>(() => import("./admin/AdminMessagesSection"), "AdminMessagesSection");
@@ -259,7 +263,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
   const [subTabTests, setSubTabTests] = React.useState<"mock" | "battle">(
     initialNav.pillar === "tests" && initialNav.subTab ? (initialNav.subTab as any) : "mock"
   );
-  const [subTabEditorial, setSubTabEditorial] = React.useState<"news" | "banners" | "directory" | "doubts" | "notifications" | "messages">(
+  const [subTabEditorial, setSubTabEditorial] = React.useState<"news" | "current_affairs" | "banners" | "directory" | "doubts" | "notifications" | "messages">(
     initialNav.pillar === "editorial" && initialNav.subTab ? (initialNav.subTab as any) : "news"
   );
   const [notifWorkspaceMode, setNotifWorkspaceMode] = React.useState<"smart" | "broadcast">("smart");
@@ -1488,6 +1492,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                 <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-x-auto no-scrollbar">
                   {[
                     { id: "news", label: "Articles CMS" },
+                    { id: "current_affairs", label: "Current Affairs" },
                     { id: "banners", label: "App Banners" },
                     { id: "directory", label: "Students" },
                     { id: "doubts", label: "Doubt Desk" },
@@ -1510,6 +1515,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
 
                 <React.Suspense fallback={<AdminSectionLoader type="cards" title="Loading Community Tools..." />}>
                   {subTabEditorial === "news" && <AdminNewsSection onBackToAdmin={() => handleSelectPillar("dashboard")} />}
+                  {subTabEditorial === "current_affairs" && <AdminCurrentAffairsSection onBackToAdmin={() => handleSelectPillar("dashboard")} />}
                   {subTabEditorial === "banners" && <AdminBannerManagementSection />}
                   {subTabEditorial === "directory" && (
                     <div className="space-y-4">
