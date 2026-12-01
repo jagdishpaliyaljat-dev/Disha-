@@ -62,6 +62,7 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
   onReload,
 }) => {
   const [formData, setFormData] = useState<FreePlanConfig>(() => ({ ...config }));
+  const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [releaseNotes, setReleaseNotes] = useState("");
@@ -70,8 +71,11 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
 
   useEffect(() => {
-    setFormData({ ...config });
-  }, [config]);
+    // Do not wipe unsaved admin ticks when background Realtime/30s sync refreshes `config`
+    if (!isDirty) {
+      setFormData({ ...config });
+    }
+  }, [config, isDirty]);
 
   const loadVersions = async () => {
     const list = await fetchFreePlanVersions(15);
@@ -89,18 +93,33 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
 
   const handleToggleAccessibleFeature = (key: string) => {
     triggerHaptic("light");
-    const currentList = formData.accessibleFeatures || [];
-    const exists = currentList.includes(key);
-    const updated = exists ? currentList.filter((k) => k !== key) : [...currentList, key];
-    setFormData({ ...formData, accessibleFeatures: updated });
+    setIsDirty(true);
+    setFormData((prev) => {
+      const currentList = Array.isArray(prev.accessibleFeatures) ? prev.accessibleFeatures : [];
+      const exists = currentList.includes(key);
+      const updated = exists ? currentList.filter((k) => k !== key) : [...currentList, key];
+      return { ...prev, accessibleFeatures: updated };
+    });
+  };
+
+  const handleSelectAllAccessible = (enableAll: boolean) => {
+    triggerHaptic("light");
+    setIsDirty(true);
+    setFormData((prev) => ({
+      ...prev,
+      accessibleFeatures: enableAll ? ALL_DISHA_FEATURE_OPTIONS.map((f) => f.key) : [],
+    }));
   };
 
   const handleToggleUnlimitedFeature = (key: string) => {
     triggerHaptic("light");
-    const limits = { ...(formData.featureLimits || {}) };
-    const currentUnlimited = Boolean(limits[key]?.unlimited);
-    limits[key] = { ...limits[key], unlimited: !currentUnlimited };
-    setFormData({ ...formData, featureLimits: limits });
+    setIsDirty(true);
+    setFormData((prev) => {
+      const limits = { ...(prev.featureLimits || {}) };
+      const currentUnlimited = Boolean(limits[key]?.unlimited);
+      limits[key] = { ...limits[key], unlimited: !currentUnlimited };
+      return { ...prev, featureLimits: limits };
+    });
   };
 
   const handleSaveAction = async (publish: boolean) => {
@@ -116,6 +135,7 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
     setIsSaving(false);
 
     if (success) {
+      setIsDirty(false);
       setReleaseNotes("");
       await loadVersions();
       setSaveFeedback({
@@ -138,6 +158,7 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
     const res = await rollbackFreePlanVersion(ver.id, `Rollback to v${ver.versionNumber}`, adminEmail);
     setRollingBackId(null);
     if (res.success && res.config) {
+      setIsDirty(false);
       setFormData(res.config);
       await loadVersions();
       onReload?.();
@@ -520,7 +541,7 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
 
       {/* Accessible Features Checklist */}
       <div className="p-6 rounded-3xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] shadow-xs">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h3 className="text-sm font-bold text-slate-800 dark:text-white">
               मुफ़्त प्लान में सुलभ फ़ीचर्स (Accessible Features for Free Students)
@@ -529,9 +550,25 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
               टिक हटाए गए फ़ीचर्स मुफ़्त छात्रों के लिए पूरी तरह बंद (VIP Locked) रहते हैं।
             </p>
           </div>
-          <span className="text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-3 py-1 rounded-full">
-            {enabledCount} Enabled / {disabledCount} Disabled
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectAllAccessible(true)}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+            >
+              सभी चुनें
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectAllAccessible(false)}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+            >
+              सभी बंद करें
+            </button>
+            <span className="text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-3 py-1 rounded-full">
+              {enabledCount} Enabled / {disabledCount} Disabled
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -548,12 +585,12 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                     : "bg-slate-100/50 dark:bg-white/[0.01] border-dashed border-slate-200 dark:border-white/5 opacity-60"
                 }`}
               >
-                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                <label className="flex items-center gap-3 py-0.5 cursor-pointer flex-1 min-w-0 select-none">
                   <input
                     type="checkbox"
                     checked={isAccessible}
                     onChange={() => handleToggleAccessibleFeature(f.key)}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                    className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
                   />
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
                     {f.label}
