@@ -90,6 +90,7 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 - Earlier sequential full-suite run (`vitest run --fileParallelism=false --testTimeout=15000`): 100/108 files passed (1031/1047 tests); the 6 code/env failures found there were subsequently fixed & verified above, while the remaining 2 live-network suites (`login-system`, `phase8-rls-auth-verification` timeouts) hit Termux Cloudflare/network timeouts (`ConnectTimeoutError` / 5s timeout).
 - Production Vite build (`pnpm build`): `✓ built in 18.18s` (zero errors) (VERIFIED after final edits).
 - Capacitor Android Sync (`./node_modules/.bin/cap sync android`): finished in `4.871s`, exited 0 (VERIFIED after final edits).
+- 2026-12-01 (Profile UI Update): Removed `पढ़ाई और ऐप सेटिंग्स` section from `src/components/ProfileTab.tsx`, added top-right Settings icon button (`AppSettingsModal`) in header, and converted all Profile UI strings to English only. Verified `./node_modules/.bin/tsc --noEmit` (0 errors) and `tests/profile-tab-ui.test.tsx` (2/2 passed).
 
 ## Open questions for user
 - Provide production AdMob App ID to replace Google Test App ID `ca-app-pub-3940256099942544~3347511713` in `android/app/src/main/AndroidManifest.xml` before Play Store release.

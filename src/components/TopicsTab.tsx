@@ -207,6 +207,7 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
         topic={activeTopic}
         activeChapter={activeChapter}
         activeSubject={activeSubject}
+        progressStore={progressStore}
         onBack={() => {
           // Robust hierarchical back: Return to topic list (chapter view)
           handleSelectTopic(null);
@@ -610,6 +611,7 @@ interface TopicDetailViewProps {
   topic: Topic;
   activeChapter: Chapter;
   activeSubject: Subject | null;
+  progressStore?: ProgressStore;
   onBack: () => void;
   onStartSession: (session: MCQSession) => void;
 }
@@ -618,6 +620,7 @@ function TopicDetailView({
   topic,
   activeChapter,
   activeSubject,
+  progressStore,
   onBack,
   onStartSession,
 }: TopicDetailViewProps) {
@@ -774,6 +777,37 @@ function TopicDetailView({
   }, [topic.id, topic.questions?.length, topic.questionCount]);
 
   const questionCount = topicCount;
+  const estimatedMinutes = questionCount > 0 ? Math.max(5, Math.ceil(questionCount * 0.8)) : 10;
+
+  const topicStats = React.useMemo(() => {
+    const qs = Array.isArray(topic.questions) ? topic.questions : [];
+    if (!progressStore || qs.length === 0) {
+      return { attempted: 0, correct: 0, accuracyPct: 0, masteryPct: 0 };
+    }
+    let attempted = 0;
+    let correct = 0;
+    for (const q of qs) {
+      const entry = progressStore[q.id];
+      if (entry && entry.status && entry.status !== "unattempted") {
+        attempted += 1;
+        if (entry.status === "correct" || entry.status === "mastered") correct += 1;
+      }
+    }
+    return {
+      attempted,
+      correct,
+      accuracyPct: attempted > 0 ? Math.round((correct / attempted) * 100) : 0,
+      masteryPct: qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0,
+    };
+  }, [progressStore, topic.questions]);
+
+  const userProfile = loadUserProfile();
+  const adminBypass = isUserAdmin(userProfile);
+  const practiceAccess = canAccess("mcq_practice", userProfile);
+  const testAccess = canAccess("topic_tests", userProfile);
+  const isPracticeLocked = !practiceAccess.allowed && !adminBypass;
+  const isTestLocked = !testAccess.allowed && !adminBypass;
+
   const [isDownloaded, setIsDownloaded] = React.useState(false);
   const [isDownloading, setIsDownloading] = React.useState(false);
 
@@ -808,204 +842,275 @@ function TopicDetailView({
 
   return (
     <div className="flex flex-col h-full bg-[#F8FAFC] dark:bg-[#0F0A1E]" id="topic-detail-view">
-      {/* Modern Sticky App Bar */}
-      <header className="bg-white/95 dark:bg-[#130E26]/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 sticky top-0 md:top-14 z-30 shadow-xs pt-[env(safe-area-inset-top,0px)] md:pt-0">
-        <div className="px-4 py-3 min-h-[64px] flex items-center justify-between gap-3 max-w-4xl mx-auto w-full">
+      {/* Institutional Academic Header */}
+      <header className="bg-white/95 dark:bg-[#130E26]/95 backdrop-blur-xl border-b border-slate-200 dark:border-[#31275E] sticky top-0 md:top-14 z-30 pt-[env(safe-area-inset-top,0px)] md:pt-0">
+        <div className="px-4 py-2.5 min-h-[60px] flex items-center justify-between gap-3 max-w-4xl mx-auto w-full">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="w-10 h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200/60 dark:border-white/10 flex items-center justify-center text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0 shadow-xs"
+              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#1B1536] dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
               title="Go Back"
               aria-label="Go Back"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <p className="text-[11px] font-black tracking-wider uppercase text-purple-600 dark:text-purple-400 truncate flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 inline-block animate-pulse" />
-                {getSubjectDisplayName(activeSubject)} · {getChapterDisplayName(activeChapter)}
-              </p>
-              <h2 className="text-base font-black text-slate-900 dark:text-white truncate">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7045D8] dark:text-[#A78BFA] truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7045D8] dark:bg-[#A78BFA] shrink-0" />
+                <span className="truncate">{getSubjectDisplayName(activeSubject)}</span>
+                <span className="text-slate-300 dark:text-slate-600">/</span>
+                <span className="truncate text-slate-500 dark:text-slate-400">{getChapterDisplayName(activeChapter)}</span>
+              </div>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
                 {getTopicDisplayName(topic)}
               </h2>
             </div>
           </div>
+
+          {/* Compact Offline Sync Action in Header */}
+          <button
+            type="button"
+            data-testid="offline-download-btn"
+            onClick={handleOfflineDownload}
+            disabled={isDownloading || isDownloaded}
+            className={`offlineDownload shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border ${
+              isDownloaded
+                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                : "bg-[#7045D8]/10 hover:bg-[#7045D8]/15 dark:bg-[#7045D8]/20 dark:hover:bg-[#7045D8]/30 text-[#5B32BF] dark:text-[#A78BFA] border-[#7045D8]/25 cursor-pointer"
+            }`}
+          >
+            {isDownloaded ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Offline Ready</span>
+              </>
+            ) : isDownloading ? (
+              <>
+                <div className="w-3.5 h-3.5 border-2 border-[#7045D8] border-t-transparent rounded-full animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5" />
+                <span>Save Offline</span>
+              </>
+            )}
+          </button>
         </div>
       </header>
 
-      {/* Main MCQ Practice & Test Series Canvas */}
+      {/* Main Institutional Exam Module Canvas */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-4xl mx-auto w-full pb-36 md:pb-16">
-        {/* TOPIC BANNER - Professional Test Series Aesthetic */}
-        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-7 bg-gradient-to-br from-[#7045D8] via-[#5B32BF] to-[#3B1F8E] text-white shadow-xl shadow-purple-600/20 border border-white/15">
-          <div className="absolute -top-12 -right-12 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-10 -left-10 w-44 h-44 bg-amber-400/20 rounded-full blur-2xl pointer-events-none" />
-
-          {/* Badges Row */}
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 mb-3.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-white/20 backdrop-blur-md text-white border border-white/20 shadow-xs">
-                <Sparkle className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
-                Test Series Module
+        {/* 1. INSTITUTIONAL COURSE / TEST SERIES HEADER CARD */}
+        <section className="rounded-2xl overflow-hidden bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] shadow-sm">
+          {/* Top Branded Institutional Banner */}
+          <div className="relative p-5 sm:p-6 bg-gradient-to-br from-[#7045D8] via-[#5B32BF] to-[#3B1F8E] text-white">
+            <div className="absolute top-0 right-0 w-44 h-44 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/3 blur-2xl pointer-events-none" />
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider bg-white/15 border border-white/20 text-white">
+                <Sparkle className="w-3 h-3 text-amber-300 fill-amber-300" />
+                RPSC &amp; RSMSSB Test Series
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-400/20 border border-amber-300/30 text-amber-200">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 border border-amber-300/35 text-amber-200">
                 <Zap className="w-3 h-3 text-amber-300" />
-                High Yield PYQs
+                High-Yield PYQ
               </span>
             </div>
 
-            <button
-              type="button"
-              data-testid="offline-download-btn"
-              onClick={handleOfflineDownload}
-              disabled={isDownloading || isDownloaded}
-              className={`offlineDownload px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 shadow-xs border ${
-                isDownloaded
-                  ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/40"
-                  : "bg-white/15 hover:bg-white/25 text-white border-white/25 cursor-pointer"
-              }`}
-            >
-              {isDownloaded ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>Offline Ready</span>
-                </>
-              ) : isDownloading ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Downloading...</span>
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5 text-white" />
-                  <span>Save Offline</span>
-                </>
+            <div className="relative z-10">
+              <h1 className="text-xl sm:text-2xl font-black text-white leading-snug tracking-tight">
+                {getTopicDisplayName(topic)}
+              </h1>
+              {getTopicSecondaryTitle(topic) && (
+                <p className="text-xs sm:text-sm text-purple-100/95 mt-1 font-hindi">
+                  {getTopicSecondaryTitle(topic)}
+                </p>
               )}
-            </button>
-          </div>
-
-          {/* Title Area */}
-          <div className="relative z-10">
-            <h1 className="text-xl sm:text-3xl font-black text-white leading-tight tracking-tight drop-shadow-xs">
-              {getTopicDisplayName(topic)}
-            </h1>
-            {getTopicSecondaryTitle(topic) && (
-              <p className="text-xs sm:text-sm text-purple-100/90 mt-1">
-                {getTopicSecondaryTitle(topic)}
+              <p className="text-xs text-purple-100/80 mt-2">
+                {getSubjectDisplayName(activeSubject)} · {getChapterDisplayName(activeChapter)}
               </p>
-            )}
-            <p className="text-xs sm:text-sm text-purple-200/90 mt-2 font-medium">
-              Previous year exam questions (PYQs) and mock questions for RPSC and RSMSSB exams.
-            </p>
+            </div>
           </div>
-        </div>
 
-        {/* MCQ PRACTICE & TEST SIMULATION CARD */}
-        <div className="bg-white dark:bg-[#1B1536] border border-slate-200/80 dark:border-white/10 rounded-3xl p-5 sm:p-6 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between mb-3">
+          {/* Structured 3-Column Academic Metadata Strip (Zero Truncation) */}
+          <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-[#31275E] bg-slate-50/80 dark:bg-[#130E26]/70 border-t border-slate-200 dark:border-[#31275E]">
+            <div className="p-3 sm:p-4 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <HelpCircle className="w-3.5 h-3.5 text-[#7045D8] dark:text-[#A78BFA]" />
+                <span>Questions</span>
+              </div>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                {questionCount} MCQs
+              </p>
+            </div>
+
+            <div className="p-3 sm:p-4 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Live Time</span>
+              </div>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                {estimatedMinutes} Mins
+              </p>
+            </div>
+
+            <div className="p-3 sm:p-4 text-center">
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Marking</span>
+              </div>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                +1 / -⅓
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. STUDENT READINESS & PROGRESS STRIP (Real Stored Progress) */}
+        {topicStats.attempted > 0 && (
+          <section className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 shadow-xs">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Your Topic Readiness
+                </span>
+              </div>
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {topicStats.accuracyPct}% Accuracy
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#130E26] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#7045D8] to-[#10B981] transition-all duration-500"
+                style={{ width: `${Math.min(100, topicStats.masteryPct)}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium tabular-nums">
+              <span>Attempted: {topicStats.attempted} / {questionCount}</span>
+              <span>Mastered: {topicStats.correct}</span>
+            </div>
+          </section>
+        )}
+
+        {/* 3. ASSESSMENT MODE SELECTION PANEL */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#31275E]">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shadow-xs">
-                <Target className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/20 border border-[#7045D8]/20 flex items-center justify-center text-[#7045D8] dark:text-[#A78BFA] shrink-0">
+                <Target className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  Exam Practice &amp; Test Simulation
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                  Select Assessment Mode
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real Exam Simulation with Instant Analytics &amp; Explanations
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Official RPSC / RSMSSB 5-Option OMR Standard
                 </p>
               </div>
             </div>
-            <span className="hidden sm:inline-block text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-3 py-1 rounded-full">
+            <span className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 shrink-0">
               OMR 5th Option
             </span>
           </div>
 
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
-            This test session contains <strong>{questionCount}</strong> high-yield standard questions designed to test your accuracy and exam readiness.
-          </p>
-
-          {/* Compact Premium Specs Grid */}
-          <div className="grid grid-cols-2 gap-2.5 mb-4">
-            <div className="py-2.5 px-3 rounded-xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex items-center gap-2.5 backdrop-blur-sm">
-              <div className="w-8 h-8 rounded-lg bg-purple-500/10 dark:bg-purple-400/15 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
-                <HelpCircle className="w-4 h-4" />
+          {/* Primary Action 1: Live Test Mode */}
+          <button
+            type="button"
+            onClick={() => handleStartTopicMCQ(true)}
+            disabled={isFetching}
+            className="w-full text-left p-4 rounded-xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:from-[#6339CA] hover:to-[#4F29AC] text-white shadow-md shadow-purple-600/20 border border-white/15 flex items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
+                {isFetching ? (
+                  <RefreshCw className="w-5 h-5 animate-spin text-amber-300" />
+                ) : (
+                  <Target className="w-5 h-5 text-amber-300" />
+                )}
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 truncate">Total Questions</p>
-                <p className="text-sm font-black text-slate-900 dark:text-white tabular-nums">{questionCount} MCQs</p>
-              </div>
-            </div>
-
-            <div className="py-2.5 px-3 rounded-xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex items-center gap-2.5 backdrop-blur-sm">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Award className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 truncate">Marking Rule</p>
-                <p className="text-sm font-black text-slate-900 dark:text-white truncate">1/3 Penalty / 5th OMR</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Dual Action Buttons: Practice Mode vs Live Test Mode */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {/* 1. Practice Mode */}
-            <button
-              onClick={() => handleStartTopicMCQ(false)}
-              disabled={isFetching}
-              className="py-3.5 px-4 rounded-2xl bg-white dark:bg-[#241D48] hover:bg-slate-50 dark:hover:bg-[#2D2559] text-slate-900 dark:text-white font-bold text-sm border-2 border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] shadow-xs flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-50 text-center"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <BookOpen className="w-3.5 h-3.5" />
-                </div>
-                <span className="font-extrabold text-slate-900 dark:text-white">Practice Mode</span>
-              </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Instant answers &amp; detailed explanations
-              </span>
-            </button>
-
-            {/* 2. Live Test Mode */}
-            <button
-              onClick={() => handleStartTopicMCQ(true)}
-              disabled={isFetching}
-              className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#7045D8] to-[#5B32BF] hover:from-[#6339CA] hover:to-[#4F29AC] text-white font-bold text-sm shadow-md shadow-purple-600/25 border border-white/20 flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-50 text-center"
-            >
-              {isFetching ? (
-                <div className="flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
-                  <span>Loading Test...</span>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-white/20 text-white flex items-center justify-center">
-                      <Target className="w-3.5 h-3.5 text-amber-300" />
-                    </div>
-                    <span className="font-extrabold text-white">Live Test Mode</span>
-                  </div>
-                  <span className="text-xs text-purple-100 font-medium">
-                    Timer + 1/3 Negative Marking + Result
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-white">
+                    {isFetching ? "Loading Test Session..." : "Live Test Mode"}
                   </span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/25 text-amber-200 border border-amber-300/30">
+                    Exam Simulation
+                  </span>
+                  {isTestLocked && <Lock className="w-3.5 h-3.5 text-amber-300" />}
+                </div>
+                <p className="text-xs text-purple-100/90 mt-1 leading-relaxed">
+                  {estimatedMinutes} min timer · 1/3 negative marking · Detailed score &amp; rank card
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
+          </button>
 
-        {/* KEY CONCEPTS & SUMMARY CARD */}
+          {/* Secondary Action 2: Practice Mode */}
+          <button
+            type="button"
+            onClick={() => handleStartTopicMCQ(false)}
+            disabled={isFetching}
+            className="w-full text-left p-4 rounded-xl bg-slate-50/80 dark:bg-[#130E26]/80 hover:bg-purple-50/60 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] dark:hover:border-[#A78BFA] flex items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                    Practice Mode
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                    No Negative
+                  </span>
+                  {isPracticeLocked && <Lock className="w-3.5 h-3.5 text-amber-500" />}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  Untimed learning · Instant answer check &amp; bilingual explanations
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+          </button>
+        </section>
+
+        {/* 4. INSTITUTIONAL EXAM GUIDELINES */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2.5">
+            <Shield className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
+            <span>Exam Instructions &amp; Marking Scheme</span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <li className="flex items-start gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+              <span><strong>+1.00 Mark</strong> awarded for every correct answer in both modes.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+              <span><strong>-0.33 (1/3) Penalty</strong> applies per wrong answer in Live Test Mode, with 5th OMR option support.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#7045D8] mt-1.5 shrink-0" />
+              <span>All questions sync automatically with IndexedDB &amp; Supabase for instant resume and analytics.</span>
+            </li>
+          </ul>
+        </section>
+
+        {/* 5. KEY CONCEPTS & SYLLABUS BRIEF */}
         {(topic.introText || topic.seoDescription) && (
-          <div className="bg-white dark:bg-[#1B1536] border border-slate-200/80 dark:border-white/10 rounded-3xl p-5 shadow-xs space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
-              <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+          <section className="bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] border-l-4 border-l-[#7045D8] rounded-2xl p-4 sm:p-5 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#7045D8] dark:text-[#A78BFA]">
+              <Sparkles className="w-4 h-4" />
               <span>Key Concepts &amp; Exam Pointers</span>
             </div>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-hindi">
               {topic.introText || topic.seoDescription}
             </p>
-          </div>
+          </section>
         )}
       </main>
     </div>

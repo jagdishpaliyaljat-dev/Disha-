@@ -70,25 +70,31 @@ describe("ProfileTab UI & UX Flow", () => {
     });
 
     const text = container.textContent || "";
-    expect(text).toContain("प्रोफ़ाइल एवं सेटिंग्स");
+    expect(text).toContain("Profile");
     expect(text).toContain("राहुल शर्मा");
     expect(text).toContain("50%");
     expect(text).toContain("50 Qs");
-    expect(text).toContain("VIP पास सक्रिय है");
-    expect(text).toContain("मान्य तिथि:");
+    expect(text).toContain("VIP Pass Active");
+    expect(text).toContain("Valid until:");
 
-    // Verify priority order: Preferences BEFORE Community BEFORE Legal BEFORE Account
-    const idxPref = text.indexOf("पढ़ाई और ऐप सेटिंग्स");
-    const idxComm = text.indexOf("कम्युनिटी और शेयरिंग");
-    const idxLegal = text.indexOf("कानूनी जानकारी और सहायता");
-    const idxAcct = text.indexOf("खाता और डेटा प्रबंधन");
-    expect(idxPref).toBeGreaterThan(-1);
-    expect(idxPref).toBeLessThan(idxComm);
+    // Verify Study & App Settings section is removed from Profile body and moved to top-right Settings icon
+    expect(text).not.toContain("पढ़ाई और ऐप सेटिंग्स");
+    expect(text).not.toContain("प्रोफ़ाइल एवं सेटिंग्स");
+
+    // Verify priority order: Community BEFORE Legal BEFORE Account
+    const idxComm = text.indexOf("Community & Sharing");
+    const idxLegal = text.indexOf("Legal & Support");
+    const idxAcct = text.indexOf("Account & Data");
+    expect(idxComm).toBeGreaterThan(-1);
     expect(idxComm).toBeLessThan(idxLegal);
     expect(idxLegal).toBeLessThan(idxAcct);
 
-    // Clicking Edit button opens Edit Aspirant Profile modal (no longer dead UI)
-    const editBtn = container.querySelector('button[aria-label="प्रोफ़ाइल संपादित करें"]') as HTMLButtonElement | null;
+    // Clicking top-right Settings icon opens AppSettingsModal
+    const settingsBtn = container.querySelector('button[aria-label="App & Practice Settings"]') as HTMLButtonElement | null;
+    expect(settingsBtn).not.toBeNull();
+
+    // Clicking Edit button opens Edit Aspirant Profile modal
+    const editBtn = container.querySelector('button[aria-label="Edit Profile"]') as HTMLButtonElement | null;
     expect(editBtn).not.toBeNull();
     await act(async () => {
       editBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -111,7 +117,7 @@ describe("ProfileTab UI & UX Flow", () => {
     });
 
     const text = container.textContent || "";
-    expect(text).toContain("Disha VIP पास अनलॉक करें");
+    expect(text).toContain("Unlock Disha VIP Pass");
     expect(text).toContain("Sign In");
   });
 });

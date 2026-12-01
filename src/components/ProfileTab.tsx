@@ -45,7 +45,6 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import ShareModal, { ShareData } from "./ShareModal";
-import { ApiSettingsModal } from "./ApiSettingsModal";
 import { AppSettingsModal } from "./AppSettingsModal";
 import { PlayStoreReviewPromptModal } from "./PlayStoreReviewPromptModal";
 import { AppLogo } from "./AppLogo";
@@ -96,7 +95,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const [resetConfirmText, setResetConfirmText] = useState("");
   const [showCacheResetConfirm, setShowCacheResetConfirm] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [showApiSettingsModal, setShowApiSettingsModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -249,13 +247,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 }
               }}
               className="md:hidden w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="होम पर वापस जाएं"
+              aria-label="Back to Home"
             >
               <ArrowLeft className="w-4.5 h-4.5" />
             </button>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-slate-50 leading-tight truncate">
-                प्रोफ़ाइल एवं सेटिंग्स
+                Profile
               </h1>
             </div>
           </div>
@@ -273,7 +271,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   ? "bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-400"
                   : "bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border-slate-200 dark:border-[#31275E] text-slate-600 dark:text-slate-300"
               }`}
-              aria-label={settings.eyeComfort ? "Eye Comfort बंद करें" : "Eye Comfort चालू करें"}
+              aria-label={settings.eyeComfort ? "Disable Eye Comfort" : "Enable Eye Comfort"}
               title={settings.eyeComfort ? "Eye Comfort On" : "Eye Comfort Off"}
             >
               <Eye className="w-4 h-4" />
@@ -293,8 +291,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 }
               }}
               className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="थीम बदलें (Light / Dark / AMOLED)"
-              title="थीम बदलें"
+              aria-label="Switch Theme (Light / Dark / AMOLED)"
+              title="Switch Theme"
             >
               {!settings.darkMode ? (
                 <Moon className="w-4 h-4 text-[#7045D8]" />
@@ -303,6 +301,20 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               ) : (
                 <Sun className="w-4 h-4 text-amber-400" />
               )}
+            </button>
+
+            {/* App & Practice Settings */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                setShowSettingsModal(true);
+              }}
+              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1B1536] hover:bg-slate-200 dark:hover:bg-[#241D48] border border-slate-200 dark:border-[#31275E] flex items-center justify-center text-slate-700 dark:text-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+              aria-label="App & Practice Settings"
+              title="Settings"
+            >
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -340,7 +352,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   setShowEditProfileModal(true);
                 }}
                 className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-lg bg-[#7045D8] hover:bg-[#5B32BF] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#1B1536] active:scale-90 transition-transform cursor-pointer"
-                aria-label="प्रोफ़ाइल संपादित करें"
+                aria-label="Edit Profile"
               >
                 <Edit2 size={12} />
               </button>
@@ -407,7 +419,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 {attemptedCount}
               </div>
               <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                हल प्रश्न
+                Solved
               </div>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/60 dark:border-[#31275E]/70 px-2.5 py-2 text-center">
@@ -415,7 +427,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 {accuracyPercent}%
               </div>
               <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                सटीकता
+                Accuracy
               </div>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/60 dark:border-[#31275E]/70 px-2.5 py-2 text-center">
@@ -423,7 +435,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 {dailyGoal} Qs
               </div>
               <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                दैनिक लक्ष्य
+                Daily Goal
               </div>
             </div>
           </div>
@@ -436,7 +448,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 Level {currentLevel} Aspirant
               </span>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                अगले स्तर तक {remainingForNextLevel} प्रश्न
+                {remainingForNextLevel} Qs to next level
               </span>
             </div>
             <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#130E26] overflow-hidden">
@@ -451,7 +463,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           {!isAuthenticated && (
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#31275E]/60 flex items-center justify-between gap-3">
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
-                अपनी प्रोग्रेस, बुकमार्क और लाइव रैंक सुरक्षित रखने के लिए साइन इन करें।
+                Sign in to sync your progress, bookmarks, and live rank.
               </p>
               <button
                 type="button"
@@ -484,15 +496,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black tracking-tight text-white flex items-center gap-1.5">
-                  {isVipActive ? "VIP पास सक्रिय है" : "Disha VIP पास अनलॉक करें"}
+                  {isVipActive ? "VIP Pass Active" : "Unlock Disha VIP Pass"}
                   {isVipActive && <CheckCircle2 size={14} className="text-emerald-200 shrink-0" />}
                 </h3>
                 <p className="text-[11px] font-medium text-white/90 truncate mt-0.5">
                   {isVipActive
                     ? vipValidTill
-                      ? `मान्य तिथि: ${vipValidTill}`
-                      : "सभी प्रीमियम फीचर्स व एड-फ़्री अनुभव सक्रिय"
-                    : "असीमित PYQ, AI ट्यूटर और 100% विज्ञापन-मुक्त"}
+                      ? `Valid until: ${vipValidTill}`
+                      : "All premium features & ad-free experience active"
+                    : "Unlimited PYQs, AI Tutor & 100% ad-free"}
                 </p>
               </div>
             </div>
@@ -504,7 +516,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               }}
               className="px-3.5 py-2 min-h-[40px] bg-white text-[#4C1D95] hover:bg-slate-100 rounded-xl text-xs font-black active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1"
             >
-              <span>{isVipActive ? "विवरण" : "अपग्रेड"}</span>
+              <span>{isVipActive ? "Details" : "Upgrade"}</span>
               <ChevronRight size={14} />
             </button>
           </section>
@@ -520,7 +532,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <div className="min-w-0">
                 <h3 className="text-sm font-black tracking-tight text-white">Administrator Portal</h3>
                 <p className="text-[11px] text-indigo-200 truncate">
-                  डैशबोर्ड, PYQ प्रबंधन व मॉनेटाइज़ेशन कंट्रोल
+                  Dashboard, PYQ management & monetization controls
                 </p>
               </div>
             </div>
@@ -539,102 +551,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         )}
 
         {/* ─────────────────────────────────────────────────────────────
-            4. GROUP 1: STUDY & APP PREFERENCES (Highest Daily Utility)
+            4. GROUP 1: COMMUNITY & FEEDBACK
         ───────────────────────────────────────────────────────────── */}
         <section className="space-y-1.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            पढ़ाई और ऐप सेटिंग्स
-          </h3>
-          <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
-            {/* Edit Profile Row */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!isAuthenticated) {
-                  onOpenLogin?.();
-                  return;
-                }
-                triggerHaptic("light");
-                setShowEditProfileModal(true);
-              }}
-              className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
-                  <User size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    प्रोफ़ाइल संपादित करें
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    नाम, लक्ष्य परीक्षा और दैनिक प्रश्न लक्ष्य बदलें
-                  </span>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
-            </button>
-
-            {/* Practice & App Settings Row */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setShowSettingsModal(true);
-              }}
-              className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                  <Settings size={18} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    प्रैक्टिस और डिस्प्ले सेटिंग्स
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    फ़ॉन्ट साइज़, हैप्टिक्स, साउंड और टेस्ट प्राथमिकताएँ
-                  </span>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
-            </button>
-
-            {/* Admin-only AI API Settings Row */}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("light");
-                  setShowApiSettingsModal(true);
-                }}
-                className="w-full min-h-[56px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <Sparkles size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                      AI ट्यूटर API सेटिंग्स
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                      मॉडल और कस्टम Gemini API कुंजी प्रबंधन
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* ─────────────────────────────────────────────────────────────
-            5. GROUP 2: COMMUNITY & FEEDBACK
-        ───────────────────────────────────────────────────────────── */}
-        <section className="space-y-1.5">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            कम्युनिटी और शेयरिंग
+            Community & Sharing
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
             {/* Rate on Google Play */}
@@ -652,10 +573,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    ऐप को रेट करें
+                    Rate the App
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Google Play पर 5-स्टार समीक्षा दें
+                    Leave a 5-star review on Google Play
                   </span>
                 </div>
               </div>
@@ -674,10 +595,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    दोस्तों के साथ शेयर करें
+                    Share with Friends
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    अन्य राजस्थान परीक्षार्थियों को आमंत्रित करें
+                    Invite fellow Rajasthan exam aspirants
                   </span>
                 </div>
               </div>
@@ -699,10 +620,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    Telegram चैनल से जुड़ें
+                    Join Telegram Channel
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    दैनिक PYQ अपडेट्स और परीक्षा सूचनाएँ
+                    Daily PYQ updates and exam notifications
                   </span>
                 </div>
               </div>
@@ -712,11 +633,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </section>
 
         {/* ─────────────────────────────────────────────────────────────
-            6. GROUP 3: LEGAL & TRANSPARENCY (With Section Header)
+            5. GROUP 2: LEGAL & TRANSPARENCY (With Section Header)
         ───────────────────────────────────────────────────────────── */}
         <section className="space-y-1.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            कानूनी जानकारी और सहायता
+            Legal & Support
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden transition-all duration-200">
             <button
@@ -734,10 +655,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    नियम, गोपनीयता व सहायता (Legal &amp; Support)
+                    Policies, Privacy &amp; Support
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Privacy Policy, Terms, Disclaimer व संपर्क
+                    Privacy Policy, Terms, Disclaimer &amp; Contact
                   </span>
                 </div>
               </div>
@@ -773,7 +694,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Info size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        हमारे बारे में (About Us)
+                        About Us
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
@@ -792,7 +713,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Shield size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        गोपनीयता नीति (Privacy Policy)
+                        Privacy Policy
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0" />
@@ -811,7 +732,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <FileText size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        सेवा की शर्तें (Terms of Service)
+                        Terms of Service
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" />
@@ -830,7 +751,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <AlertCircle size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        सरकारी अस्वीकरण (Disclaimer)
+                        Government Disclaimer
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-amber-500 transition-colors shrink-0" />
@@ -849,7 +770,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <Mail size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                        संपर्क और सहायता (Contact &amp; Help)
+                        Contact &amp; Support
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
@@ -861,11 +782,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </section>
 
         {/* ─────────────────────────────────────────────────────────────
-            7. GROUP 4: ACCOUNT & DATA (Safe Controls Separated from Danger Zone)
+            6. GROUP 3: ACCOUNT & DATA (Safe Controls Separated from Danger Zone)
         ───────────────────────────────────────────────────────────── */}
         <section className="space-y-2.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            खाता और डेटा प्रबंधन
+            Account &amp; Data
           </h3>
 
           {/* Safe Account Actions */}
@@ -884,10 +805,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    ऑफ़लाइन कैश साफ़ करें (Clear Cache)
+                    Clear Offline Cache
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    सर्वर से नए प्रश्न और डेटा रीफ़्रेश करें
+                    Refresh latest questions and data from server
                   </span>
                 </div>
               </div>
@@ -909,10 +830,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   </div>
                   <div className="min-w-0">
                     <span className="text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                      साइन आउट करें (Sign Out)
+                      Sign Out
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                      आपका क्लाउड डेटा सुरक्षित रहेगा
+                      Your cloud data will remain safely synced
                     </span>
                   </div>
                 </div>
@@ -938,10 +859,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-rose-700 dark:text-rose-400 block truncate">
-                    डेटा रीसेट व खाता हटाने के विकल्प (Danger Zone)
+                    Data Reset &amp; Account Deletion (Danger Zone)
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    सावधानी: ये क्रियाएँ स्थायी (Irreversible) हैं
+                    Caution: These actions are permanent and irreversible
                   </span>
                 </div>
               </div>
@@ -975,7 +896,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                         <RotateCcw size={15} />
                       </div>
                       <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400 truncate">
-                        प्रोग्रेस रीसेट करें (Reset Progress)
+                        Reset Progress
                       </span>
                     </div>
                     <ChevronRight size={15} className="text-rose-400/80 shrink-0" />
@@ -996,7 +917,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                           <Trash2 size={15} />
                         </div>
                         <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400 truncate">
-                          खाता स्थायी रूप से हटाएं (Delete Account)
+                          Permanently Delete Account
                         </span>
                       </div>
                       <ChevronRight size={15} className="text-rose-400 shrink-0" />
@@ -1426,15 +1347,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             setShowSettingsModal(false);
             setShowAboutModal(true);
           }}
-        />
-      )}
-
-      {/* API Settings Modal */}
-      {showApiSettingsModal && (
-        <ApiSettingsModal
-          onClose={() => setShowApiSettingsModal(false)}
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
         />
       )}
 
