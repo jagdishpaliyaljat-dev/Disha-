@@ -399,22 +399,28 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <button
             type="button"
             onClick={() => onOpenPremium()}
-            className="w-full text-left relative overflow-hidden rounded-2xl p-3 sm:p-3.5 bg-gradient-to-r from-[#7045D8] via-[#6D3FD0] to-amber-500 text-white border border-[#A78BFA]/30 shadow-xs flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer"
+            className="w-full text-left relative overflow-hidden rounded-2xl px-3 py-2.5 sm:px-3.5 bg-white dark:bg-[#1B1536] border border-[#7045D8]/25 dark:border-[#A78BFA]/25 hover:border-[#7045D8]/50 dark:hover:border-[#A78BFA]/50 shadow-xs flex items-center justify-between gap-2.5 active:scale-[0.99] transition-all cursor-pointer group"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <Crown size={18} className="text-amber-200" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#7045D8]/[0.07] via-transparent to-amber-500/[0.06] dark:from-[#7045D8]/20 dark:via-transparent dark:to-amber-500/10 pointer-events-none" />
+            <div className="relative flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#7045D8]/12 dark:bg-[#7045D8]/30 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
+                <Crown size={16} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-black tracking-tight text-white">
-                  Unlock Everything with VIP Pass
-                </h2>
-                <p className="text-xs text-white/90 truncate">
-                  Live mock tests, AI Tutor, state-level rank &amp; analytics
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-xs sm:text-sm font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                    Disha VIP Pass
+                  </h2>
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold tracking-tight shrink-0">
+                    From ₹1
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  Ad-Free • AI Tutor • Live Tests
                 </p>
               </div>
             </div>
-            <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#7045D8] text-xs font-black shadow-xs">
+            <span className="relative shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#7045D8] group-hover:bg-[#5B32BF] text-white text-xs font-bold shadow-xs transition-colors">
               Upgrade
               <ChevronRight size={13} />
             </span>
