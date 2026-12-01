@@ -127,6 +127,14 @@ export function openCashfreeHostedCheckout(paymentSessionId: string, mode: "prod
   form.submit();
 }
 
+function openWebCheckoutSafely(url: string): void {
+  if (typeof window === "undefined" || !url) return;
+  const popup = window.open(url, "_blank", "noopener");
+  if (!popup || popup.closed) {
+    window.location.href = url;
+  }
+}
+
 export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
   if (!url) return;
   if (Capacitor.isNativePlatform()) {
@@ -140,9 +148,8 @@ export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
         window.open(url, "_system");
       }
     }
-  } else if (typeof window !== "undefined") {
-    // Web mode: open in new tab
-    window.open(url, "_blank") || (window.location.href = url);
+  } else {
+    openWebCheckoutSafely(url);
   }
 }
 
@@ -355,8 +362,8 @@ export async function initiateCashfreePayment(
       try {
         if (Capacitor.isNativePlatform()) {
           await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
-        } else if (typeof window !== "undefined") {
-          window.open(bridgeUrl, "_blank") || (window.location.href = bridgeUrl);
+        } else {
+          openWebCheckoutSafely(bridgeUrl);
         }
         return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
       } catch (openErr: any) {
@@ -445,14 +452,9 @@ export async function initiateCashfreePayment(
     // disha-2020.vercel.app domain which is whitelisted.
     try {
       if (Capacitor.isNativePlatform()) {
-        // No timeout race — let Browser.open run. Chrome Custom Tabs opens async
-        // in background; the promise resolves when the tab is dismissed, not when
-        // it opens. A 2s race was causing false-timeouts and triggering the
-        // window.location.href fallback (which breaks Cashfree).
         await Browser.open({ url: bridgeUrl, toolbarColor: "#7045D8" });
-      } else if (typeof window !== "undefined") {
-        // Web mode only — safe to use location.href since origin is real HTTPS.
-        window.open(bridgeUrl, "_blank") || (window.location.href = bridgeUrl);
+      } else {
+        openWebCheckoutSafely(bridgeUrl);
       }
       return { success: true, orderId, subscriptionId, isAutoPay, checkoutUrl: bridgeUrl };
     } catch (openErr: any) {

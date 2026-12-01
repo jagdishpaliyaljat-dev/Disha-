@@ -128,7 +128,17 @@
         var card = document.querySelector(".card");
 
         function fail(title, msg) {
-          if (card) card.innerHTML = "<h2 style='color:#f87171;'>" + title + "</h2><p>" + msg + "</p>";
+          var spinnerEl = document.querySelector(".spinner");
+          if (spinnerEl) spinnerEl.style.display = "none";
+          var titleEl = document.getElementById("checkout-title");
+          var subtitleEl = document.getElementById("checkout-subtitle");
+          var noteEl = document.getElementById("checkout-note");
+          if (titleEl) {
+            titleEl.style.color = "#f87171";
+            titleEl.textContent = title;
+          }
+          if (subtitleEl) subtitleEl.textContent = msg;
+          if (noteEl) noteEl.style.display = "none";
         }
 
         if (!sessionId || (isAutoPay && !subscriptionId)) {
@@ -142,6 +152,11 @@
           if (title) title.textContent = "UPI AutoPay मैंडेट शुरू किया जा रहा है...";
           if (subtitle) subtitle.textContent =
             "₹1 ट्रायल और 7 दिन बाद मासिक रिन्यूअल के लिए UPI मैंडेट सत्यापित करें।";
+        }
+
+        function getDirectCheckoutFallbackUrl() {
+          var base = mode === "sandbox" ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
+          return base + "/checkout/?payment_session_id=" + encodeURIComponent(sessionId);
         }
 
         function launchCheckout() {
@@ -166,7 +181,11 @@
             }
           } catch (sdkErr) {
             console.error("Cashfree checkout error:", sdkErr);
-            fail("पेमेंट लोड नहीं हो सका", "कृपया नीचे दिए बटन से दोबारा प्रयास करें या UPI QR विकल्प चुनें।");
+            if (!isAutoPay) {
+              window.location.replace(getDirectCheckoutFallbackUrl());
+              return true;
+            }
+            fail("Payment Gateway Error", "Please tap the button below to retry.");
             var fb = document.getElementById("fallback-action");
             if (fb) fb.style.display = "block";
             return true;
@@ -182,15 +201,19 @@
           });
         }
 
-        // Check immediately or fallback to tight poll
+        // Check immediately or fallback to tight poll (up to 8s)
         if (!launchCheckout()) {
           var checkCount = 0;
           var interval = setInterval(function() {
             checkCount++;
-            if (launchCheckout() || checkCount > 50) {
+            if (launchCheckout() || checkCount > 160) {
               clearInterval(interval);
-              if (!window.Cashfree && checkCount > 50) {
-                fail("इंटरनेट धीमा है", "कैशफ्री गेटवे लोड होने में समय लग रहा है। कृपया पेज रीलोड करें।");
+              if (!window.Cashfree && checkCount > 160) {
+                if (!isAutoPay) {
+                  window.location.replace(getDirectCheckoutFallbackUrl());
+                  return;
+                }
+                fail("Slow Network", "Cashfree gateway is taking longer to load. Please tap Retry below.");
                 var fb = document.getElementById("fallback-action");
                 if (fb) fb.style.display = "block";
               }
@@ -200,14 +223,16 @@
 
         var retryBtn = document.getElementById("retry-btn");
         if (retryBtn) {
-          retryBtn.addEventListener("click", launchCheckout);
+          retryBtn.addEventListener("click", function() {
+            if (!launchCheckout() && !isAutoPay) {
+              window.location.replace(getDirectCheckoutFallbackUrl());
+            }
+          });
         }
         setTimeout(function() {
           var fb = document.getElementById("fallback-action");
-          // For one-time orders this only reveals a redundant retry button;
-          // for AutoPay it is the only recovery path when the SDK is blocked.
-          if (fb && isAutoPay) fb.style.display = "block";
-        }, 3000);
+          if (fb) fb.style.display = "block";
+        }, 4000);
       } catch (err) {
         console.error("Checkout init error:", err);
       }

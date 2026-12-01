@@ -390,7 +390,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
   if (!isOpen) return null;
 
   const handleDismiss = () => {
-    if (isBusy) return;
+    if (status === "creating_order") return;
     triggerHaptic("light");
     playClickSound();
     onClose();
@@ -505,7 +505,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     triggerHaptic("medium");
     setStatus("verifying");
     setError("");
-    setMessage("भुगतान की पुष्टि की जा रही है...");
+    setMessage("Verifying payment...");
 
     const res =
       cashfreeIsAutoPay && cashfreeSubscriptionId
@@ -519,8 +519,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
       setError(res.error);
       setMessage("");
     } else {
-      setStatus("verifying");
-      setMessage("भुगतान की पुष्टि लंबित है — बैकग्राउंड में जांच जारी है...");
+      setStatus("ready_to_pay");
+      setMessage("Payment is still pending. Complete payment in the checkout window or tap Verify again.");
     }
   };
 
@@ -1072,17 +1072,17 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     <div className="p-3.5 rounded-2xl bg-purple-50/95 dark:bg-[#7045D8]/20 border border-purple-200 dark:border-[#7045D8]/40 backdrop-blur-sm text-center space-y-2 shadow-xs">
                       <div className="flex items-center justify-center gap-2 text-slate-900 dark:text-white font-black text-sm">
                         <Loader2 className="w-5 h-5 animate-spin text-[#7045D8] dark:text-amber-400" />
-                        <span>भुगतान की पुष्टि की जा रही है...</span>
+                        <span>Verifying payment...</span>
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-purple-200/80">
-                        कृपया प्रतीक्षा करें, आपका VIP पास स्वतः सक्रिय हो रहा है।
+                      <p className="text-xs text-slate-600 dark:text-purple-200/80">
+                        Please wait while your VIP Pass is activated.
                       </p>
                       <button
                         type="button"
                         onClick={handleVerifyPayment}
-                        className="text-[11px] text-[#7045D8] hover:text-[#5B32BF] dark:text-amber-400 dark:hover:text-amber-300 underline font-bold pt-1 cursor-pointer"
+                        className="text-xs text-[#7045D8] hover:text-[#5B32BF] dark:text-amber-400 dark:hover:text-amber-300 underline font-bold pt-1 cursor-pointer"
                       >
-                        Payment done but not activated? Refresh
+                        Payment done? Tap to Refresh
                       </button>
                     </div>
                     <div className="text-center">
@@ -1097,9 +1097,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                           setMessage("");
                           setError("");
                         }}
-                        className="text-[11px] text-slate-400 hover:text-slate-600 dark:text-purple-300/60 transition-colors cursor-pointer"
+                        className="text-xs text-slate-400 hover:text-slate-600 dark:text-purple-300/60 transition-colors cursor-pointer"
                       >
-                        रद्द करें या दोबारा प्रयास करें
+                        Cancel or Try Another Plan
                       </button>
                     </div>
                   </div>
@@ -1108,10 +1108,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                     <div className="p-3.5 rounded-2xl bg-purple-50/95 dark:bg-[#7045D8]/20 border border-purple-200 dark:border-purple-400/40 backdrop-blur-md text-center space-y-2 shadow-md">
                       <div className="flex items-center justify-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
                         <CheckCircle2 className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-                        <span>पेमेंट विंडो खुली हुई है</span>
+                        <span>Checkout Window Opened</span>
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-purple-200/80">
-                        UPI/कार्ड से भुगतान पूरा करने के बाद यहाँ वापस आएं।
+                      <p className="text-xs text-slate-600 dark:text-purple-200/80">
+                        Complete UPI/Card payment and return here to activate.
                       </p>
                       <button
                         type="button"
@@ -1119,7 +1119,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                         className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-110 active:scale-[0.98] text-white font-black text-xs sm:text-sm tracking-wide transition-all shadow-[0_4px_15px_rgba(16,185,129,0.3)] flex items-center justify-center gap-2 cursor-pointer mt-1"
                       >
                         <CheckCircle2 className="w-4 h-4 text-white" />
-                        <span>मैंने भुगतान कर दिया है (सत्यापित करें)</span>
+                        <span>I Have Paid (Verify Now)</span>
                       </button>
                       {lastCheckoutUrl && (
                         <button
@@ -1129,10 +1129,10 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                             await openCashfreeCheckoutUrl(lastCheckoutUrl);
                             window.setTimeout(() => setIsOpeningGateway(false), 80);
                           }}
-                          className="w-full py-2.5 px-3 rounded-xl bg-purple-100/70 hover:bg-purple-200/80 border border-purple-200 text-purple-900 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-purple-200 font-bold text-[11px] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                          className="w-full py-2.5 px-3 rounded-xl bg-purple-100/70 hover:bg-purple-200/80 border border-purple-200 text-purple-900 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-purple-200 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
-                          <span>गेटवे दोबारा खोलें</span>
+                          <span>Reopen Payment Gateway</span>
                         </button>
                       )}
                     </div>
@@ -1148,9 +1148,9 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                           setMessage("");
                           setError("");
                         }}
-                        className="text-[11px] text-slate-400 hover:text-slate-600 dark:text-purple-300/60 transition-colors cursor-pointer"
+                        className="text-xs text-slate-400 hover:text-slate-600 dark:text-purple-300/60 transition-colors cursor-pointer"
                       >
-                        रद्द करें या दोबारा प्रयास करें
+                        Cancel or Try Again
                       </button>
                     </div>
                   </div>
