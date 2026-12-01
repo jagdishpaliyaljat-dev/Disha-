@@ -241,9 +241,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-slate-50 leading-tight truncate">
                 Profile &amp; Settings
               </h1>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-0.5 truncate">
-                Preferences, target exams &amp; storage
-              </p>
             </div>
           </div>
 
@@ -436,17 +433,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 <Crown size={18} className="text-amber-200" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                <h3 className="text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
                   {isVipActive ? "VIP Active" : "VIP Pass"}
-                  {isVipActive && <CheckCircle2 size={13} className="text-emerald-100" />}
+                  {isVipActive && <CheckCircle2 size={14} className="text-emerald-100" />}
                 </h3>
-                <p className="text-xs text-white/90 truncate">
-                  {isVipActive
-                    ? vipValidTill
-                      ? `Valid until ${vipValidTill}`
-                      : "All premium features unlocked"
-                    : "Unlock live tests, AI Tutor & analytics"}
-                </p>
               </div>
             </div>
             <button
@@ -471,8 +461,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 <Crown size={18} className="text-amber-400" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs font-black uppercase tracking-wider text-white">Administrator Access</h3>
-                <p className="text-[11px] text-white/80 truncate">Manage questions, exams &amp; users</p>
+                <h3 className="text-sm font-extrabold tracking-tight text-white">Administrator</h3>
               </div>
             </div>
             <button
@@ -495,8 +484,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
         {/* Group A: Community & Support */}
         <section className="space-y-1.5">
-          <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            Community &amp; Sharing
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+            Community
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
             {/* Rate on Google Play (ASO Trigger) */}
@@ -506,20 +495,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 setShowReviewModal(true);
               }}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
                   <Star size={17} className="fill-amber-500" />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    Rate 5 Stars on Google Play
-                  </span>
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold block truncate">
-                    Help other aspirants find Disha PYQ
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                  Rate App
+                </span>
               </div>
               <ChevronRight size={16} className="text-amber-400 group-hover:text-amber-500 transition-colors shrink-0" />
             </button>
@@ -528,20 +512,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <button
               type="button"
               onClick={handleShareInvite}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                   <Share2 size={17} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    Share with Study Partners
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Invite friends via WhatsApp &amp; Telegram
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                  Share App
+                </span>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
             </button>
@@ -553,20 +532,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 window.open("https://t.me/disha2020_official", "_blank", "noopener,noreferrer");
               }}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
                   <Send size={17} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    Official Telegram Channel
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Daily exam alerts &amp; notes updates
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                  Telegram Channel
+                </span>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
             </button>
@@ -584,25 +558,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 setIsLegalExpanded((prev) => !prev);
               }}
               aria-expanded={isLegalExpanded}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                   <ShieldCheck size={18} />
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                      Transparency &amp; Legal
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase tracking-wider">
-                      5 Sub-items
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Privacy Policy, Terms, Disclaimer &amp; Help Desk
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                  Legal &amp; Support
+                </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 text-slate-400 group-hover:text-[#7045D8] transition-colors ml-2">
                 <ChevronDown
@@ -631,20 +595,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       triggerHaptic("light");
                       setShowAboutModal(true);
                     }}
-                    className="w-full flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                         <Info size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block truncate">
-                          About Disha PYQ
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                          Mission, version &amp; key features
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                        About Us
+                      </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
                   </button>
@@ -656,20 +615,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       triggerHaptic("light");
                       onNavigateTab?.("privacy-policy");
                     }}
-                    className="w-full flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                         <Shield size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block truncate">
-                          Privacy Policy
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                          Data protection &amp; Google Play compliance
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                        Privacy Policy
+                      </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0" />
                   </button>
@@ -681,20 +635,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       triggerHaptic("light");
                       onNavigateTab?.("terms-of-service");
                     }}
-                    className="w-full flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-slate-200 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                         <FileText size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block truncate">
-                          Terms of Service
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                          Fair usage &amp; intellectual property
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                        Terms of Service
+                      </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" />
                   </button>
@@ -706,20 +655,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       triggerHaptic("light");
                       onNavigateTab?.("disclaimer");
                     }}
-                    className="w-full flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                         <AlertCircle size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block truncate">
-                          Government Disclaimer
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                          Independent private education platform
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                        Disclaimer
+                      </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-amber-500 transition-colors shrink-0" />
                   </button>
@@ -731,20 +675,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                       triggerHaptic("light");
                       onNavigateTab?.("contact");
                     }}
-                    className="w-full flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
+                    className="w-full min-h-[48px] flex items-center justify-between p-3 pl-5 hover:bg-white dark:hover:bg-[#241D48]/80 transition-colors cursor-pointer text-left group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                         <Mail size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block truncate">
-                          Help &amp; Contact Desk
-                        </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                          Support query &amp; feedback desk
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                        Contact &amp; Help
+                      </span>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
                   </button>
@@ -756,8 +695,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
         {/* Group D: Storage & Account Zone */}
         <section className="space-y-1.5">
-          <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-            Data &amp; Account
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+            Account &amp; Data
           </h3>
           <div className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-[#31275E]/60">
             {/* Clear Cache */}
@@ -767,20 +706,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 setShowCacheResetConfirm(true);
               }}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#241D48] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
                   <RefreshCw size={17} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                    Clear Offline Cache
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Re-sync question banks &amp; solve stuck assets
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                  Clear Cache
+                </span>
               </div>
               <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
             </button>
@@ -792,20 +726,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 triggerHaptic("light");
                 setShowResetConfirm(true);
               }}
-              className="w-full flex items-center justify-between p-3.5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
+              className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                   <RotateCcw size={17} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 block truncate">
-                    Reset Practice History
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                    Clear attempted questions &amp; accuracy stats
-                  </span>
-                </div>
+                <span className="text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
+                  Reset Progress
+                </span>
               </div>
               <ChevronRight size={16} className="text-rose-400/80 shrink-0" />
             </button>
@@ -818,20 +747,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   triggerHaptic("light");
                   onLogout?.();
                 }}
-                className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
+                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-[#241D48]/50 transition-colors cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                     <LogOut size={17} />
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 block truncate">
-                      Sign Out
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
-                      Disconnect this device
-                    </span>
-                  </div>
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
+                    Sign Out
+                  </span>
                 </div>
                 <ChevronRight size={16} className="text-slate-400 group-hover:text-[#7045D8] transition-colors shrink-0" />
               </button>
@@ -846,20 +770,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   setShowDeleteAccountModal(true);
                   setDeleteConfirmText("");
                 }}
-                className="w-full flex items-center justify-between p-3.5 hover:bg-rose-50/50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
+                className="w-full min-h-[52px] flex items-center justify-between p-3.5 hover:bg-rose-50/50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left group"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                     <Trash2 size={17} />
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 block truncate">
-                      Delete Account &amp; Data
-                    </span>
-                    <span className="text-[11px] text-rose-500/80 block truncate">
-                      Permanently purge account &amp; learning record
-                    </span>
-                  </div>
+                  <span className="text-sm font-bold text-rose-600 dark:text-rose-400 truncate">
+                    Delete Account
+                  </span>
                 </div>
                 <ChevronRight size={16} className="text-rose-400 shrink-0" />
               </button>
