@@ -6,6 +6,7 @@ import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
 
 import {
   buildCashfreeReturnUrl,
+  getAppOrigin,
   getCashfreeMode,
   getCheckoutBridgeUrl,
   getDirectCashfreeCheckoutUrl,
@@ -135,6 +136,33 @@ function openWebCheckoutSafely(url: string): void {
   }
 }
 
+async function postJsonResilient(
+  url: string,
+  headers: Record<string, string>,
+  body: Record<string, any>
+): Promise<{ status: number; data: any }> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.post({ url, headers, data: body });
+    let parsed = res.data;
+    if (typeof res.data === "string") {
+      try {
+        parsed = JSON.parse(res.data);
+      } catch {
+        parsed = { error: res.data };
+      }
+    }
+    return { status: res.status, data: parsed };
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  const parsed = await res.json().catch(() => ({}));
+  return { status: res.status, data: parsed };
+}
+
 async function invokePaymentEdgeFunction(
   fnName: string,
   body: Record<string, any>
@@ -160,36 +188,35 @@ async function invokePaymentEdgeFunction(
     return { data: null, errorMsg: errMsg };
   }
 
-  // Fallback to native CapacitorHttp on Android/iOS (bypasses WebView fetch/CORS issues) or direct fetch on web
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    apikey: SUPABASE_ANON_KEY,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  // 1. Try direct Supabase URL via native CapacitorHttp (bypasses WebView fetch/CORS)
   try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData?.session?.access_token;
-    const url = `${SUPABASE_URL}/functions/v1/${fnName}`;
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      apikey: SUPABASE_ANON_KEY,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-
-    if (Capacitor.isNativePlatform()) {
-      const res = await CapacitorHttp.post({ url, headers, data: body });
-      const parsed = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
-      if (res.status >= 200 && res.status < 300) {
-        return { data: parsed, errorMsg: null };
-      }
-      return { data: null, errorMsg: parsed?.error || `Payment server error (${res.status})` };
+    const directRes = await postJsonResilient(`${SUPABASE_URL}/functions/v1/${fnName}`, headers, body);
+    if (directRes.status >= 200 && directRes.status < 300) {
+      return { data: directRes.data, errorMsg: null };
     }
-
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-    const parsed = await res.json().catch(() => ({}));
-    if (res.ok) {
-      return { data: parsed, errorMsg: null };
+    if (directRes.status >= 400 && directRes.status < 500) {
+      return { data: null, errorMsg: directRes.data?.error || `Payment server error (${directRes.status})` };
     }
-    return { data: null, errorMsg: parsed?.error || `Payment server error (${res.status})` };
+  } catch {
+    // Direct host resolution may fail on Indian 5G ISPs (e.g. Unable to resolve host *.supabase.co)
+  }
+
+  // 2. ISP DNS-safe fallback via our verified Vercel domain proxy (/api/payment-fn)
+  try {
+    const proxyUrl = `${getAppOrigin()}/api/payment-fn?fn=${encodeURIComponent(fnName)}`;
+    const proxyRes = await postJsonResilient(proxyUrl, headers, body);
+    if (proxyRes.status >= 200 && proxyRes.status < 300) {
+      return { data: proxyRes.data, errorMsg: null };
+    }
+    return { data: null, errorMsg: proxyRes.data?.error || `Payment proxy error (${proxyRes.status})` };
   } catch (fallbackErr: any) {
     return {
       data: null,
