@@ -895,18 +895,18 @@ export async function savePaymentGatewayConfigToCloud(
 export function formatPlanSubtitle(plan: AdminPremiumPlan): string {
   if (!plan) return "";
   if (plan.id === "trial_weekly" || plan.isAutoPay) {
-    return `₹${plan.amount} ऑटो-पे (${plan.duration || "7 दिन"})`;
+    return `₹${plan.amount} Auto-Pay (${plan.duration || "7 Days"})`;
   }
   if (plan.id === "monthly") {
-    return `₹${plan.amount} / माह (30 दिन एक्सेस)`;
+    return `₹${plan.amount} / month (30 days)`;
   }
   if (plan.id === "yearly") {
-    return `₹${plan.amount} / वर्ष (सिर्फ ₹12/माह)`;
+    return `₹${plan.amount} / year (₹12/mo)`;
   }
   if (plan.id === "lifetime") {
-    return `₹${plan.amount} एक बार (आजीवन एक्सेस)`;
+    return `₹${plan.amount} one-time (Lifetime)`;
   }
-  return `₹${plan.amount} / ${plan.duration || "अवधि"}`;
+  return `₹${plan.amount} / ${plan.duration || "Plan"}`;
 }
 
 /**

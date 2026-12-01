@@ -1162,7 +1162,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-purple-200">
                             <Tag className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                            <span>कूपन कोड / Promo Code</span>
+                            <span>Promo Code</span>
                           </div>
                           {!showCouponField && !appliedCoupon && (
                             <button
@@ -1170,7 +1170,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                               onClick={() => setShowCouponField(true)}
                               className="text-xs text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer"
                             >
-                              कूपन जोड़ें
+                              Add Code
                             </button>
                           )}
                         </div>
@@ -1185,13 +1185,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                                     {appliedCoupon.code}
                                   </span>
                                   <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-bold px-1.5 py-0.5 rounded-full">
-                                    ₹{appliedCoupon.discount_amount} की छूट लागू
+                                    ₹{appliedCoupon.discount_amount} off applied
                                   </span>
                                 </div>
                                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
                                   {appliedCoupon.discount_type === "PERCENTAGE"
-                                    ? `${appliedCoupon.discount_value}% प्रतिशत छूट`
-                                    : `₹${appliedCoupon.discount_value} फ्लैट छूट`}
+                                    ? `${appliedCoupon.discount_value}% discount`
+                                    : `₹${appliedCoupon.discount_value} flat discount`}
                                 </p>
                               </div>
                             </div>
@@ -1199,7 +1199,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                               type="button"
                               onClick={handleRemoveCoupon}
                               className="text-slate-400 hover:text-red-500 transition-colors p-1"
-                              title="कूपन हटाएं"
+                              title="Remove coupon"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -1214,7 +1214,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                                   setCouponInput(e.target.value.toUpperCase());
                                   if (couponError) setCouponError("");
                                 }}
-                                placeholder="कूपन कोड दर्ज करें (उदा. DISHA20)"
+                                placeholder="Enter promo code (e.g. DISHA20)"
                                 className="flex-1 px-3 py-2 text-xs font-mono font-bold rounded-xl border border-purple-200 dark:border-purple-800 bg-white dark:bg-purple-950/60 text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 uppercase"
                               />
                               <button
@@ -1226,7 +1226,7 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
                                 {isCheckingCoupon ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 ) : (
-                                  "लागू करें"
+                                  "Apply"
                                 )}
                               </button>
                             </div>

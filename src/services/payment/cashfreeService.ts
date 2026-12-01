@@ -1,6 +1,6 @@
-import { supabase } from "../../lib/supabase";
+import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "../../lib/supabase";
 import confetti from "canvas-confetti";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 import { CFPaymentGateway } from "capacitor-plugin-cashfree-pg";
 
@@ -135,6 +135,69 @@ function openWebCheckoutSafely(url: string): void {
   }
 }
 
+async function invokePaymentEdgeFunction(
+  fnName: string,
+  body: Record<string, any>
+): Promise<{ data: any; errorMsg: string | null }> {
+  const { data, error } = await supabase.functions.invoke(fnName, { body });
+  if (!error) {
+    return { data, errorMsg: null };
+  }
+
+  let errMsg = error.message || "Edge Function request failed";
+  try {
+    if ("context" in error && (error as any).context) {
+      const bodyJson = await (error as any).context.json?.();
+      if (bodyJson?.error) return { data: null, errorMsg: bodyJson.error };
+    }
+  } catch {}
+
+  const isFetchFailure =
+    error.name === "FunctionsFetchError" ||
+    /failed to send a request|failed to fetch|networkerror|load failed/i.test(errMsg);
+
+  if (!isFetchFailure) {
+    return { data: null, errorMsg: errMsg };
+  }
+
+  // Fallback to native CapacitorHttp on Android/iOS (bypasses WebView fetch/CORS issues) or direct fetch on web
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const url = `${SUPABASE_URL}/functions/v1/${fnName}`;
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_ANON_KEY,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      const res = await CapacitorHttp.post({ url, headers, data: body });
+      const parsed = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+      if (res.status >= 200 && res.status < 300) {
+        return { data: parsed, errorMsg: null };
+      }
+      return { data: null, errorMsg: parsed?.error || `Payment server error (${res.status})` };
+    }
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    const parsed = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { data: parsed, errorMsg: null };
+    }
+    return { data: null, errorMsg: parsed?.error || `Payment server error (${res.status})` };
+  } catch (fallbackErr: any) {
+    return {
+      data: null,
+      errorMsg: fallbackErr?.message || "Unable to reach payment server. Check your internet connection.",
+    };
+  }
+}
+
 export async function openCashfreeCheckoutUrl(url: string): Promise<void> {
   if (!url) return;
   if (Capacitor.isNativePlatform()) {
@@ -261,12 +324,13 @@ export async function prewarmPaymentSession(
   const prewarmPromise = (async (): Promise<PrewarmedPaymentSession | null> => {
     try {
       const returnUrl = buildCashfreeReturnUrl();
-      const { data: orderData, error: orderError } = await supabase.functions.invoke("create-cashfree-order", {
-        body: { planId, returnUrl },
+      const { data: orderData, errorMsg: orderErrMsg } = await invokePaymentEdgeFunction("create-cashfree-order", {
+        planId,
+        returnUrl,
       });
 
-      if (orderError || !orderData?.success) {
-        console.warn("[Cashfree Prewarm] Order creation failed:", orderData?.error || orderError?.message);
+      if (orderErrMsg || !orderData?.success) {
+        console.warn("[Cashfree Prewarm] Order creation failed:", orderData?.error || orderErrMsg);
         return null;
       }
 
@@ -380,22 +444,14 @@ export async function initiateCashfreePayment(
     // 1. Call create-cashfree-order Edge function.
     const returnUrl = buildCashfreeReturnUrl();
 
-    const { data: orderData, error: orderError } = await supabase.functions.invoke("create-cashfree-order", {
-      body: { 
-        planId, 
-        returnUrl,
-        couponCode: couponCode || undefined,
-      },
+    const { data: orderData, errorMsg: orderErrMsg } = await invokePaymentEdgeFunction("create-cashfree-order", {
+      planId,
+      returnUrl,
+      couponCode: couponCode || undefined,
     });
 
-    if (orderError || !orderData?.success) {
-      let errMsg = orderData?.error || orderError?.message || "ऑर्डर बनाने में समस्या आई";
-      try {
-        if (orderError && "context" in orderError && (orderError as any).context) {
-          const bodyJson = await (orderError as any).context.json?.();
-          if (bodyJson?.error) errMsg = bodyJson.error;
-        }
-      } catch {}
+    if (orderErrMsg || !orderData?.success) {
+      const errMsg = orderData?.error || orderErrMsg || "Could not create payment order. Please try again.";
       onStatusUpdate?.("failed", errMsg);
       return { success: false, error: errMsg };
     }
@@ -479,19 +535,12 @@ export async function verifyCashfreeOrder(
   orderId: string
 ): Promise<{ success: boolean; isPremium?: boolean; planId?: string; error?: string }> {
   try {
-    const { data: verifyData, error: verifyError } = await supabase.functions.invoke("verify-cashfree-order", {
-      body: { orderId },
+    const { data: verifyData, errorMsg: verifyErrMsg } = await invokePaymentEdgeFunction("verify-cashfree-order", {
+      orderId,
     });
 
-    if (verifyError) {
-      let errMsg = verifyError.message || "भुगतान सत्यापित नहीं हो सका";
-      try {
-        if ("context" in verifyError && (verifyError as any).context) {
-          const bodyJson = await (verifyError as any).context.json?.();
-          if (bodyJson?.error) errMsg = bodyJson.error;
-        }
-      } catch {}
-      return { success: false, error: errMsg };
+    if (verifyErrMsg) {
+      return { success: false, error: verifyErrMsg };
     }
 
     if (verifyData?.success || verifyData?.isPremium) {
@@ -530,18 +579,12 @@ async function callCashfreeSubscription<T = any>(
   subscriptionId: string
 ): Promise<{ success: boolean; data?: T; error?: string }> {
   try {
-    const { data, error } = await supabase.functions.invoke("cashfree-subscription", {
-      body: { action, subscriptionId },
+    const { data, errorMsg } = await invokePaymentEdgeFunction("cashfree-subscription", {
+      action,
+      subscriptionId,
     });
-    if (error) {
-      let msg = error.message || "AutoPay request failed";
-      try {
-        if ("context" in error && (error as any).context) {
-          const bodyJson = await (error as any).context.json?.();
-          if (bodyJson?.error) msg = bodyJson.error;
-        }
-      } catch {}
-      return { success: false, error: msg };
+    if (errorMsg) {
+      return { success: false, error: errorMsg };
     }
     if (data?.error) return { success: false, error: data.error };
     return { success: true, data: data as T };
