@@ -35,7 +35,8 @@ import ShareModal, { ShareData } from "./ShareModal";
 import { buildLiveTestShareData } from "../utils/shareService";
 import { CoachingHierarchySection } from "./CoachingHierarchySection";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
-import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
+import { canAccess, consumeFeatureQuota, applyTestHistoryRetentionFilter } from "../services/payment/featureAccessService";
+import { FeatureAccessDeniedCard } from "./payment/FeatureAccessDeniedCard";
 
 interface LiveTestsTabProps {
   onStartSession: (session: MCQSession) => void;
@@ -167,7 +168,7 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
             detail: {
               trigger: "mock_tests",
               title: "VIP Mock Test Locked",
-              message: "This live mock test is reserved for VIP Pass members. Upgrade now to unlock all tests & state merit ranking!",
+              message: access.message || "This live mock test is reserved for VIP Pass members.",
             },
           })
         );
@@ -176,7 +177,8 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
     }
 
     if (!userProfile?.isPremium) {
-      trackFeatureUsage("mock_tests", userProfile?.id || (userProfile as any)?.uid);
+      const todayStamp = new Date().toISOString().slice(0, 10);
+      await consumeFeatureQuota("mock_tests", 1, userProfile, `mock_${test.id}_${todayStamp}`);
     }
 
     triggerHaptic("light");
@@ -721,8 +723,25 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
                   <span>Attempt a Live Test Now</span>
                 </button>
               </div>
-            ) : (
-              submissions.map((sub) => (
+            ) : (() => {
+              const historyGate = applyTestHistoryRetentionFilter(submissions, userProfile);
+              if (!historyGate.allowed) {
+                return (
+                  <FeatureAccessDeniedCard
+                    title="Test History Locked on Free Plan"
+                    access={historyGate.access}
+                    featureKey="test_history"
+                  />
+                );
+              }
+              return (
+                <>
+                  {historyGate.hiddenCount > 0 && (
+                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 font-bold">
+                      Free Plan shows last {historyGate.retentionDays} days of history ({historyGate.hiddenCount} older records preserved safely — upgrade to VIP to view full lifetime history).
+                    </div>
+                  )}
+                  {historyGate.items.map((sub) => (
                 <article
                   key={sub.submissionId}
                   className="bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] p-4 shadow-xs space-y-2.5"
@@ -789,8 +808,10 @@ export const LiveTestsTab: React.FC<LiveTestsTabProps> = ({
                     </div>
                   </div>
                 </article>
-              ))
-            )}
+                  ))}
+                </>
+              );
+            })()}
           </div>
         )}
 

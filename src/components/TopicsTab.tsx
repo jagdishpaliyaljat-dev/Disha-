@@ -46,7 +46,8 @@ import {
 import ShareModal, { ShareData } from "./ShareModal";
 import { buildTopicShareData } from "../utils/shareService";
 import { sortSubjectsByTargetExam, isSubjectRecommendedForExam } from "../utils/examPersonalization";
-import { loadUserProfile } from "../utils/userProfileStorage";
+import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
+import { canAccess, consumeFeatureQuota } from "../services/payment/featureAccessService";
 import { getSubjectQuestionsCount } from "../utils/questionsStorage";
 import { triggerHaptic, playClickSound } from "../utils/audioFeedback";
 import { showAppToast } from "../utils/adminToast";
@@ -627,6 +628,24 @@ function TopicDetailView({
 
   const handleStartTopicMCQ = async (isTestMode: boolean = false) => {
     if (isFetching) return;
+
+    const userProfile = loadUserProfile();
+    const adminBypass = isUserAdmin(userProfile);
+    const featureKey = isTestMode ? "topic_tests" : "mcq_practice";
+    const access = canAccess(featureKey, userProfile);
+    if (!access.allowed && !adminBypass) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("disha_open_premium_modal", {
+          detail: {
+            trigger: featureKey,
+            message: access.message || "यह सुविधा वर्तमान मुफ़्त प्लान में सीमित या बंद है। VIP पास लें।",
+          },
+        })
+      );
+      return;
+    }
+
     setIsFetching(true);
     triggerHaptic("medium");
     playClickSound();
@@ -688,6 +707,16 @@ function TopicDetailView({
         chapterId: activeChapter.id,
       }));
       const questionIds = extraQs.map((q) => q.id);
+
+      if (!adminBypass) {
+        const quotaAmt = isTestMode ? 1 : Math.min(extraQs.length, 50);
+        await consumeFeatureQuota(
+          isTestMode ? "topic_tests" : "mcq_practice",
+          quotaAmt,
+          userProfile,
+          `${topic.id}_${isTestMode ? "test" : "mcq"}_${new Date().toISOString().slice(0, 16)}`
+        ).catch(() => {});
+      }
 
       onStartSession({
         title: topic.title || topic.hindiTitle || (isTestMode ? "Topic Live Test" : "Topic Practice"),

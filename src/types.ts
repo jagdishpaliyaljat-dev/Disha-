@@ -765,6 +765,10 @@ export interface AppBanner {
 export type StaffRole = 
   | "super_admin" 
   | "admin" 
+  | "student_support"
+  | "finance_manager"
+  | "content_manager"
+  | "readonly_analyst"
   | "sme_teacher" 
   | "content_reviewer" 
   | "support_agent" 

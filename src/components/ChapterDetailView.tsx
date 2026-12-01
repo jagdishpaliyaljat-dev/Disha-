@@ -114,22 +114,23 @@ export const ChapterDetailView: React.FC<ChapterDetailViewProps> = ({
   };
 
   const handleStartTopic = async (topic: Topic, isTestMode: boolean = false) => {
-    // Check topic test access
+    // Check topic test vs MCQ practice access
     const userProfile = loadUserProfile();
-    const access = canAccess("topic_tests", userProfile);
+    const featureKey = isTestMode ? "topic_tests" : "mcq_practice";
+    const access = canAccess(featureKey, userProfile);
     if (!access.allowed && !isAdmin) {
       triggerHaptic("warning");
       window.dispatchEvent(
-        new CustomEvent("open_premium_modal", {
+        new CustomEvent("disha_open_premium_modal", {
           detail: {
-            trigger: "topic_tests",
-            message: access.message || "दैनिक टॉपिक टेस्ट सीमा पूर्ण। असीमित टॉपिक टेस्ट हेतु VIP पास लें।",
+            trigger: featureKey,
+            message: access.message || "दैनिक सीमा पूर्ण। असीमित अभ्यास हेतु VIP पास लें।",
           },
         })
       );
       return;
     }
-    trackFeatureUsage("topic_tests", userProfile?.id).catch(() => {});
+    trackFeatureUsage(featureKey, userProfile?.id).catch(() => {});
 
     let extraQs: Question[] = [];
 

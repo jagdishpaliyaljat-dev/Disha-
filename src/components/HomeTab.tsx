@@ -68,6 +68,9 @@ import { UserAvatar } from "./ui/UserAvatar";
 import type { ShareData } from "./ShareModal";
 import { subscribeToActiveBanners, getLocalBanners } from "../utils/bannerStorage";
 import { showAppToast } from "../utils/adminToast";
+import { getLocalLiveConfiguration, fetchLiveAppConfiguration } from "../services/admin/appConfigCenterService";
+import { canAccess } from "../services/payment/featureAccessService";
+import type { AppConfigurationPayload } from "../types/appConfigCenter";
 
 const CreateTestModal = React.lazy(() => import("./CreateTestModal"));
 const ShareModal = React.lazy(() => import("./ShareModal"));
@@ -229,6 +232,19 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         new Date(currentUserProfile.premiumUntil).getTime() > Date.now())
   );
 
+  const [centerConfig, setCenterConfig] = useState<AppConfigurationPayload>(() => getLocalLiveConfiguration());
+  useEffect(() => {
+    fetchLiveAppConfiguration().then(setCenterConfig).catch(() => {});
+    const onConfigChange = () => setCenterConfig(getLocalLiveConfiguration());
+    window.addEventListener("disha_app_config_center_updated", onConfigChange);
+    return () => window.removeEventListener("disha_app_config_center_updated", onConfigChange);
+  }, []);
+
+  const isHomeSectionVisible = (sectionId: string) => {
+    const found = centerConfig.homeScreen?.sections?.find((s) => s.id === sectionId);
+    return found ? found.enabled : true;
+  };
+
   return (
     <div
       className="flex flex-col w-full min-h-full bg-[#F8FAFC] dark:bg-[#130E26] text-slate-900 dark:text-slate-50"
@@ -320,18 +336,53 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </p>
         </div>
 
+        {/* 1.4 GLOBAL CONFIGURATION ANNOUNCEMENT */}
+        {centerConfig.announcement?.enabled && centerConfig.announcement?.message && (
+          <div
+            className={`rounded-2xl px-4 py-2.5 border text-xs flex items-center justify-between gap-2 ${
+              centerConfig.announcement.type === "critical"
+                ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200"
+                : centerConfig.announcement.type === "warning"
+                  ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200"
+                  : centerConfig.announcement.type === "success"
+                    ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+                    : "bg-[#7045D8]/10 border-[#7045D8]/25 text-slate-800 dark:text-slate-100"
+            }`}
+          >
+            <div className="min-w-0">
+              {centerConfig.announcement.title && (
+                <span className="font-black mr-1.5">{centerConfig.announcement.title}:</span>
+              )}
+              <span className="font-medium">{centerConfig.announcement.message}</span>
+            </div>
+            {centerConfig.announcement.actionText && centerConfig.announcement.actionTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.(centerConfig.announcement.actionTab as ActiveTab)}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-[#7045D8] text-white font-bold text-[11px] cursor-pointer"
+              >
+                {centerConfig.announcement.actionText}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 1.5 ACTIVE BROADCAST ANNOUNCEMENT BANNER */}
-        <HomeBroadcastBanner
-          notifications={notifications}
-          onNavigateTab={onNavigateTab || (() => {})}
-          onOpenNotifications={onOpenNotifications || (() => {})}
-        />
+        {isHomeSectionVisible("announcement_bar") && (
+          <HomeBroadcastBanner
+            notifications={notifications}
+            onNavigateTab={onNavigateTab || (() => {})}
+            onOpenNotifications={onOpenNotifications || (() => {})}
+          />
+        )}
 
         {/* 2. PROMINENT BANNER CAROUSEL */}
-        <BannerSlides banners={activeBanners} onNavigateTab={onNavigateTab} />
+        {isHomeSectionVisible("hero_banners") && (
+          <BannerSlides banners={activeBanners} onNavigateTab={onNavigateTab} />
+        )}
 
         {/* VIP PASS STRIP — rendered only when the admin has enabled monetization */}
-        {vipEnabled && isAuthenticated && !isVipActive && onOpenPremium && (
+        {isHomeSectionVisible("vip_strip") && vipEnabled && isAuthenticated && !isVipActive && onOpenPremium && (
           <button
             type="button"
             onClick={() => onOpenPremium()}
@@ -495,6 +546,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   showAppToast(features.custom_test?.maintenanceMessage || "Custom test feature is temporarily disabled by admin.", "info", "Temporarily Closed");
                   return;
                 }
+                if (!isAdmin) {
+                  const access = canAccess("custom_test", currentUserProfile);
+                  if (!access.allowed) {
+                    window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "custom_test", message: access.message } }));
+                    return;
+                  }
+                }
                 setShowCreateTestModal(true);
               }}
               className={`bg-white dark:bg-[#1B1536] p-3.5 sm:p-4 rounded-2xl border shadow-xs flex flex-col justify-between min-h-[108px] sm:min-h-[118px] text-left transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8] ${
@@ -638,6 +696,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 if (!isEnabled("omr_scanner")) {
                   showAppToast(features.omr_scanner?.maintenanceMessage || "Paper & OMR Scanner feature is temporarily disabled by admin.", "info", "Temporarily Closed");
                   return;
+                }
+                if (!isAdmin) {
+                  const access = canAccess("omr_scanner", currentUserProfile);
+                  if (!access.allowed) {
+                    window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "omr_scanner", message: access.message } }));
+                    return;
+                  }
                 }
                 onOpenExamAnalyzer?.();
               }}

@@ -160,6 +160,16 @@ class AppConfigService {
     return true;
   }
 
+  public applySnapshotFromCenter(nextConfig: GlobalAppConfig): void {
+    this.config = { ...this.config, ...nextConfig };
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(APP_CONFIG_STORAGE_KEY, JSON.stringify(this.config));
+      } catch {}
+    }
+    this.notify();
+  }
+
   public updateConfig(partial: Partial<GlobalAppConfig>, adminEmail: string = 'Super Admin'): GlobalAppConfig {
     this.config = {
       ...this.config,
@@ -185,13 +195,41 @@ class AppConfigService {
     try {
       if (!supabase) return this.config;
       const { data, error } = await supabase
-        .from('app_system_configs')
-        .select('*')
-        .eq('id', 'global')
-        .single();
+        .from('app_settings')
+        .select('value, updated_at, updated_by')
+        .eq('key', 'app_global_configuration_live')
+        .maybeSingle();
 
-      if (!error && data && data.config) {
-        this.config = { ...this.config, ...data.config };
+      if (!error && data && data.value) {
+        const val = data.value as any;
+        const mapped: Partial<GlobalAppConfig> = {
+          version: val.versions?.web?.latestVersion || val.versions?.android?.latestVersion || this.config.version,
+          minSupportedVersion: val.versions?.android?.minSupportedVersion || this.config.minSupportedVersion,
+          maintenance: val.maintenance ? { ...this.config.maintenance, ...val.maintenance } : this.config.maintenance,
+          broadcast: val.announcement
+            ? {
+                ...this.config.broadcast,
+                enabled: Boolean(val.announcement.enabled),
+                type: val.announcement.type || 'info',
+                message: val.announcement.message || '',
+                actionText: val.announcement.actionText,
+              }
+            : this.config.broadcast,
+          versionControl: val.versions?.android
+            ? {
+                latestVersion: val.versions.android.latestVersion || this.config.versionControl?.latestVersion || '1.0.102',
+                minSupportedVersion: val.versions.android.minSupportedVersion || '1.0.50',
+                forceUpdate: Boolean(val.versions.android.forceUpdate),
+                downloadUrl: val.versions.android.downloadUrl || 'https://play.google.com/store/apps/details?id=com.rajexam.prep',
+                releaseNotes: val.versions.android.releaseNotes || '',
+                title: val.versions.android.updateTitle || 'New Update Available!',
+                message: val.versions.android.updateMessage || '',
+              }
+            : this.config.versionControl,
+          updatedAt: data.updated_at || val.updatedAt || this.config.updatedAt,
+          updatedBy: data.updated_by || val.updatedBy || this.config.updatedBy,
+        };
+        this.config = { ...this.config, ...mapped };
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem(APP_CONFIG_STORAGE_KEY, JSON.stringify(this.config));
         }
@@ -206,11 +244,46 @@ class AppConfigService {
   private async syncToCloud(cfg: GlobalAppConfig): Promise<void> {
     try {
       if (!supabase) return;
-      await supabase.from('app_system_configs').upsert({
-        id: 'global',
-        config: cfg,
+      const { data: existing } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'app_global_configuration_live')
+        .maybeSingle();
+      const base = (existing?.value as Record<string, any>) || {};
+      const merged = {
+        ...base,
+        maintenance: cfg.maintenance,
+        announcement: {
+          ...(base.announcement || {}),
+          enabled: cfg.broadcast.enabled,
+          type: cfg.broadcast.type,
+          message: cfg.broadcast.message,
+          actionText: cfg.broadcast.actionText,
+        },
+        versions: {
+          ...(base.versions || {}),
+          android: {
+            ...(base.versions?.android || {}),
+            ...(cfg.versionControl ? {
+              latestVersion: cfg.versionControl.latestVersion,
+              minSupportedVersion: cfg.versionControl.minSupportedVersion,
+              forceUpdate: cfg.versionControl.forceUpdate,
+              downloadUrl: cfg.versionControl.downloadUrl,
+              releaseNotes: cfg.versionControl.releaseNotes,
+              updateTitle: cfg.versionControl.title,
+              updateMessage: cfg.versionControl.message,
+            } : {}),
+          },
+        },
+        updatedAt: cfg.updatedAt,
+        updatedBy: cfg.updatedBy,
+      };
+      await supabase.from('app_settings').upsert({
+        key: 'app_global_configuration_live',
+        value: merged,
         updated_at: new Date().toISOString(),
-      });
+        updated_by: cfg.updatedBy || 'admin',
+      }, { onConflict: 'key' });
     } catch {
       // Ignore cloud sync network failure
     }

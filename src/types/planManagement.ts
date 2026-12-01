@@ -48,6 +48,10 @@ export interface FreePlanConfig {
   id: "free";
   name: string;
   hindiName: string;
+  configVersion?: number;
+  status?: "draft" | "published";
+  lastPublishedAt?: string;
+  syncSource?: "cloud" | "local";
   questionLimitDaily: number | null;
   questionLimitMonthly: number | null;
   mockTestLimitDaily: number | null;
@@ -65,6 +69,18 @@ export interface FreePlanConfig {
   >;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+export interface FreePlanVersionRecord {
+  id: string;
+  versionNumber: number;
+  status: "draft" | "published" | "archived" | "rolled_back";
+  configPayload: FreePlanConfig;
+  releaseNotes: string;
+  createdByEmail?: string | null;
+  publishedByEmail?: string | null;
+  publishedAt?: string | null;
+  createdAt: string;
 }
 
 export interface FeatureMatrixRule {

@@ -1,21 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, ArrowRight, ShieldCheck, ExternalLink } from 'lucide-react';
-import { loadAdMobConfig, isUserExemptFromAds, AdMobConfig } from '../../utils/admobService';
+import { Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
+import {
+  loadAdMobConfig,
+  isUserExemptFromAds,
+  canShowAdOnScreen,
+  AdMobConfig,
+  ScreenId,
+} from '../../utils/admobService';
 import { loadUserProfile } from '../../utils/userProfileStorage';
+import { isAdFreeEntitled } from '../../services/payment/featureAccessService';
 import { triggerHaptic } from '../../utils/audioFeedback';
 
 interface NativeInFeedAdCardProps {
   onOpenUpgrade?: () => void;
   variant?: 'compact' | 'standard';
+  screenId?: ScreenId;
 }
 
 export const NativeInFeedAdCard: React.FC<NativeInFeedAdCardProps> = ({
   onOpenUpgrade,
   variant = 'standard',
+  screenId = 'chapters',
 }) => {
   const [config, setConfig] = useState<AdMobConfig>(() => loadAdMobConfig());
   const userProfile = loadUserProfile();
-  const isPro = Boolean(userProfile?.isPremium);
+  const isPro = isAdFreeEntitled(userProfile);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -25,8 +34,8 @@ export const NativeInFeedAdCard: React.FC<NativeInFeedAdCardProps> = ({
     return () => window.removeEventListener('disha_admob_config_changed', handleUpdate);
   }, []);
 
-  // VIP exemption or Native Ad disabled
-  if (isUserExemptFromAds(isPro, config) || !config.nativeInFeed?.enabled) {
+  // VIP exemption, global disable, or screen-wise restriction
+  if (isUserExemptFromAds(isPro, config) || !canShowAdOnScreen(screenId, 'native', isPro)) {
     return null;
   }
 

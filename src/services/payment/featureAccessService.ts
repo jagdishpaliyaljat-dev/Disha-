@@ -3,11 +3,14 @@ import { UserProfile } from "../../types";
 import { loadUserProfile } from "../../utils/userProfileStorage";
 import {
   DEFAULT_FEATURE_MATRIX,
+  DEFAULT_FREE_PLAN_CONFIG,
   getLocalFeatureMatrix,
   getLocalFreePlanConfig,
   saveFeatureMatrixRule,
+  fetchFreePlanConfig,
+  syncFreePlanToFeatureMatrix,
 } from "./planManagementService";
-import type { FeatureMatrixRule } from "../../types/planManagement";
+import type { FeatureMatrixRule, FreePlanConfig } from "../../types/planManagement";
 
 export interface FeatureAccessRule {
   feature_key: string;
@@ -15,7 +18,7 @@ export interface FeatureAccessRule {
   title_hi: string;
   title_en: string;
   access_level: "free" | "premium" | "both" | "disabled";
-  free_daily_limit: number | null; // null = unlimited, 0 = locked, >0 = daily limit
+  free_daily_limit: number | null;
   daily_limit?: number | null;
   monthly_limit?: number | null;
   upgrade_required?: boolean;
@@ -24,7 +27,6 @@ export interface FeatureAccessRule {
   sort_order: number;
 }
 
-// Convert DEFAULT_FEATURE_MATRIX into Record format for backward compatibility
 export const DEFAULT_FEATURE_RULES: Record<string, FeatureAccessRule> = DEFAULT_FEATURE_MATRIX.reduce(
   (acc, item) => {
     acc[item.featureKey] = {
@@ -50,9 +52,47 @@ const STORAGE_KEY_FEATURES = "disha_feature_access_rules_v1";
 const STORAGE_KEY_USAGE_PREFIX = "disha_usage_";
 const STORAGE_KEY_MONTHLY_PREFIX = "disha_m_usage_";
 
-// In-memory cache
 let inMemoryRules: Record<string, FeatureAccessRule> = { ...DEFAULT_FEATURE_RULES };
 const inMemoryUsage: Record<string, number> = {};
+const processedIdempotencyKeys = new Set<string>();
+let serverBookmarkCountCache: number | null = null;
+
+function isTestEnvironment(): boolean {
+  return typeof process !== "undefined" && Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+}
+
+export function resetUsageCountersForTesting(): void {
+  Object.keys(inMemoryUsage).forEach((k) => delete inMemoryUsage[k]);
+  processedIdempotencyKeys.clear();
+  serverBookmarkCountCache = null;
+}
+
+/**
+ * Compute next daily reset (midnight IST) and monthly reset (1st of next month IST)
+ */
+export function getQuotaResetBoundaries(nowMs: number = Date.now()): {
+  todayKey: string;
+  monthKey: string;
+  resetDailyAt: string;
+  resetMonthlyAt: string;
+} {
+  // Use Asia/Kolkata (+05:30) consistently with SQL RPCs
+  const istOffsetMs = 5.5 * 3600 * 1000;
+  const istDate = new Date(nowMs + istOffsetMs);
+  const yyyy = istDate.getUTCFullYear();
+  const mm = String(istDate.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(istDate.getUTCDate()).padStart(2, "0");
+
+  const nextMidnightUtcMs = Date.UTC(yyyy, istDate.getUTCMonth(), istDate.getUTCDate() + 1) - istOffsetMs;
+  const nextMonthUtcMs = Date.UTC(yyyy, istDate.getUTCMonth() + 1, 1) - istOffsetMs;
+
+  return {
+    todayKey: `${yyyy}-${mm}-${dd}`,
+    monthKey: `${yyyy}-${mm}`,
+    resetDailyAt: new Date(nextMidnightUtcMs).toISOString(),
+    resetMonthlyAt: new Date(nextMonthUtcMs).toISOString(),
+  };
+}
 
 export function setLocalFeatureRule(rule: FeatureAccessRule): void {
   inMemoryRules[rule.feature_key] = rule;
@@ -102,10 +142,10 @@ export function getLocalFeatureRules(): Record<string, FeatureAccessRule> {
 export async function fetchFeatureRulesFromCloud(): Promise<Record<string, FeatureAccessRule>> {
   if (!isSupabaseConfigured()) return getLocalFeatureRules();
   try {
-    const { data, error } = await supabase
-      .from("feature_access")
-      .select("*")
-      .order("sort_order", { ascending: true });
+    const [{ data, error }] = await Promise.all([
+      supabase.from("feature_access").select("*").order("sort_order", { ascending: true }),
+      fetchFreePlanConfig().catch(() => null),
+    ]);
 
     if (!error && Array.isArray(data) && data.length > 0) {
       const map: Record<string, FeatureAccessRule> = {};
@@ -126,8 +166,12 @@ export async function fetchFeatureRulesFromCloud(): Promise<Record<string, Featu
         };
       }
       inMemoryRules = { ...DEFAULT_FEATURE_RULES, ...map };
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY_FEATURES, JSON.stringify(inMemoryRules));
+        } catch {}
+      }
       if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY_FEATURES, JSON.stringify(inMemoryRules));
         window.dispatchEvent(new CustomEvent("disha_features_updated", { detail: inMemoryRules }));
       }
       return inMemoryRules;
@@ -142,12 +186,15 @@ export async function saveFeatureRuleToCloud(
   rule: FeatureAccessRule
 ): Promise<{ success: boolean; error?: string }> {
   inMemoryRules[rule.feature_key] = { ...rule };
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEY_FEATURES, JSON.stringify(inMemoryRules));
+    } catch {}
+  }
   if (typeof window !== "undefined") {
-    localStorage.setItem(STORAGE_KEY_FEATURES, JSON.stringify(inMemoryRules));
     window.dispatchEvent(new CustomEvent("disha_features_updated", { detail: inMemoryRules }));
   }
 
-  // Also bridge with planManagementService
   saveFeatureMatrixRule(
     {
       featureKey: rule.feature_key,
@@ -196,8 +243,8 @@ export async function saveFeatureRuleToCloud(
 
 /** Check local daily usage */
 export function getLocalFeatureUsage(featureKey: string): number {
-  const today = new Date().toISOString().split("T")[0];
-  const key = `${STORAGE_KEY_USAGE_PREFIX}${featureKey}_${today}`;
+  const { todayKey } = getQuotaResetBoundaries();
+  const key = `${STORAGE_KEY_USAGE_PREFIX}${featureKey}_${todayKey}`;
   if (typeof localStorage !== "undefined") {
     try {
       const val = localStorage.getItem(key);
@@ -209,8 +256,8 @@ export function getLocalFeatureUsage(featureKey: string): number {
 
 /** Check local monthly usage */
 export function getLocalMonthlyUsage(featureKey: string): number {
-  const month = new Date().toISOString().slice(0, 7); // YYYY-MM
-  const key = `${STORAGE_KEY_MONTHLY_PREFIX}${featureKey}_${month}`;
+  const { monthKey } = getQuotaResetBoundaries();
+  const key = `${STORAGE_KEY_MONTHLY_PREFIX}${featureKey}_${monthKey}`;
   if (typeof localStorage !== "undefined") {
     try {
       const val = localStorage.getItem(key);
@@ -220,22 +267,10 @@ export function getLocalMonthlyUsage(featureKey: string): number {
   return inMemoryUsage[key] || 0;
 }
 
-/** Increment daily and monthly usage */
-export async function trackFeatureUsage(
-  featureKey: string,
-  userId?: string | null
-): Promise<number> {
-  const today = new Date().toISOString().split("T")[0];
-  const month = new Date().toISOString().slice(0, 7);
-
-  const dailyKey = `${STORAGE_KEY_USAGE_PREFIX}${featureKey}_${today}`;
-  const monthlyKey = `${STORAGE_KEY_MONTHLY_PREFIX}${featureKey}_${month}`;
-
-  const currentDaily = getLocalFeatureUsage(featureKey);
-  const nextDaily = currentDaily + 1;
-
-  const currentMonthly = getLocalMonthlyUsage(featureKey);
-  const nextMonthly = currentMonthly + 1;
+function setLocalCounters(featureKey: string, nextDaily: number, nextMonthly: number): void {
+  const { todayKey, monthKey } = getQuotaResetBoundaries();
+  const dailyKey = `${STORAGE_KEY_USAGE_PREFIX}${featureKey}_${todayKey}`;
+  const monthlyKey = `${STORAGE_KEY_MONTHLY_PREFIX}${featureKey}_${monthKey}`;
 
   inMemoryUsage[dailyKey] = nextDaily;
   inMemoryUsage[monthlyKey] = nextMonthly;
@@ -246,11 +281,88 @@ export async function trackFeatureUsage(
       localStorage.setItem(monthlyKey, String(nextMonthly));
     } catch {}
   }
+}
 
-  // Also sync to cloud if authenticated
-  if (isSupabaseConfigured() && userId) {
+/** Sync server entitlement & usage snapshot into local cache (prevents stale offline override) */
+export async function syncEntitlementSnapshotFromServer(): Promise<{
+  synced: boolean;
+  configVersion?: number;
+  isPremium?: boolean;
+}> {
+  if (isTestEnvironment() || !isSupabaseConfigured()) {
+    return { synced: false };
+  }
+  try {
+    const { data, error } = await supabase.rpc("get_my_entitlement_snapshot");
+    if (error || !data) return { synced: false };
+
+    const snap = data as any;
+    if (snap.free_plan_config && typeof snap.free_plan_config === "object") {
+      const cfg: FreePlanConfig = {
+        ...DEFAULT_FREE_PLAN_CONFIG,
+        ...snap.free_plan_config,
+        syncSource: "cloud",
+      };
+      syncFreePlanToFeatureMatrix(cfg);
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem("disha_free_plan_config_v2", JSON.stringify(cfg));
+        } catch {}
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: cfg }));
+      }
+    }
+
+    const usageToday = snap.usage_today || {};
+    const usageMonth = snap.usage_month || {};
+    const allKeys = new Set([...Object.keys(usageToday), ...Object.keys(usageMonth)]);
+    allKeys.forEach((fk) => {
+      setLocalCounters(fk, Number(usageToday[fk] || 0), Number(usageMonth[fk] || 0));
+    });
+
+    if (typeof snap.bookmark_count === "number") {
+      serverBookmarkCountCache = snap.bookmark_count;
+    }
+
+    return {
+      synced: true,
+      configVersion: Number(snap.config_version || 1),
+      isPremium: Boolean(snap.is_premium),
+    };
+  } catch {
+    return { synced: false };
+  }
+}
+
+/** Increment daily and monthly usage (only call after entitlement confirmed) */
+export async function trackFeatureUsage(
+  featureKey: string,
+  userId?: string | null,
+  amount: number = 1,
+  idempotencyKey?: string
+): Promise<number> {
+  if (idempotencyKey && processedIdempotencyKeys.has(`${featureKey}:${idempotencyKey}`)) {
+    return getLocalFeatureUsage(featureKey);
+  }
+  if (idempotencyKey) {
+    processedIdempotencyKeys.add(`${featureKey}:${idempotencyKey}`);
+  }
+
+  const step = Math.max(1, Math.floor(amount));
+  const nextDaily = getLocalFeatureUsage(featureKey) + step;
+  const nextMonthly = getLocalMonthlyUsage(featureKey) + step;
+  setLocalCounters(featureKey, nextDaily, nextMonthly);
+
+  if (!isTestEnvironment() && isSupabaseConfigured() && userId) {
     try {
-      Promise.resolve(supabase.rpc("increment_feature_usage", { p_feature_key: featureKey })).catch(() => {});
+      Promise.resolve(
+        supabase.rpc("consume_feature_quota", {
+          p_feature_key: featureKey,
+          p_amount: step,
+          p_idempotency_key: idempotencyKey || null,
+        })
+      ).catch(() => {});
     } catch {}
   }
 
@@ -265,52 +377,121 @@ export interface AccessCheckResult {
     | "daily_limit_available"
     | "daily_limit_exceeded"
     | "monthly_limit_exceeded"
+    | "bookmark_limit_exceeded"
     | "locked_premium_only"
+    | "locked_free_plan_unchecked"
+    | "unknown_feature_denied"
+    | "config_unavailable_fail_closed"
     | "disabled"
     | "active_session_protected";
   freeDailyLimit?: number | null;
   dailyLimit?: number | null;
   monthlyLimit?: number | null;
   usedToday?: number;
-  remainingToday?: number;
+  usedMonth?: number;
+  remainingToday?: number | null;
+  remainingMonth?: number | null;
+  resetDailyAt?: string;
+  resetMonthlyAt?: string;
+  isUnlimited?: boolean;
+  configVersion?: number;
   message?: string;
   rule?: FeatureAccessRule;
 }
 
 export interface AccessCheckOptions {
   isInActiveSession?: boolean;
+  currentBookmarkCount?: number;
+  freePlanOverride?: FreePlanConfig | null;
+  failClosedOnMissingConfig?: boolean;
+  requestedAmount?: number;
 }
 
-/** Central synchronous access evaluation with non-disruptive active test protection */
+function getLocalStoredBookmarkCount(): number {
+  if (serverBookmarkCountCache !== null) return serverBookmarkCountCache;
+  if (typeof localStorage === "undefined") return 0;
+  try {
+    const raw = localStorage.getItem("disha_user_progress_v2") || localStorage.getItem("disha2020_progress");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return Object.values(parsed).filter((v: any) => Boolean(v?.bookmarked)).length;
+      }
+    }
+  } catch {}
+  return 0;
+}
+
+export function isUserActivePremium(profile?: UserProfile | null): boolean {
+  if (!profile?.isPremium) return false;
+  if (!profile?.premiumUntil) return true;
+  const ts = Date.parse(profile.premiumUntil);
+  return Number.isFinite(ts) && ts > Date.now();
+}
+
+/**
+ * Resolve authoritative Free Plan limits for a given feature key, obeying:
+ * 1. Unlimited toggle (`unlimited: true` or `null` limit -> ignores numeric cap)
+ * 2. Global Free Plan caps (`questionLimitDaily/Monthly`, `mockTestLimitDaily/Monthly`, `bookmarksMax`)
+ * 3. Per-feature limits (`featureLimits[featureKey]`)
+ */
+function resolveFreeLimitsForFeature(
+  featureKey: string,
+  freeCfg: FreePlanConfig,
+  rule: FeatureAccessRule
+): { isUnlimited: boolean; dailyLimit: number | null; monthlyLimit: number | null } {
+  const featLimit = freeCfg.featureLimits?.[featureKey];
+  if (featLimit?.unlimited) {
+    return { isUnlimited: true, dailyLimit: null, monthlyLimit: null };
+  }
+
+  let dailyLimit: number | null =
+    featLimit?.daily !== undefined ? featLimit.daily : (rule.daily_limit !== undefined ? rule.daily_limit : rule.free_daily_limit);
+  let monthlyLimit: number | null =
+    featLimit?.monthly !== undefined ? featLimit.monthly : (rule.monthly_limit ?? null);
+
+  if (featureKey === "pyq_practice" || featureKey === "mcq_practice") {
+    dailyLimit = featLimit?.daily !== undefined ? featLimit.daily : freeCfg.questionLimitDaily;
+    monthlyLimit = featLimit?.monthly !== undefined ? featLimit.monthly : freeCfg.questionLimitMonthly;
+  } else if (featureKey === "mock_tests" || featureKey === "full_length_tests") {
+    dailyLimit = featLimit?.daily !== undefined ? featLimit.daily : freeCfg.mockTestLimitDaily;
+    monthlyLimit = featLimit?.monthly !== undefined ? featLimit.monthly : freeCfg.mockTestLimitMonthly;
+  } else if (featureKey === "bookmarks") {
+    dailyLimit = freeCfg.bookmarksMax;
+    monthlyLimit = null;
+  }
+
+  const isUnlimited = dailyLimit === null && monthlyLimit === null;
+  return { isUnlimited, dailyLimit, monthlyLimit };
+}
+
+/**
+ * Central Single Source of Truth entitlement evaluator (FAIL-CLOSED).
+ * Combines global feature rules + active Premium check (expiry-safe) + Dedicated Free Plan config.
+ */
 export function canAccess(
   featureKey: string,
   userProfile?: UserProfile | null,
   options?: AccessCheckOptions
 ): AccessCheckResult {
-  // CRITICAL INTEGRITY RULE: Active test attempts must NEVER be interrupted or locked mid-flight!
+  // Active mid-flight test session protection (never kick out a student already taking a test)
   if (options?.isInActiveSession) {
-    return {
-      allowed: true,
-      reason: "active_session_protected",
-    };
+    return { allowed: true, reason: "active_session_protected" };
   }
 
-  const profile = userProfile || loadUserProfile();
-  const isPremiumActive = Boolean(
-    profile?.isPremium &&
-      (!profile?.premiumUntil || new Date(profile.premiumUntil).getTime() > Date.now())
-  );
-
-  // 1. Premium users are ALWAYS allowed full access unless feature is disabled globally
   const rules = getLocalFeatureRules();
   const rule = rules[featureKey] || DEFAULT_FEATURE_RULES[featureKey];
 
-  // If rule does not exist, default allow
+  // FAIL CLOSED for unknown or unmapped feature keys!
   if (!rule) {
-    return { allowed: true, reason: "free_unlimited" };
+    return {
+      allowed: false,
+      reason: "unknown_feature_denied",
+      message: "अज्ञात या अप्रमाणित फ़ीचर एक्सेस अवरुद्ध है।",
+    };
   }
 
-  // If feature is disabled globally by Admin
+  // Global disable applies even to Premium & VIP members
   if (!rule.is_enabled || rule.access_level === "disabled") {
     return {
       allowed: false,
@@ -320,104 +501,321 @@ export function canAccess(
     };
   }
 
+  const profile = userProfile !== undefined ? userProfile : loadUserProfile();
+  const isPremiumActive = isUserActivePremium(profile);
+
+  // Valid non-expired VIP/Premium subscriber
   if (isPremiumActive) {
-    return { allowed: true, reason: "premium", rule };
-  }
-
-  // 2. Free / Non-Premium User Evaluation
-  // If feature is configured as FREE or BOTH
-  const effectiveDailyLimit =
-    rule.daily_limit !== undefined ? rule.daily_limit : rule.free_daily_limit;
-  const effectiveMonthlyLimit = rule.monthly_limit;
-
-  if (rule.access_level === "free") {
-    return { allowed: true, reason: "free_unlimited", rule };
-  }
-
-  // Feature is PREMIUM ONLY:
-  if (rule.access_level === "premium") {
-    if (effectiveDailyLimit === 0 || effectiveDailyLimit === null) {
-      return {
-        allowed: false,
-        reason: "locked_premium_only",
-        freeDailyLimit: 0,
-        dailyLimit: 0,
-        usedToday: 0,
-        remainingToday: 0,
-        message:
-          rule.custom_lock_message ||
-          "यह सुविधा VIP सदस्यों के लिए आरक्षित है। अनलॉक करने हेतु VIP पास में अपग्रेड करें।",
-        rule,
-      };
-    }
-  }
-
-  // Feature is 'both' or has a positive daily limit:
-  if (effectiveDailyLimit !== null && effectiveDailyLimit !== undefined) {
-    if (effectiveDailyLimit === 0) {
-      return {
-        allowed: false,
-        reason: "locked_premium_only",
-        freeDailyLimit: 0,
-        dailyLimit: 0,
-        usedToday: 0,
-        remainingToday: 0,
-        message: rule.custom_lock_message || "यह सुविधा VIP पास में शामिल है।",
-        rule,
-      };
-    }
-
-    const usedToday = getLocalFeatureUsage(featureKey);
-    if (usedToday >= effectiveDailyLimit) {
-      return {
-        allowed: false,
-        reason: "daily_limit_exceeded",
-        freeDailyLimit: effectiveDailyLimit,
-        dailyLimit: effectiveDailyLimit,
-        usedToday,
-        remainingToday: 0,
-        message:
-          rule.custom_lock_message ||
-          `दैनिक मुफ़्त सीमा (${effectiveDailyLimit}) पूर्ण हो चुकी है। असीमित उपयोग के लिए VIP पास लें।`,
-        rule,
-      };
-    }
-
-    // Check monthly limit if configured
-    if (effectiveMonthlyLimit !== null && effectiveMonthlyLimit !== undefined && effectiveMonthlyLimit > 0) {
-      const usedMonth = getLocalMonthlyUsage(featureKey);
-      if (usedMonth >= effectiveMonthlyLimit) {
-        return {
-          allowed: false,
-          reason: "monthly_limit_exceeded",
-          freeDailyLimit: effectiveDailyLimit,
-          dailyLimit: effectiveDailyLimit,
-          monthlyLimit: effectiveMonthlyLimit,
-          usedToday,
-          remainingToday: 0,
-          message:
-            rule.custom_lock_message ||
-            `मासिक मुफ़्त सीमा (${effectiveMonthlyLimit}) पूरी हो चुकी है। असीमित उपयोग हेतु VIP पास लें।`,
-          rule,
-        };
-      }
-    }
-
-    // Within limit
     return {
       allowed: true,
-      reason: "daily_limit_available",
-      freeDailyLimit: effectiveDailyLimit,
-      dailyLimit: effectiveDailyLimit,
-      monthlyLimit: effectiveMonthlyLimit,
-      usedToday,
-      remainingToday: effectiveDailyLimit - usedToday,
+      reason: "premium",
+      isUnlimited: true,
       rule,
     };
   }
 
-  // Unlimited free access
-  return { allowed: true, reason: "free_unlimited", rule };
+  // Free Tier Evaluation (Authoritative source: FreePlanConfig)
+  const freeCfg = options?.freePlanOverride !== undefined ? options.freePlanOverride : getLocalFreePlanConfig();
+
+  if (options?.failClosedOnMissingConfig && (!freeCfg || !Array.isArray(freeCfg.accessibleFeatures))) {
+    return {
+      allowed: false,
+      reason: "config_unavailable_fail_closed",
+      message: "प्लान नियम लोड नहीं हो सके। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।",
+      rule,
+    };
+  }
+
+  const effectiveFreeCfg = freeCfg || DEFAULT_FREE_PLAN_CONFIG;
+  const accessibleList = Array.isArray(effectiveFreeCfg.accessibleFeatures)
+    ? effectiveFreeCfg.accessibleFeatures
+    : [];
+
+  // 1. Admin Checklist Check: Unchecked = DENIED for Free students!
+  if (!accessibleList.includes(featureKey)) {
+    const isMatrixPremiumOnly = rule.access_level === "premium";
+    return {
+      allowed: false,
+      reason: isMatrixPremiumOnly ? "locked_premium_only" : "locked_free_plan_unchecked",
+      freeDailyLimit: 0,
+      dailyLimit: 0,
+      monthlyLimit: 0,
+      usedToday: 0,
+      remainingToday: 0,
+      configVersion: Number(effectiveFreeCfg.configVersion || 1),
+      message:
+        rule.custom_lock_message ||
+        `${rule.title_hi} मुफ़्त प्लान में शामिल नहीं है। अनलॉक करने हेतु VIP पास लें।`,
+      rule,
+    };
+  }
+
+  // 2. Resolve Unlimited & Numeric Limits cleanly
+  const { isUnlimited, dailyLimit, monthlyLimit } = resolveFreeLimitsForFeature(
+    featureKey,
+    effectiveFreeCfg,
+    rule
+  );
+  const { resetDailyAt, resetMonthlyAt } = getQuotaResetBoundaries();
+  const requestedAmount = Math.max(1, options?.requestedAmount ?? 1);
+
+  if (isUnlimited) {
+    return {
+      allowed: true,
+      reason: "free_unlimited",
+      isUnlimited: true,
+      freeDailyLimit: null,
+      dailyLimit: null,
+      monthlyLimit: null,
+      configVersion: Number(effectiveFreeCfg.configVersion || 1),
+      resetDailyAt,
+      resetMonthlyAt,
+      rule,
+    };
+  }
+
+  // 3. Special Bookmark Cap Enforcement (Total saved bookmarks <= bookmarksMax)
+  if (featureKey === "bookmarks") {
+    const usedBookmarks =
+      options?.currentBookmarkCount !== undefined ? options.currentBookmarkCount : getLocalStoredBookmarkCount();
+
+    if (dailyLimit !== null && dailyLimit !== undefined) {
+      if (dailyLimit === 0 || usedBookmarks >= dailyLimit) {
+        return {
+          allowed: false,
+          reason: "bookmark_limit_exceeded",
+          freeDailyLimit: dailyLimit,
+          dailyLimit,
+          usedToday: usedBookmarks,
+          remainingToday: 0,
+          configVersion: Number(effectiveFreeCfg.configVersion || 1),
+          message:
+            dailyLimit === 0
+              ? "मुफ़्त प्लान में बुकमार्क सीमा 0 है। असीमित बुकमार्क के लिए VIP पास लें।"
+              : `बुकमार्क सीमा (${usedBookmarks}/${dailyLimit}) पूर्ण हो चुकी है। पुराने बुकमार्क सुरक्षित हैं; नए जोड़ने हेतु VIP पास लें।`,
+          rule,
+        };
+      }
+      return {
+        allowed: true,
+        reason: "daily_limit_available",
+        freeDailyLimit: dailyLimit,
+        dailyLimit,
+        usedToday: usedBookmarks,
+        remainingToday: dailyLimit - usedBookmarks,
+        configVersion: Number(effectiveFreeCfg.configVersion || 1),
+        rule,
+      };
+    }
+    return { allowed: true, reason: "free_unlimited", isUnlimited: true, rule };
+  }
+
+  // 4. Daily Limit Check
+  const usedToday = getLocalFeatureUsage(featureKey);
+  if (dailyLimit !== null && dailyLimit !== undefined) {
+    if (dailyLimit === 0) {
+      return {
+        allowed: false,
+        reason: "locked_premium_only",
+        freeDailyLimit: 0,
+        dailyLimit: 0,
+        usedToday,
+        remainingToday: 0,
+        resetDailyAt,
+        configVersion: Number(effectiveFreeCfg.configVersion || 1),
+        message: rule.custom_lock_message || "यह सुविधा VIP पास में आरक्षित है।",
+        rule,
+      };
+    }
+    if (usedToday + requestedAmount - 1 >= dailyLimit || usedToday >= dailyLimit) {
+      return {
+        allowed: false,
+        reason: "daily_limit_exceeded",
+        freeDailyLimit: dailyLimit,
+        dailyLimit,
+        monthlyLimit,
+        usedToday,
+        remainingToday: 0,
+        resetDailyAt,
+        resetMonthlyAt,
+        configVersion: Number(effectiveFreeCfg.configVersion || 1),
+        message:
+          rule.custom_lock_message ||
+          `दैनिक सीमा (${usedToday}/${dailyLimit}) पूर्ण हो चुकी है। शेष: 0। अगला रीसेट: ${new Date(resetDailyAt).toLocaleTimeString()}।`,
+        rule,
+      };
+    }
+  }
+
+  // 5. Monthly Limit Check
+  const usedMonth = getLocalMonthlyUsage(featureKey);
+  if (monthlyLimit !== null && monthlyLimit !== undefined) {
+    if (monthlyLimit === 0 || usedMonth + requestedAmount - 1 >= monthlyLimit || usedMonth >= monthlyLimit) {
+      return {
+        allowed: false,
+        reason: "monthly_limit_exceeded",
+        freeDailyLimit: dailyLimit,
+        dailyLimit,
+        monthlyLimit,
+        usedToday,
+        usedMonth,
+        remainingToday: dailyLimit !== null ? Math.max(0, dailyLimit - usedToday) : null,
+        remainingMonth: 0,
+        resetDailyAt,
+        resetMonthlyAt,
+        configVersion: Number(effectiveFreeCfg.configVersion || 1),
+        message:
+          rule.custom_lock_message ||
+          `मासिक सीमा (${usedMonth}/${monthlyLimit}) पूर्ण हो चुकी है। शेष: 0।`,
+        rule,
+      };
+    }
+  }
+
+  return {
+    allowed: true,
+    reason: dailyLimit !== null || monthlyLimit !== null ? "daily_limit_available" : "free_unlimited",
+    isUnlimited: dailyLimit === null && monthlyLimit === null,
+    freeDailyLimit: dailyLimit,
+    dailyLimit,
+    monthlyLimit,
+    usedToday,
+    usedMonth,
+    remainingToday: dailyLimit !== null ? Math.max(0, dailyLimit - usedToday) : null,
+    remainingMonth: monthlyLimit !== null ? Math.max(0, monthlyLimit - usedMonth) : null,
+    resetDailyAt,
+    resetMonthlyAt,
+    configVersion: Number(effectiveFreeCfg.configVersion || 1),
+    rule,
+  };
+}
+
+/**
+ * Atomic Authoritative Quota Consumption (Client + Server RPC when online).
+ * Prevents exceeding limits under concurrent requests and respects idempotency keys.
+ */
+export async function consumeFeatureQuota(
+  featureKey: string,
+  amount: number = 1,
+  userProfile?: UserProfile | null,
+  idempotencyKey?: string
+): Promise<AccessCheckResult> {
+  const preCheck = canAccess(featureKey, userProfile, { requestedAmount: amount });
+  if (!preCheck.allowed) {
+    return preCheck;
+  }
+
+  if (idempotencyKey && processedIdempotencyKeys.has(`${featureKey}:${idempotencyKey}`)) {
+    return { ...preCheck, allowed: true };
+  }
+
+  const profile = userProfile !== undefined ? userProfile : loadUserProfile();
+  if (!isTestEnvironment() && isSupabaseConfigured() && profile?.id) {
+    try {
+      const { data, error } = await supabase.rpc("consume_feature_quota", {
+        p_feature_key: featureKey,
+        p_amount: Math.max(1, Math.floor(amount)),
+        p_idempotency_key: idempotencyKey || null,
+      });
+
+      if (!error && data && typeof (data as any).allowed === "boolean") {
+        const res = data as any;
+        if (!res.allowed) {
+          return {
+            allowed: false,
+            reason: res.reason,
+            dailyLimit: res.limit ?? preCheck.dailyLimit,
+            usedToday: res.used ?? preCheck.usedToday,
+            remainingToday: res.remaining ?? 0,
+            resetDailyAt: res.reset_at || preCheck.resetDailyAt,
+            message: res.message || preCheck.message,
+          };
+        }
+        if (typeof res.used_today === "number") {
+          setLocalCounters(featureKey, res.used_today, getLocalMonthlyUsage(featureKey) + amount);
+        }
+        if (idempotencyKey) processedIdempotencyKeys.add(`${featureKey}:${idempotencyKey}`);
+        return { ...preCheck, allowed: true };
+      }
+    } catch {}
+  }
+
+  await trackFeatureUsage(featureKey, profile?.id, amount, idempotencyKey);
+  return preCheck;
+}
+
+/**
+ * Enforces test_history permission & testHistoryRetentionDays on displayed history
+ * WITHOUT deleting underlying historical records.
+ */
+export function applyTestHistoryRetentionFilter<T extends { date?: string; submittedAt?: string; createdAt?: string; timestamp?: string }>(
+  items: T[],
+  userProfile?: UserProfile | null,
+  freePlanOverride?: FreePlanConfig | null
+): { allowed: boolean; retentionDays: number | null; hiddenCount: number; items: T[]; access: AccessCheckResult } {
+  const access = canAccess("test_history", userProfile, { freePlanOverride });
+  if (!access.allowed) {
+    return {
+      allowed: false,
+      retentionDays: 0,
+      hiddenCount: items.length,
+      items: [],
+      access,
+    };
+  }
+
+  if (isUserActivePremium(userProfile !== undefined ? userProfile : loadUserProfile())) {
+    return { allowed: true, retentionDays: null, hiddenCount: 0, items, access };
+  }
+
+  const freeCfg = freePlanOverride || getLocalFreePlanConfig();
+  const isUnlimited = Boolean(freeCfg.featureLimits?.test_history?.unlimited);
+  const retDays = isUnlimited ? null : freeCfg.testHistoryRetentionDays;
+
+  if (retDays === null || retDays === undefined) {
+    return { allowed: true, retentionDays: null, hiddenCount: 0, items, access };
+  }
+
+  const cutoffMs = Date.now() - Math.max(1, retDays) * 86400_000;
+  const filtered = items.filter((item) => {
+    const rawDate = item.submittedAt || item.date || item.createdAt || item.timestamp;
+    if (!rawDate) return true;
+    const ts = Date.parse(rawDate);
+    return !Number.isFinite(ts) || ts >= cutoffMs;
+  });
+
+  return {
+    allowed: true,
+    retentionDays: retDays,
+    hiddenCount: Math.max(0, items.length - filtered.length),
+    items: filtered,
+    access,
+  };
+}
+
+/** Authoritative Bookmark Cap helper */
+export function getEffectiveBookmarkCap(userProfile?: UserProfile | null, freePlanOverride?: FreePlanConfig | null): number | null {
+  const profile = userProfile !== undefined ? userProfile : loadUserProfile();
+  if (isUserActivePremium(profile)) return null;
+
+  const access = canAccess("bookmarks", profile, { freePlanOverride, currentBookmarkCount: 0 });
+  if (!access.allowed) return 0;
+  if (access.isUnlimited || access.dailyLimit === null || access.dailyLimit === undefined) return null;
+  return access.dailyLimit;
+}
+
+/** Authoritative Ad-Free entitlement check obeying Admin Free Plan + Feature Matrix */
+export function isAdFreeEntitled(userProfile?: UserProfile | null, freePlanOverride?: FreePlanConfig | null): boolean {
+  const profile = userProfile !== undefined ? userProfile : loadUserProfile();
+  const rules = getLocalFeatureRules();
+  const adFreeRule = rules["ad_free"] || DEFAULT_FEATURE_RULES["ad_free"];
+  if (!adFreeRule?.is_enabled || adFreeRule.access_level === "disabled") {
+    return false;
+  }
+  if (isUserActivePremium(profile)) return true;
+
+  const freeCfg = freePlanOverride || getLocalFreePlanConfig();
+  return Array.isArray(freeCfg.accessibleFeatures) && freeCfg.accessibleFeatures.includes("ad_free");
 }
 
 // ----------------------------------------------------------------------------
@@ -433,20 +831,16 @@ export function setupFeatureAccessRealtimeSubscription(): () => void {
   try {
     const channel = supabase
       .channel("disha_feature_access_realtime")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "feature_access" },
-        (payload) => {
-          fetchFeatureRulesFromCloud().catch(() => {});
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "subscription_plans" },
-        () => {
-          window.dispatchEvent(new CustomEvent("disha_plans_cloud_sync_needed"));
-        }
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "feature_access" }, () => {
+        fetchFeatureRulesFromCloud().catch(() => {});
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, () => {
+        fetchFreePlanConfig().catch(() => {});
+        syncEntitlementSnapshotFromServer().catch(() => {});
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "subscription_plans" }, () => {
+        window.dispatchEvent(new CustomEvent("disha_plans_cloud_sync_needed"));
+      })
       .subscribe();
 
     realtimeChannelSubscribed = true;

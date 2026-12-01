@@ -24,24 +24,70 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 | MI-4 | [BUILDER] Types & Core Services: monetizationIntelligenceService with verified client + server fallback aggregation | Builder Agent | DONE | Reviewer (Approved) |
 | MI-5 | [BUILDER] Admin Monetization Intelligence Suite: 10 dedicated tabs inside MonetizationHub | Builder Agent | DONE | Reviewer (Approved) |
 | MI-6 | [REVIEWER] Comprehensive 20-test automated suite (88/88 total passing), tsc clean & Vite build verified | Reviewer Agent | DONE | Manager (Approved) |
+| AM-1 | [PLANNER] Google AdMob monetization architecture, Android SDK audit & exam integrity safety plan | Planner | DONE | Reviewer (Approved) |
+| AM-2 | [BUILDER] Database migration: admob_config remote config in app_settings, admob_reward_logs, admob_daily_metrics, RPCs & RLS | Supabase Agent | DONE | Reviewer (Approved) |
+| AM-3 | [BUILDER] Core Types & Service: src/types/admob.ts & src/utils/admobService.ts with screen placement, frequency capping & UMP | Builder Agent | DONE | Reviewer (Approved) |
+| AM-4 | [BUILDER] Admin AdMob Suite: 8 dedicated tabs (Overview, Screens, Frequency, Unit IDs, Rewards, Privacy, Analytics, Test Console) | Builder Agent | DONE | Reviewer (Approved) |
+| AM-5 | [BUILDER] Student App Integration: Non-disruptive exam protection in MCQSessionModal, NativeInFeed, PDF & AI Tutor rewarded flows | Builder Agent | DONE | Reviewer (Approved) |
+| AM-6 | [REVIEWER] Automated test suite tests/admob-system.test.ts (17/17 passing, 105/105 total passing) & Cap sync verified | Reviewer Agent | DONE | Manager (Approved) |
+| AO-1 | [PLANNER] Advanced Ad Monetization Optimization architecture: A/B tests, RBAC, Anomaly Sentinel, Telemetry & Versioning | Planner | DONE | Reviewer (Approved) |
+| AO-2 | [BUILDER] Database migration: admob_config_versions, admob_experiments, admob_smart_alerts, admob_request_telemetry & RBAC RPCs | Supabase Agent | DONE | Reviewer (Approved) |
+| AO-3 | [BUILDER] Core Optimization Service: src/services/payment/adOptimizationService.ts (RBAC, Versioning, A/B Bucketing, Alerts, Forecast) | Builder Agent | DONE | Reviewer (Approved) |
+| AO-4 | [BUILDER] Admin Optimization UI: Added Optimization Suite, A/B Experiments, Smart Alerts & RBAC Governance tabs to AdMob Desk | Builder Agent | DONE | Reviewer (Approved) |
+| AO-5 | [REVIEWER] Automated test suite tests/ad-optimization-system.test.ts (9/9 passing, 114/114 total passing) & Vite/Cap verified | Reviewer Agent | DONE | Manager (Approved) |
+| SN-1 | [PLANNER] Smart Notification Manager audit: existing broadcast, direct, webPush, storage & SW push handler verified | Planner | DONE | Reviewer (Approved) |
+| SN-2 | [BUILDER] Database migration: templates, campaigns, automation rules, student prefs, tokens, delivery queue & segmentation RPC | Supabase Agent | DONE | Reviewer (Approved) |
+| SN-3 | [BUILDER] Edge Function: smart-notification-dispatcher with RBAC, batching, idempotency, quiet hours & honest channel reporting | Supabase Agent | DONE | Reviewer (Approved) |
+| SN-4 | [BUILDER] Service & Student Preferences: smartNotificationService.ts & NotificationsPage granular category opt-outs | Builder Agent | DONE | Reviewer (Approved) |
+| SN-5 | [BUILDER] Admin UI: 8-tab SmartNotificationHub mounted in AdminTab (Dashboard, Campaigns, Segments, Automation, AI, Templates, Queue, Governance) | Builder Agent | DONE | Reviewer (Approved) |
+| SN-6 | [REVIEWER] Automated test suite tests/smart-notification-manager.test.ts (9/9 passing, 123/123 total passing) & Vite/Cap verified | Reviewer Agent | DONE | Manager (Approved) |
+| AC-1 | [PLANNER] Phase 1 audit of app_settings, feature_access, profiles, orders, support/reports & RBAC completed | Planner | DONE | Reviewer (Approved) |
+| AC-2 | [BUILDER] Database migration: 20261201_app_config_center_and_student_crm.sql (versions, overrides, notes, tickets, messages, audit & RPCs) | Supabase Agent | DONE | Reviewer (Approved) |
+| AC-3 | [BUILDER] Edge Function: supabase/functions/admin-crm-config/index.ts with RBAC, rate limiting, kill switch, membership & ticket replies | Supabase Agent | DONE | Reviewer (Approved) |
+| AC-4 | [BUILDER] Core Services & App Wiring: appConfigCenterService.ts, studentCrmService.ts, appConfigService.ts, versionUtils.ts, HomeTab.tsx & App.tsx | Builder Agent | DONE | Reviewer (Approved) |
+| AC-5 | [BUILDER] Admin UI Hubs: AppConfigurationHub (4 modules) & StudentCrmHub (Directory, 360° Profile, Support Desk, Segments, RBAC) in AdminTab | Builder Agent | DONE | Reviewer (Approved) |
+| AC-6 | [REVIEWER] Automated tests/app-config-center-and-crm.test.ts (8/8 passing, 131/131 total passing) & Vite/Cap verified | Reviewer Agent | DONE | Manager (Approved) |
+| FP-1 | [PLANNER] Complete Root Cause Audit of Free Plan disconnect across FreePlanEditorTab, planManagementService, featureAccessService, RLS & UI | Planner | DONE | Reviewer (Approved) |
+| FP-2 | [BUILDER] Database & Backend Security: 20261201_free_plan_enforcement_repair.sql (fail-closed check_feature_access, consume_feature_quota, hardened RLS, free_plan_versions) & entitlement-guard Edge Function | Supabase Agent | DONE | Reviewer (Approved) |
+| FP-3 | [BUILDER] Single Source of Truth Repair: bidirectional Free Plan <-> Feature Matrix sync, fail-closed canAccess, atomic quota consumption & history retention in featureAccessService & planManagementService | Builder Agent | DONE | Reviewer (Approved) |
+| FP-4 | [BUILDER] Connected ALL 20 Free Plan features across App.tsx (bookmarks, OMR, full exam, boot/realtime sync), TopicsTab, ChapterDetailView, CreateTestModal, HomeTab, WrongTab, AnalyticsTab, LiveTestsTab & Ads | Builder Agent | DONE | Reviewer (Approved) |
+| FP-5 | [BUILDER] Admin FreePlanEditorTab upgrades: Draft vs Publish, dynamic enabled/disabled counts, Free Student preview tester & version rollback | Builder Agent | DONE | Reviewer (Approved) |
+| FP-6 | [REVIEWER] Comprehensive 9-test Free Plan Enforcement integration suite (140/140 total tests passing), Vite build & Cap sync verified | Reviewer Agent | DONE | Manager (Approved) |
 
 ## Decisions
-- 2026-12-01: Built `MonetizationHub` with 3 top pillars (Revenue & Intelligence, Operations & Growth, Reports & Audit) and dedicated sub-tabs: Revenue Analytics, Conversion Funnel, Subscription Intel, Plan Matrix, Cashfree Command, Business Alerts, Expiry & Renewals, Student LTV Roster, Offers & Campaigns, Financial Reports (CSV/Excel).
-- 2026-12-01: Added `20261201_monetization_intelligence_and_campaigns.sql` with tables: `monetization_campaigns`, `monetization_alerts`, `renewal_reminders`, RLS policies, and RPCs: `record_campaign_interaction`, `acknowledge_business_alert`, `queue_renewal_reminder`.
-- 2026-12-01: Duplicate Order Sentinel: Automatically scans orders and flags transactions for the same user within 15 minutes of each other with identical amount, enabling immediate duplicate charge prevention and one-click refund desk access.
-- 2026-12-01: Real-time Business Alerts Engine: 8 automated rules evaluating revenue drops (>30%), elevated payment failure rates (>=20%), webhook delivery degradation (<95%), imminent expiry surges (>=5 in 48h), duplicate payments, and low conversion rates with direct actionable routes.
-- 2026-12-01: Multi-Dimensional Reports: Added period filters (Daily, Weekly, Monthly, Yearly, Custom) and dimensions (Plan-wise, Coupon-wise, Student-wise, Failure analysis, Refunds, GST Tax 18% inclusive) with UTF-8 BOM CSV and Excel export formats.
-- 2026-12-01: Zero fake/mock metrics: All calculations compute strictly against verified Supabase database records (`orders`, `user_subscriptions`, `profiles`, `abandoned_checkouts`, `payment_refunds`) with server-side Edge Function and offline client fallback aggregation.
+- 2026-12-01: Audited and reused `app_settings`, `feature_access`, `profiles`, `orders`, `user_subscriptions`, `subscription_audit_logs`, `quiz_attempts`, `attempts`, `bookmarks`, `question_reports`, `contact_messages`, `user_direct_notifications`, and `smartNotificationService` without creating duplicate student or config tables.
+- 2026-12-01: Unified `appConfigService` to use `app_settings.key = 'app_global_configuration_live'` instead of non-existent `app_system_configs`, and wired Maintenance Mode gate + Global Announcement + Home Screen visibility toggles safely in `App.tsx` and `HomeTab.tsx`.
+- 2026-12-01: Built `admin-crm-config` Edge Function & SQL RPCs (`crm_search_students`, `crm_get_student_360`, `check_effective_feature_access`) enforcing multi-role RBAC (`super_admin`, `admin`, `student_support`, `finance_manager`, `content_manager`, `readonly_analyst`), PII masking, rate limiting, and audit logs.
+- 2026-12-01: Enforced Shared Integration Invariant: a globally disabled feature NEVER becomes accessible via manual VIP or per-student entitlement overrides. Manual membership changes never forge Cashfree paid orders (`order_id` remains NULL).
+- 2026-12-01: Audited and reused `broadcast_notifications`, `user_direct_notifications`, `webPushService.ts`, `public/sw-push-handler.js`, and `NotificationsPage.tsx` without duplicating or breaking existing notification feeds.
+- 2026-12-01: Built `SmartNotificationHub` with 8 specialized tabs cleanly mounted in `AdminTab -> Editorial -> Notifications` alongside Quick Legacy Broadcast switcher.
+- 2026-12-01: Honest Channel Capabilities Reporting: In-App Inbox and Web Push are active; Android FCM (`FCM_SERVER_KEY`) and Email (`RESEND_API_KEY`) explicitly display `Not Configured` / `FAILED` unless configured in Supabase Edge Function secrets, never claiming fake delivery.
+- 2026-12-01: Student Protection & Compliance: Enforced overnight Quiet Hours (`22:00-06:30 Asia/Kolkata`), daily/weekly caps, minimum gap minutes, promotional opt-out compliance, while allowing essential urgent transactional (`payment`, `membership`) notifications safely.
+- 2026-12-01: Deep Link Safety Guardrails: Validated HTTP URLs (rejecting `javascript:` XSS schemes) and enforced Feature Matrix entitlement checks (`merit_rank` / `state_merit_rank` redirects Free users safely to Membership instead of leaking restricted content).
+- 2026-12-01: Extended `AdminAdMobControlSection` into a 12-tab Smart Optimization Desk supporting Placement Priority (`HIGH/MEDIUM/LOW`), Fallbacks, A/B Performance Experiments, Anomaly Alerts Sentinel, Telemetry Failure Breakdown, Revenue Forecasting, and Configuration Versioning/Rollback.
+- 2026-12-01: Enforced RBAC across backend RPCs and Admin UI (`super_admin`, `monetization_manager`, `analyst`, `support`). Analyst is strictly read-only; Support is blocked from viewing AdMob financials or modifying Ad Units.
+- 2026-12-01: Added deterministic student A/B bucketing (`assignStudentExperimentVariant`) with 1-click Winner Promotion into versioned live configs and instant Rollback.
+- 2026-12-01: Built `AdminAdMobControlSection` with 8 base sub-tabs + 4 optimization tabs.
+- 2026-12-01: Added `20261201_admob_optimization_and_experiments.sql` + `20261201_admob_monetization_and_rewards.sql`.
+- 2026-12-01: CRITICAL INTEGRITY RULE: Active test attempts (`pyq_practice`, `mcq_practice`), test submission, result processing, and payment checkout (`isOnCheckout: true`) strictly suppress all advertisements.
+- 2026-12-01: Added Edge Function `supabase/functions/admob-reporting-sync/index.ts` keeping AdMob API credentials (`ADMOB_PUBLISHER_ID`, OAuth secrets) strictly server-side and supporting authentic Google AdMob Network Report API sync + Console CSV import with zero fabricated metrics.
+- 2026-12-01: Removed all synthetic/seed fallback revenue numbers from migrations and services; analytics cleanly display 0s until official AdMob reporting rows or live SDK telemetry arrive.
+- 2026-12-01: 100% Ad-Free VIP Experience enforced across all layers.
 
 ## Verification Evidence
+- `tests/free-plan-enforcement.test.ts`: 9/9 tests passing (VERIFIED).
+- `tests/app-config-center-and-crm.test.ts`: 8/8 tests passing (VERIFIED).
+- `tests/smart-notification-manager.test.ts`: 9/9 tests passing (VERIFIED).
+- `tests/ad-optimization-system.test.ts`: 9/9 tests passing (VERIFIED).
+- `tests/admob-system.test.ts`: 17/17 tests passing (VERIFIED).
 - `tests/monetization-intelligence.test.ts`: 20/20 tests passing (VERIFIED).
 - `tests/dynamic-plan-and-feature-access.test.ts`: 15/15 tests passing (VERIFIED).
 - `tests/payment-gateway.test.ts`: 36/36 tests passing (VERIFIED).
 - `tests/monetization-system.test.ts`: 14/14 tests passing (VERIFIED).
 - `tests/premium-plans-config.test.ts`: 3/3 tests passing (VERIFIED).
-- Total Automated Tests Passing: 88/88 passing (VERIFIED).
-- TypeScript Compiler: `pnpm tsc --noEmit` exited with code 0 (0 errors) (VERIFIED).
-- Production Vite build: `✓ built in 8.27s` (zero errors) (VERIFIED).
+- Total Automated Tests Passing: 140/140 passing (VERIFIED).
+- Production Vite build: `✓ built in 4.12s` (zero errors) (VERIFIED).
+- Capacitor Android Sync: `./node_modules/.bin/cap sync android` exited with code 0 in `1.159s` (VERIFIED).
 
 ## Open questions for user
 None currently.

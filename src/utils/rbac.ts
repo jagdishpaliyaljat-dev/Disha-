@@ -69,6 +69,46 @@ export const ROLE_CONFIGS: Record<StaffRole, RoleConfig> = {
     badgeText: "text-emerald-700 dark:text-emerald-300",
     colorName: "emerald",
   },
+  student_support: {
+    id: "student_support",
+    label: "Student Support",
+    shortLabel: "Student Support",
+    description: "Student CRM support specialist: ticket triage, student directory assistance, account unlocks, and objection tracking.",
+    badgeBg: "bg-emerald-50 dark:bg-emerald-950/40",
+    badgeBorder: "border-emerald-200 dark:border-emerald-800",
+    badgeText: "text-emerald-700 dark:text-emerald-300",
+    colorName: "emerald",
+  },
+  finance_manager: {
+    id: "finance_manager",
+    label: "Finance Manager",
+    shortLabel: "Finance",
+    description: "Membership grants/extensions/revocations, Cashfree verified payments inspection, and authorized revenue/CRM exports.",
+    badgeBg: "bg-amber-50 dark:bg-amber-950/40",
+    badgeBorder: "border-amber-200 dark:border-amber-800",
+    badgeText: "text-amber-700 dark:text-amber-300",
+    colorName: "amber",
+  },
+  content_manager: {
+    id: "content_manager",
+    label: "Content Manager",
+    shortLabel: "Content Mgr",
+    description: "Drafts global banners/home layouts/features and resolves curriculum or question error objections.",
+    badgeBg: "bg-blue-50 dark:bg-blue-950/40",
+    badgeBorder: "border-blue-200 dark:border-blue-800",
+    badgeText: "text-blue-700 dark:text-blue-300",
+    colorName: "blue",
+  },
+  readonly_analyst: {
+    id: "readonly_analyst",
+    label: "Read-only Analyst",
+    shortLabel: "Analyst",
+    description: "Read-only CRM & telemetry analytics with masked PII and no mutation or export privileges.",
+    badgeBg: "bg-slate-50 dark:bg-slate-800/50",
+    badgeBorder: "border-slate-200 dark:border-slate-700",
+    badgeText: "text-slate-700 dark:text-slate-300",
+    colorName: "slate",
+  },
   student: {
     id: "student",
     label: "Student Aspirant",
@@ -191,6 +231,62 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, Partial<Record<Permissi
     audit_logs: ["view"],
     export: [],
   },
+  student_support: {
+    curriculum: ["view"],
+    questions: ["view"],
+    question_approval: [],
+    tests: ["view"],
+    content: ["view"],
+    users: ["view", "edit"],
+    support: ["view", "create", "edit", "manage"],
+    staff: [],
+    system_settings: [],
+    database: [],
+    audit_logs: ["view"],
+    export: [],
+  },
+  finance_manager: {
+    curriculum: [],
+    questions: [],
+    question_approval: [],
+    tests: ["view"],
+    content: [],
+    users: ["view", "manage"],
+    support: ["view"],
+    staff: [],
+    system_settings: ["view"],
+    database: ["view"],
+    audit_logs: ["view", "export"],
+    export: ["view", "export"],
+  },
+  content_manager: {
+    curriculum: ["view", "create", "edit", "publish"],
+    questions: ["view", "create", "edit", "approve", "publish"],
+    question_approval: ["view", "edit", "approve", "publish"],
+    tests: ["view", "create", "edit", "publish"],
+    content: ["view", "create", "edit", "publish"],
+    users: ["view"],
+    support: ["view", "edit"],
+    staff: [],
+    system_settings: ["view", "edit"],
+    database: [],
+    audit_logs: ["view"],
+    export: [],
+  },
+  readonly_analyst: {
+    curriculum: ["view"],
+    questions: ["view"],
+    question_approval: ["view"],
+    tests: ["view"],
+    content: ["view"],
+    users: ["view"],
+    support: ["view"],
+    staff: [],
+    system_settings: ["view"],
+    database: [],
+    audit_logs: ["view"],
+    export: [],
+  },
   student: {
     curriculum: ["view"],
     questions: ["view"],
@@ -241,19 +337,30 @@ export function getStaffRole(profile: UserProfile | null | undefined): StaffRole
 /**
  * Check if user is any staff role (has access to Staff/Admin portal)
  */
+const STAFF_ROLE_SET = [
+  "super_admin",
+  "admin",
+  "student_support",
+  "finance_manager",
+  "content_manager",
+  "readonly_analyst",
+  "sme_teacher",
+  "content_reviewer",
+  "support_agent",
+];
+
 export function isStaffUser(profileOrRole?: UserProfile | string | null): boolean {
   if (!profileOrRole) return false;
   if (typeof profileOrRole === "string") {
     const cleaned = profileOrRole.trim().toLowerCase();
-    return ["super_admin", "admin", "sme_teacher", "content_reviewer", "support_agent"].includes(cleaned) ||
-      isBaseSuperAdmin(cleaned);
+    return STAFF_ROLE_SET.includes(cleaned) || isBaseSuperAdmin(cleaned);
   }
   if (profileOrRole.status === "suspended" || profileOrRole.staffStatus === "suspended" || profileOrRole.blocked) {
     return false;
   }
   if (isBaseSuperAdmin(profileOrRole)) return true;
   const role = getStaffRole(profileOrRole);
-  return ["super_admin", "admin", "sme_teacher", "content_reviewer", "support_agent"].includes(role);
+  return STAFF_ROLE_SET.includes(role);
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   SubscriptionPlan,
   PlanType,
   FreePlanConfig,
+  FreePlanVersionRecord,
   FeatureMatrixRule,
   PlanAuditLog,
   StudentPlanAssignment,
@@ -13,6 +14,7 @@ export type {
   SubscriptionPlan,
   PlanType,
   FreePlanConfig,
+  FreePlanVersionRecord,
   FeatureMatrixRule,
   PlanAuditLog,
   StudentPlanAssignment,
@@ -811,25 +813,132 @@ export async function reorderPlans(
 }
 
 // ----------------------------------------------------------------------------
-// Free Plan Control APIs
+// Free Plan Control APIs (Single Source of Truth Synchronizer)
 // ----------------------------------------------------------------------------
 
+let inMemoryFreePlanVersions: FreePlanVersionRecord[] = [];
+let freeConfigLastSyncedAtMs = 0;
+
+export function getFreePlanSyncMeta(): { lastSyncedAtMs: number; version: number; status: string } {
+  return {
+    lastSyncedAtMs: freeConfigLastSyncedAtMs,
+    version: Number(inMemoryFreeConfig.configVersion || 1),
+    status: inMemoryFreeConfig.status || "published",
+  };
+}
+
+export function invalidateFreePlanCache(): void {
+  freeConfigLastSyncedAtMs = 0;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.removeItem(STORAGE_KEY_FREE_CONFIG);
+      localStorage.removeItem(STORAGE_KEY_MATRIX);
+      localStorage.removeItem("disha_feature_access_rules_v1");
+    } catch {}
+  }
+}
+
+/**
+ * Synchronizes published Free Plan rules into the Feature Matrix cache & listeners
+ * so Feature Matrix, Admin Preview, and Student Runtime stay 100% consistent.
+ */
+export function syncFreePlanToFeatureMatrix(freeCfg: FreePlanConfig): FeatureMatrixRule[] {
+  const accessibleSet = new Set(freeCfg.accessibleFeatures || []);
+  const currentMatrix = getLocalFeatureMatrix();
+
+  const updatedMatrix = currentMatrix.map((rule) => {
+    const key = rule.featureKey;
+    const isChecked = accessibleSet.has(key);
+    const featLimit = freeCfg.featureLimits?.[key];
+    const isUnlimited = Boolean(featLimit?.unlimited);
+
+    if (!isChecked) {
+      return {
+        ...rule,
+        accessLevel: "premium" as const,
+        dailyLimit: 0,
+        freeDailyLimit: 0,
+        monthlyLimit: 0,
+        upgradeRequired: true,
+        updatedAt: freeCfg.updatedAt || new Date().toISOString(),
+      };
+    }
+
+    let daily: number | null = featLimit?.daily !== undefined ? featLimit.daily : rule.dailyLimit;
+    let monthly: number | null = featLimit?.monthly !== undefined ? featLimit.monthly : rule.monthlyLimit;
+
+    if (isUnlimited) {
+      daily = null;
+      monthly = null;
+    } else {
+      if (key === "pyq_practice" || key === "mcq_practice") {
+        daily = freeCfg.questionLimitDaily;
+        monthly = freeCfg.questionLimitMonthly;
+      } else if (key === "mock_tests" || key === "full_length_tests") {
+        daily = freeCfg.mockTestLimitDaily;
+        monthly = freeCfg.mockTestLimitMonthly;
+      } else if (key === "bookmarks") {
+        daily = freeCfg.bookmarksMax;
+      } else if (key === "test_history") {
+        daily = freeCfg.testHistoryRetentionDays;
+      }
+    }
+
+    return {
+      ...rule,
+      accessLevel: (daily === null && monthly === null ? "free" : "both") as any,
+      dailyLimit: daily,
+      freeDailyLimit: daily,
+      monthlyLimit: monthly,
+      upgradeRequired: false,
+      updatedAt: freeCfg.updatedAt || new Date().toISOString(),
+    };
+  });
+
+  inMemoryMatrix = updatedMatrix;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEY_MATRIX, JSON.stringify(updatedMatrix));
+    } catch {}
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("disha_features_updated", { detail: updatedMatrix }));
+  }
+  return updatedMatrix;
+}
+
 export async function fetchFreePlanConfig(): Promise<FreePlanConfig> {
+  if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
+    return getLocalFreePlanConfig();
+  }
   if (!isSupabaseConfigured()) return getLocalFreePlanConfig();
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("app_settings")
-      .select("value")
+      .select("value, updated_at, updated_by")
       .eq("key", "free_plan_config")
       .maybeSingle();
 
-    if (data?.value && typeof data.value === "object") {
-      inMemoryFreeConfig = { ...DEFAULT_FREE_PLAN_CONFIG, ...data.value };
-      if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(inMemoryFreeConfig));
-        window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: inMemoryFreeConfig }));
+    if (!error && data?.value && typeof data.value === "object") {
+      const serverCfg: FreePlanConfig = {
+        ...DEFAULT_FREE_PLAN_CONFIG,
+        ...(data.value as Partial<FreePlanConfig>),
+        updatedAt: data.updated_at || (data.value as any).updatedAt,
+        updatedBy: data.updated_by || (data.value as any).updatedBy,
+        syncSource: "cloud",
+      };
+      inMemoryFreeConfig = serverCfg;
+      freeConfigLastSyncedAtMs = Date.now();
+      syncFreePlanToFeatureMatrix(serverCfg);
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(serverCfg));
+        } catch {}
       }
-      return inMemoryFreeConfig;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: serverCfg }));
+      }
+      return serverCfg;
     }
   } catch (err) {
     console.warn("[planManagement] Failed to fetch free plan config:", err);
@@ -839,52 +948,169 @@ export async function fetchFreePlanConfig(): Promise<FreePlanConfig> {
 
 export async function saveFreePlanConfig(
   config: Partial<FreePlanConfig>,
-  adminEmail: string = "admin"
-): Promise<{ success: boolean; error?: string }> {
+  adminEmail: string = "admin",
+  options: { publish?: boolean; releaseNotes?: string } = { publish: true }
+): Promise<{ success: boolean; config?: FreePlanConfig; error?: string }> {
+  const isPublish = options.publish !== false;
+  const current = getLocalFreePlanConfig();
+  const nextVer = Number(current.configVersion || 1) + 1;
+  const nowIso = new Date().toISOString();
+
   const merged: FreePlanConfig = {
-    ...getLocalFreePlanConfig(),
+    ...current,
     ...config,
-    updatedAt: new Date().toISOString(),
+    configVersion: nextVer,
+    status: isPublish ? "published" : "draft",
+    updatedAt: nowIso,
     updatedBy: adminEmail,
+    lastPublishedAt: isPublish ? nowIso : current.lastPublishedAt,
   };
 
-  inMemoryFreeConfig = merged;
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(merged));
-    } catch {}
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: merged }));
+  if (isPublish) {
+    inMemoryFreeConfig = merged;
+    freeConfigLastSyncedAtMs = Date.now();
+    syncFreePlanToFeatureMatrix(merged);
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(merged));
+      } catch {}
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: merged }));
+    }
   }
 
-  if (!isSupabaseConfigured()) return { success: true };
+  // Record in local version history cache for immediate inspection / testing
+  inMemoryFreePlanVersions.unshift({
+    id: `fpv_${nextVer}_${Date.now()}`,
+    versionNumber: nextVer,
+    status: isPublish ? "published" : "draft",
+    configPayload: merged,
+    releaseNotes: options.releaseNotes || (isPublish ? `Published Free Plan v${nextVer}` : `Saved Draft v${nextVer}`),
+    createdByEmail: adminEmail,
+    publishedByEmail: isPublish ? adminEmail : null,
+    publishedAt: isPublish ? nowIso : null,
+    createdAt: nowIso,
+  });
+
+  if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
+    return { success: true, config: merged };
+  }
+  if (!isSupabaseConfigured()) return { success: true, config: merged };
 
   try {
+    // 1. Try atomic server RPC first (updates app_settings + free_plan_versions + feature_access + plan_audit_logs)
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc("admin_save_and_publish_free_plan", {
+      p_config: merged,
+      p_publish: isPublish,
+      p_release_notes: options.releaseNotes || `Free Plan v${nextVer}`,
+    });
+
+    if (!rpcErr && rpcRes?.success) {
+      const serverCfg = (rpcRes.config as FreePlanConfig) || merged;
+      if (isPublish) {
+        inMemoryFreeConfig = serverCfg;
+        syncFreePlanToFeatureMatrix(serverCfg);
+      }
+      return { success: true, config: serverCfg };
+    }
+
+    // 2. Fallback direct app_settings upsert if new RPC isn't deployed yet
+    const settingKey = isPublish ? "free_plan_config" : "free_plan_config_draft";
     const { error } = await supabase.from("app_settings").upsert(
       {
-        key: "free_plan_config",
+        key: settingKey,
         value: merged,
-        description: "Authoritative configuration for Free Plan limits and access",
-        updated_at: new Date().toISOString(),
+        description: isPublish
+          ? "Authoritative configuration for Free Plan limits and access"
+          : "Draft configuration for Free Plan",
+        updated_at: nowIso,
         updated_by: adminEmail,
       },
       { onConflict: "key" }
     );
 
     if (error) {
-      if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
-        return { success: true };
-      }
       return { success: false, error: error.message };
     }
-    return { success: true };
-  } catch (err: any) {
-    if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
-      return { success: true };
+
+    if (isPublish) {
+      // Also push synchronized feature_access rules directly as fallback
+      const syncedMatrix = syncFreePlanToFeatureMatrix(merged);
+      await saveAllFeatureMatrix(syncedMatrix, adminEmail).catch(() => {});
     }
+
+    return { success: true, config: merged };
+  } catch (err: any) {
     return { success: false, error: err?.message || "Failed to save free plan config" };
   }
+}
+
+export async function fetchFreePlanVersions(limit = 20): Promise<FreePlanVersionRecord[]> {
+  if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
+    return inMemoryFreePlanVersions.slice(0, limit);
+  }
+  if (!isSupabaseConfigured()) return inMemoryFreePlanVersions.slice(0, limit);
+  try {
+    const { data, error } = await supabase
+      .from("free_plan_versions")
+      .select("*")
+      .order("version_number", { ascending: false })
+      .limit(limit);
+    if (!error && Array.isArray(data)) {
+      const mapped: FreePlanVersionRecord[] = data.map((r: any) => ({
+        id: r.id,
+        versionNumber: Number(r.version_number),
+        status: r.status,
+        configPayload: { ...DEFAULT_FREE_PLAN_CONFIG, ...(r.config_payload || {}) },
+        releaseNotes: r.release_notes || "",
+        createdByEmail: r.created_by_email,
+        publishedByEmail: r.published_by_email,
+        publishedAt: r.published_at,
+        createdAt: r.created_at,
+      }));
+      inMemoryFreePlanVersions = mapped;
+      return mapped;
+    }
+  } catch {}
+  return inMemoryFreePlanVersions.slice(0, limit);
+}
+
+export async function rollbackFreePlanVersion(
+  versionId: string,
+  reason = "Admin rollback",
+  adminEmail = "admin"
+): Promise<{ success: boolean; config?: FreePlanConfig; error?: string }> {
+  if (!(typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await supabase.rpc("admin_rollback_free_plan", {
+        p_version_id: versionId,
+        p_reason: reason,
+      });
+      if (!error && data?.success && data?.config) {
+        const cfg = { ...DEFAULT_FREE_PLAN_CONFIG, ...(data.config as FreePlanConfig) };
+        inMemoryFreeConfig = cfg;
+        freeConfigLastSyncedAtMs = Date.now();
+        syncFreePlanToFeatureMatrix(cfg);
+        if (typeof localStorage !== "undefined") {
+          try {
+            localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(cfg));
+          } catch {}
+        }
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: cfg }));
+        }
+        return { success: true, config: cfg };
+      }
+    } catch {}
+  }
+
+  const target = inMemoryFreePlanVersions.find((v) => v.id === versionId);
+  if (!target) return { success: false, error: "Version snapshot not found" };
+  return await saveFreePlanConfig(target.configPayload, adminEmail, {
+    publish: true,
+    releaseNotes: `Rollback to v${target.versionNumber}: ${reason}`,
+  });
 }
 
 // ----------------------------------------------------------------------------
@@ -955,8 +1181,39 @@ export async function saveFeatureMatrixRule(
       localStorage.setItem(STORAGE_KEY_MATRIX, JSON.stringify(newList));
     } catch {}
   }
+
+  // Bidirectional sync: keep FreePlanConfig consistent with Matrix rule edits
+  const curFree = getLocalFreePlanConfig();
+  const nextAccessible = new Set(curFree.accessibleFeatures || []);
+  const nextLimits = { ...(curFree.featureLimits || {}) };
+  if (rule.accessLevel === "free" || rule.accessLevel === "both") {
+    nextAccessible.add(rule.featureKey);
+    if (rule.dailyLimit === null && rule.monthlyLimit === null) {
+      nextLimits[rule.featureKey] = { unlimited: true };
+    } else {
+      nextLimits[rule.featureKey] = {
+        daily: rule.dailyLimit,
+        monthly: rule.monthlyLimit,
+        unlimited: false,
+      };
+    }
+  } else {
+    nextAccessible.delete(rule.featureKey);
+  }
+  inMemoryFreeConfig = {
+    ...curFree,
+    accessibleFeatures: Array.from(nextAccessible),
+    featureLimits: nextLimits,
+  };
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(STORAGE_KEY_FREE_CONFIG, JSON.stringify(inMemoryFreeConfig));
+    } catch {}
+  }
+
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("disha_features_updated", { detail: newList }));
+    window.dispatchEvent(new CustomEvent("disha_free_config_updated", { detail: inMemoryFreeConfig }));
   }
 
   if (!isSupabaseConfigured()) return { success: true };

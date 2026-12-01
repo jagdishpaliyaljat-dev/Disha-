@@ -1,28 +1,37 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Save,
   Shield,
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
-  Sparkles,
-  HelpCircle,
   Clock,
   BookOpen,
   Bookmark,
-  History,
-  Check,
   Zap,
+  Eye,
+  Rocket,
+  History,
+  RefreshCw,
 } from "lucide-react";
-import { FreePlanConfig } from "../../../types/planManagement";
+import { FreePlanConfig, FreePlanVersionRecord } from "../../../types/planManagement";
+import {
+  fetchFreePlanVersions,
+  rollbackFreePlanVersion,
+  getFreePlanSyncMeta,
+} from "../../../services/payment/planManagementService";
+import { canAccess } from "../../../services/payment/featureAccessService";
 import { triggerHaptic, playClickSound } from "../../../utils/audioFeedback";
+import { triggerAdminToast } from "../../../utils/adminToast";
 
 interface FreePlanEditorTabProps {
   config: FreePlanConfig;
-  onSave: (config: FreePlanConfig) => Promise<boolean>;
+  adminEmail?: string;
+  onSave: (config: FreePlanConfig, options?: { publish?: boolean; releaseNotes?: string }) => Promise<boolean>;
+  onReload?: () => void;
 }
 
-const ALL_DISHA_FEATURE_OPTIONS = [
+export const ALL_DISHA_FEATURE_OPTIONS = [
   { key: "pyq_practice", label: "PYQ प्रश्न अभ्यास (PYQ Vault)" },
   { key: "mcq_practice", label: "MCQ सामान्य अभ्यास (MCQ Sessions)" },
   { key: "topic_tests", label: "टॉपिक-वाइज़ टेस्ट पेपर्स" },
@@ -47,11 +56,35 @@ const ALL_DISHA_FEATURE_OPTIONS = [
 
 export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
   config,
+  adminEmail = "admin",
   onSave,
+  onReload,
 }) => {
   const [formData, setFormData] = useState<FreePlanConfig>(() => ({ ...config }));
   const [isSaving, setIsSaving] = useState(false);
-  const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [releaseNotes, setReleaseNotes] = useState("");
+  const [versions, setVersions] = useState<FreePlanVersionRecord[]>([]);
+  const [previewFeatureKey, setPreviewFeatureKey] = useState("mock_tests");
+  const [rollingBackId, setRollingBackId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFormData({ ...config });
+  }, [config]);
+
+  const loadVersions = async () => {
+    const list = await fetchFreePlanVersions(15);
+    setVersions(list);
+  };
+
+  useEffect(() => {
+    loadVersions();
+  }, []);
+
+  const enabledKeys = new Set(formData.accessibleFeatures || []);
+  const enabledCount = ALL_DISHA_FEATURE_OPTIONS.filter((f) => enabledKeys.has(f.key)).length;
+  const disabledCount = ALL_DISHA_FEATURE_OPTIONS.length - enabledCount;
+  const syncMeta = getFreePlanSyncMeta();
 
   const handleToggleAccessibleFeature = (key: string) => {
     triggerHaptic("light");
@@ -69,52 +102,136 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
     setFormData({ ...formData, featureLimits: limits });
   };
 
-  const handleSave = async () => {
+  const handleSaveAction = async (publish: boolean) => {
     triggerHaptic("medium");
     playClickSound();
     setIsSaving(true);
-    setSavedSuccess(false);
+    setSaveFeedback(null);
 
-    const success = await onSave(formData);
+    const success = await onSave(formData, {
+      publish,
+      releaseNotes: releaseNotes.trim() || (publish ? "Published Free Plan settings" : "Saved Free Plan draft"),
+    });
     setIsSaving(false);
+
     if (success) {
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3500);
+      setReleaseNotes("");
+      await loadVersions();
+      setSaveFeedback({
+        type: "success",
+        text: publish
+          ? "मुफ़्त प्लान सेटिंग्स सहेजी गईं और सभी Student Apps में लाइव प्रकाशित (Published) कर दी गईं!"
+          : "ड्राफ्ट (Draft) सुरक्षित हो गया है। लाइव करने हेतु Publish बटन दबाएं।",
+      });
+      setTimeout(() => setSaveFeedback(null), 4500);
+    } else {
+      setSaveFeedback({
+        type: "error",
+        text: "कॉन्फ़िगरेशन सहेजने में त्रुटि हुई। अपनी एडमिन अनुमतियां जांचें।",
+      });
     }
   };
 
+  const handleRollback = async (ver: FreePlanVersionRecord) => {
+    setRollingBackId(ver.id);
+    const res = await rollbackFreePlanVersion(ver.id, `Rollback to v${ver.versionNumber}`, adminEmail);
+    setRollingBackId(null);
+    if (res.success && res.config) {
+      setFormData(res.config);
+      await loadVersions();
+      onReload?.();
+      triggerAdminToast(`Free Plan rolled back to v${ver.versionNumber}`, "success");
+    } else {
+      triggerAdminToast(res.error || "Rollback failed", "error");
+    }
+  };
+
+  // Live "Preview as Free Student" entitlement test
+  const simulatedFreeStudent = {
+    id: "preview_free_student",
+    name: "Preview Free Student",
+    email: "preview.free@dishapyq.in",
+    role: "student" as const,
+    isPremium: false,
+    createdAt: new Date().toISOString(),
+  };
+  const simulatedAccess = canAccess(previewFeatureKey, simulatedFreeStudent, {
+    freePlanOverride: formData,
+  });
+
   return (
     <div className="space-y-6">
-      {/* Banner / Info Card */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-            <Shield className="w-6 h-6" />
+      {/* Status & Publish Control Header */}
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 space-y-4">
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="p-3 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-800 dark:text-white">
+                  Dedicated Free Tier Control
+                </h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600">
+                  {formData.status || syncMeta.status} • v{formData.configVersion || syncMeta.version}
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-600">
+                  Sync: {formData.syncSource === "cloud" ? "Supabase Live" : "Synced Local + Cloud"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Enabled: <strong className="text-emerald-600">{enabledCount}</strong> • Disabled (Locked for Free):{" "}
+                <strong className="text-rose-600">{disabledCount}</strong> • Total: {ALL_DISHA_FEATURE_OPTIONS.length}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Last Saved: {formData.updatedAt ? new Date(formData.updatedAt).toLocaleString() : "Baseline"} •
+                Last Published: {formData.lastPublishedAt ? new Date(formData.lastPublishedAt).toLocaleString() : "Live"}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-800 dark:text-white">
-              समर्पित मुफ़्त प्लान नियंत्रण (Dedicated Free Tier Control)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              प्रत्येक नए छात्र को यह मुफ़्त प्लान स्वतः सौंपा जाता है। यहाँ से मुफ़्त सीमाएँ और अनुमत फ़ीचर्स नियंत्रित करें।
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+            <button
+              type="button"
+              onClick={() => handleSaveAction(false)}
+              disabled={isSaving}
+              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-[#31275E] bg-white dark:bg-[#1B1536] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Draft</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSaveAction(true)}
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
+            >
+              <Rocket className="w-4 h-4" />
+              <span>{isSaving ? "Saving & Publishing..." : "Save & Publish to Student Apps"}</span>
+            </button>
           </div>
         </div>
 
-        <button
-          onClick={handleSave}
-          disabled={isSaving}
-          className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50 shrink-0"
-        >
-          <Save className="w-4 h-4" />
-          <span>{isSaving ? "सहेज रहे हैं..." : "मुफ़्त प्लान सेटिंग्स सहेजें"}</span>
-        </button>
+        <input
+          type="text"
+          value={releaseNotes}
+          onChange={(e) => setReleaseNotes(e.target.value)}
+          placeholder="Optional change note for audit & rollback history (e.g. Restricted mock tests to 1/day)..."
+          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-white/80 dark:bg-[#130E26] text-xs"
+        />
       </div>
 
-      {savedSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>मुफ़्त प्लान की सेटिंग्स Supabase Cloud पर सफलतापूर्वक सुरक्षित हो गईं!</span>
+      {saveFeedback && (
+        <div
+          className={`p-4 rounded-2xl border flex items-center gap-2 text-xs font-bold ${
+            saveFeedback.type === "success"
+              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+              : "bg-rose-500/10 border-rose-500/20 text-rose-600"
+          }`}
+        >
+          {saveFeedback.type === "success" ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+          <span>{saveFeedback.text}</span>
         </div>
       )}
 
@@ -160,14 +277,14 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      questionLimitDaily: Number(e.target.value),
+                      questionLimitDaily: Math.max(1, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ असीमित दैनिक प्रश्न (No Daily Cap)
+                  ∞ असीमित दैनिक प्रश्न (Unlimited)
                 </div>
               )}
             </div>
@@ -193,20 +310,20 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
               {formData.questionLimitMonthly !== null ? (
                 <input
                   type="number"
-                  min="10"
+                  min="1"
                   max="50000"
                   value={formData.questionLimitMonthly}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      questionLimitMonthly: Number(e.target.value),
+                      questionLimitMonthly: Math.max(1, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ असीमित मासिक प्रश्न (No Monthly Cap)
+                  ∞ असीमित मासिक प्रश्न (Unlimited)
                 </div>
               )}
             </div>
@@ -253,14 +370,14 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      mockTestLimitDaily: Number(e.target.value),
+                      mockTestLimitDaily: Math.max(0, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ असीमित दैनिक टेस्ट्स
+                  ∞ असीमित दैनिक टेस्ट्स
                 </div>
               )}
             </div>
@@ -292,14 +409,14 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      mockTestLimitMonthly: Number(e.target.value),
+                      mockTestLimitMonthly: Math.max(0, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ असीमित मासिक टेस्ट्स
+                  ∞ असीमित मासिक टेस्ट्स
                 </div>
               )}
             </div>
@@ -340,20 +457,20 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
               {formData.bookmarksMax !== null ? (
                 <input
                   type="number"
-                  min="5"
+                  min="0"
                   max="5000"
                   value={formData.bookmarksMax}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      bookmarksMax: Number(e.target.value),
+                      bookmarksMax: Math.max(0, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ असीमित बुकमार्क्स
+                  ∞ असीमित बुकमार्क्स
                 </div>
               )}
             </div>
@@ -380,19 +497,19 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                 <input
                   type="number"
                   min="1"
-                  max="365"
+                  max="3650"
                   value={formData.testHistoryRetentionDays}
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      testHistoryRetentionDays: Number(e.target.value),
+                      testHistoryRetentionDays: Math.max(1, Number(e.target.value)),
                     })
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  ✓ आजीवन सुरक्षित (Permanent Retention)
+                  ∞ आजीवन सुरक्षित (Lifetime Retention)
                 </div>
               )}
             </div>
@@ -408,17 +525,17 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
               मुफ़्त प्लान में सुलभ फ़ीचर्स (Accessible Features for Free Students)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              जिन फ़ीचर्स पर टिक लगा है, वे मुफ़्त छात्रों के लिए उपलब्ध रहेंगे।
+              टिक हटाए गए फ़ीचर्स मुफ़्त छात्रों के लिए पूरी तरह बंद (VIP Locked) रहते हैं।
             </p>
           </div>
           <span className="text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-3 py-1 rounded-full">
-            {formData.accessibleFeatures?.length || 0} / {ALL_DISHA_FEATURE_OPTIONS.length} अनुमत
+            {enabledCount} Enabled / {disabledCount} Disabled
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {ALL_DISHA_FEATURE_OPTIONS.map((f) => {
-            const isAccessible = (formData.accessibleFeatures || []).includes(f.key);
+            const isAccessible = enabledKeys.has(f.key);
             const isUnlimited = Boolean(formData.featureLimits?.[f.key]?.unlimited);
 
             return (
@@ -459,6 +576,87 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Preview as Free Student & Test Access Permission + Version History / Rollback */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase text-slate-700 dark:text-white flex items-center gap-1.5">
+              <Eye className="w-4 h-4 text-[#7045D8]" /> Preview as Free Student (Live Test Access)
+            </h4>
+          </div>
+          <select
+            value={previewFeatureKey}
+            onChange={(e) => setPreviewFeatureKey(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#31275E] bg-slate-50 dark:bg-[#130E26] text-xs font-bold"
+          >
+            {ALL_DISHA_FEATURE_OPTIONS.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label} ({f.key})
+              </option>
+            ))}
+          </select>
+          <div
+            className={`p-3.5 rounded-2xl border text-xs space-y-1 ${
+              simulatedAccess.allowed
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                : "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+            }`}
+          >
+            <p className="font-black">
+              Result: {simulatedAccess.allowed ? "ALLOWED (Free Student Can Access)" : "DENIED (Blocked + Upgrade Gate)"}
+            </p>
+            <p className="font-mono text-[11px]">Reason Code: {simulatedAccess.reason}</p>
+            {simulatedAccess.allowed && (
+              <p className="text-[11px]">
+                Daily Cap: {simulatedAccess.isUnlimited || simulatedAccess.dailyLimit === null ? "∞ Unlimited" : `${simulatedAccess.dailyLimit}`} •
+                Monthly Cap: {simulatedAccess.isUnlimited || simulatedAccess.monthlyLimit === null ? "∞ Unlimited" : `${simulatedAccess.monthlyLimit}`}
+              </p>
+            )}
+            {simulatedAccess.message && <p className="text-[11px] opacity-90">{simulatedAccess.message}</p>}
+          </div>
+        </div>
+
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase text-slate-700 dark:text-white flex items-center gap-1.5">
+              <History className="w-4 h-4 text-[#7045D8]" /> Free Plan Change History &amp; Rollback
+            </h4>
+            <button type="button" onClick={loadVersions} className="p-1.5 rounded-lg border border-slate-200 dark:border-[#31275E] cursor-pointer">
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {versions.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">Save or publish a change to record version history.</p>
+          ) : (
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {versions.map((v) => (
+                <div
+                  key={v.id}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200 dark:border-[#31275E] flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold">
+                      v{v.versionNumber} <span className="text-[10px] uppercase text-[#7045D8]">({v.status})</span>
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">{v.releaseNotes}</p>
+                  </div>
+                  {v.status !== "published" && (
+                    <button
+                      type="button"
+                      disabled={rollingBackId === v.id}
+                      onClick={() => handleRollback(v)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#31275E] hover:border-[#7045D8] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Rollback
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

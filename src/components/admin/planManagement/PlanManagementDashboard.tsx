@@ -152,10 +152,14 @@ export const PlanManagementDashboard: React.FC<PlanManagementDashboardProps> = (
     loadAll();
   };
 
-  const handleSaveFreePlan = async (config: FreePlanConfig): Promise<boolean> => {
-    const res = await saveFreePlanConfig(config, adminEmail);
-    if (res.success) {
-      setFreeConfig(config);
+  const handleSaveFreePlan = async (
+    config: FreePlanConfig,
+    options?: { publish?: boolean; releaseNotes?: string }
+  ): Promise<boolean> => {
+    const res = await saveFreePlanConfig(config, adminEmail, options);
+    if (res.success && res.config) {
+      setFreeConfig(res.config);
+      loadAll();
       return true;
     }
     return false;
@@ -264,7 +268,9 @@ export const PlanManagementDashboard: React.FC<PlanManagementDashboardProps> = (
       {activeTab === "free" && (
         <FreePlanEditorTab
           config={freeConfig}
+          adminEmail={adminEmail}
           onSave={handleSaveFreePlan}
+          onReload={loadAll}
         />
       )}
 

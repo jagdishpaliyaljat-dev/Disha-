@@ -65,7 +65,14 @@ import {
   fetchMonetizationConfigFromCloud,
 } from './services/payment/premiumConfigService';
 import { usePremium } from './hooks/usePremium';
-import { canAccess, fetchFeatureRulesFromCloud, setupFeatureAccessRealtimeSubscription } from './services/payment/featureAccessService';
+import {
+  canAccess,
+  fetchFeatureRulesFromCloud,
+  setupFeatureAccessRealtimeSubscription,
+  syncEntitlementSnapshotFromServer,
+  isAdFreeEntitled,
+} from './services/payment/featureAccessService';
+import { fetchFreePlanConfig } from './services/payment/planManagementService';
 import { loadUserProfile, saveUserProfile, isUserAdmin, isProfileAuthenticated } from './utils/userProfileStorage';
 import { createGuestUserProfile } from './utils/guestManager';
 import { setSentryUser, clearSentryUser } from './utils/sentryInit';
@@ -477,17 +484,19 @@ export default function App() {
       // Google AdMob SDK initialization & cloud config sync
       try {
         const { initializeAdMob, fetchAdMobConfigFromCloud } = await import("./utils/admobService");
-        const isPro = Boolean(premium.isPremium);
+        const isPro = isAdFreeEntitled(userProfile);
         await initializeAdMob(isPro);
         await fetchAdMobConfigFromCloud();
       } catch (err) {
         console.warn("[App] AdMob background init error:", err);
       }
 
-      // Sync Admin-controlled Premium Plans & Feature Access Rules from Supabase Cloud
+      // Sync Admin-controlled Free Plan, Premium Plans & Feature Access Rules from Supabase Cloud
       try {
         await Promise.all([
+          fetchFreePlanConfig().catch(() => {}),
           fetchFeatureRulesFromCloud().catch(() => {}),
+          syncEntitlementSnapshotFromServer().catch(() => {}),
           fetchPremiumConfigFromCloud().catch(() => {}),
           fetchMonetizationConfigFromCloud().catch(() => {}),
         ]);
@@ -496,7 +505,7 @@ export default function App() {
       }
     })();
 
-    // Realtime listener for instant sync when Admin modifies feature access or premium plans
+    // Realtime listener for instant sync when Admin modifies feature access, free plan, or premium plans
     let settingsChannel: any = null;
     let removeListener: (() => void) | null = null;
 
@@ -509,6 +518,9 @@ export default function App() {
               "postgres_changes",
               { event: "*", schema: "public", table: "app_settings" },
               () => {
+                fetchFreePlanConfig().catch(() => {});
+                fetchFeatureRulesFromCloud().catch(() => {});
+                syncEntitlementSnapshotFromServer().catch(() => {});
                 fetchPremiumConfigFromCloud().catch(() => {});
                 fetchMonetizationConfigFromCloud().catch(() => {});
               }
@@ -518,6 +530,15 @@ export default function App() {
               { event: "*", schema: "public", table: "feature_access" },
               () => {
                 fetchFeatureRulesFromCloud().catch(() => {});
+                syncEntitlementSnapshotFromServer().catch(() => {});
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "free_plan_versions" },
+              () => {
+                fetchFreePlanConfig().catch(() => {});
+                syncEntitlementSnapshotFromServer().catch(() => {});
               }
             )
             .subscribe();
@@ -772,6 +793,25 @@ export default function App() {
     const nowIso = new Date().toISOString();
     const existing = progressStore[questionId] || ({} as Partial<QuestionProgress>);
     const nextBookmarked = tag !== undefined ? true : !existing.bookmarked;
+
+    // Enforce Free Plan Bookmarks permission & bookmarksMax ONLY when adding a NEW bookmark
+    // Removing existing bookmarks is always allowed; existing bookmarks are preserved when cap lowers.
+    if (nextBookmarked && !existing.bookmarked) {
+      const currentBookmarkCount = Object.values(progressStore).filter((p) => Boolean(p?.bookmarked)).length;
+      const access = canAccess("bookmarks", userProfile, { currentBookmarkCount });
+      if (!access.allowed) {
+        window.dispatchEvent(
+          new CustomEvent("disha_open_premium_modal", {
+            detail: {
+              trigger: "bookmarks",
+              message: access.message || "मुफ़्त बुकमार्क सीमा समाप्त। असीमित बुकमार्क हेतु VIP पास लें।",
+            },
+          })
+        );
+        return;
+      }
+    }
+
     const nextTag =
       tag === null
         ? undefined
@@ -2736,8 +2776,22 @@ export default function App() {
             onOpenPDFExport={() => {
               setIsPDFOpen(true);
             }}
-            onOpenFullExam={() => setIsFullExamOpen(true)}
-            onOpenExamAnalyzer={() => setIsExamAnalyzerOpen(true)}
+            onOpenFullExam={() => {
+              const access = canAccess('full_length_tests', userProfile);
+              if (!access.allowed) {
+                window.dispatchEvent(new CustomEvent('disha_open_premium_modal', { detail: { trigger: 'full_length_tests', message: access.message } }));
+                return;
+              }
+              setIsFullExamOpen(true);
+            }}
+            onOpenExamAnalyzer={() => {
+              const access = canAccess('omr_scanner', userProfile);
+              if (!access.allowed) {
+                window.dispatchEvent(new CustomEvent('disha_open_premium_modal', { detail: { trigger: 'omr_scanner', message: access.message } }));
+                return;
+              }
+              setIsExamAnalyzerOpen(true);
+            }}
             onOpenApiSettings={() => setIsApiSettingsOpen(true)}
             onOpenLiveBattle={() => {
               const access = canAccess('live_battle', userProfile);
@@ -3300,7 +3354,7 @@ export default function App() {
         </OverlayErrorBoundary>
       )}
 
-      {(activeTab === 'analyzer' || isExamAnalyzerOpen) && (
+      {(activeTab === 'analyzer' || isExamAnalyzerOpen) && canAccess('omr_scanner', userProfile).allowed && (
         <OverlayErrorBoundary
           viewName="Exam Paper Analyzer"
           onClose={() => {
@@ -3527,6 +3581,41 @@ export default function App() {
         updateInfo={updateInfo}
         onDismiss={() => setIsUpdateDismissed(true)}
       />
+
+      {/* Global Maintenance Mode Gate (Respects admin bypass & active test safety) */}
+      {appConfig.maintenance?.enabled &&
+        !activeSession &&
+        appConfigService.isMaintenanceActive(userProfile?.email) &&
+        !isAdmin && (
+          <div className="fixed inset-0 z-[150] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-5">
+            <div className="max-w-md w-full rounded-3xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] p-6 sm:p-8 text-center shadow-2xl space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                <AlertCircle className="w-7 h-7" />
+              </div>
+              <h2 className="text-lg font-black text-slate-900 dark:text-white">
+                {appConfig.maintenance.title || 'Scheduled Maintenance'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {appConfig.maintenance.message}
+              </p>
+              {appConfig.maintenance.estimatedEndTime && (
+                <p className="text-[11px] font-bold text-[#7045D8] dark:text-[#A78BFA]">
+                  Estimated Resume: {appConfig.maintenance.estimatedEndTime}
+                </p>
+              )}
+              {appConfig.maintenance.contactSupportUrl && (
+                <a
+                  href={appConfig.maintenance.contactSupportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#7045D8] text-white text-xs font-bold"
+                >
+                  Contact Support
+                </a>
+              )}
+            </div>
+          </div>
+        )}
 
       {/* Global Desktop Keyboard Shortcuts Modal */}
       {isKeyboardShortcutsOpen && (

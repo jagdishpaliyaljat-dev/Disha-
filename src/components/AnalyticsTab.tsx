@@ -50,6 +50,7 @@ import {
   createRemedialTestSession,
 } from "../services/aiWeaknessPrescriptionService";
 import { canAccess } from "../services/payment/featureAccessService";
+import { FeatureAccessDeniedCard } from "./payment/FeatureAccessDeniedCard";
 
 interface AnalyticsTabProps {
   progressStore: ProgressStore;
@@ -488,6 +489,21 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
 
       {/* ─── MAIN CONTENT ───────────────────────────────────────────────────────── */}
       <main className="max-w-3xl mx-auto px-4 py-4 space-y-4">
+        {!analyticsAccess.allowed ? (
+          <FeatureAccessDeniedCard
+            title="Performance Analytics & Heatmap Locked"
+            access={analyticsAccess}
+            featureKey="performance_analytics"
+            onUpgrade={() =>
+              window.dispatchEvent(
+                new CustomEvent("disha_open_premium_modal", {
+                  detail: { trigger: "performance_analytics", message: analyticsAccess.message },
+                })
+              )
+            }
+          />
+        ) : (
+        <>
         {/* ========================================================================= */}
         {/* TAB 1: OVERVIEW                                                           */}
         {/* ========================================================================= */}
@@ -852,6 +868,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
               ))}
             </div>
           </div>
+        )}
+        </>
         )}
       </main>
 

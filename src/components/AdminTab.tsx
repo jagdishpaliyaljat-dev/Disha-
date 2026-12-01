@@ -61,6 +61,7 @@ const AdminBannerManagementSection = adminSafeLazy<any>(() => import("./admin/Ad
 const AdminUserManagementSection = adminSafeLazy<any>(() => import("./admin/AdminUserManagementSection"), "AdminUserManagementSection");
 const AdminMessagesSection = adminSafeLazy<any>(() => import("./admin/AdminMessagesSection"), "AdminMessagesSection");
 const AdminNotificationBroadcastSection = adminSafeLazy<any>(() => import("./admin/AdminNotificationBroadcastSection"), "AdminNotificationBroadcastSection");
+const SmartNotificationHub = adminSafeLazy<any>(() => import("./admin/notifications/SmartNotificationHub"), "SmartNotificationHub");
 const SupabaseDataExplorer = adminSafeLazy<any>(() => import("./admin/SupabaseDataExplorer"), "SupabaseDataExplorer");
 const SupabaseAuditConsole = adminSafeLazy<any>(() => import("./admin/SupabaseAuditConsole"), "SupabaseAuditConsole");
 const ProductionStabilityPanel = adminSafeLazy<any>(() => import("./admin/ProductionStabilityPanel"), "ProductionStabilityPanel");
@@ -89,6 +90,8 @@ const QuestionHealthAuditor = adminSafeLazy<any>(() => import("./admin/QuestionH
 const OutdatedQuestionArchiver = adminSafeLazy<any>(() => import("./admin/OutdatedQuestionArchiver"), "OutdatedQuestionArchiver");
 const LeaderboardManagerSection = adminSafeLazy<any>(() => import("./admin/LeaderboardManagerSection"), "LeaderboardManagerSection");
 const AppConfigMaintenanceSection = adminSafeLazy<any>(() => import("./admin/AppConfigMaintenanceSection"), "AppConfigMaintenanceSection");
+const AppConfigurationHub = adminSafeLazy<any>(() => import("./admin/configCenter/AppConfigurationHub"), "AppConfigurationHub");
+const StudentCrmHub = adminSafeLazy<any>(() => import("./admin/crm/StudentCrmHub"), "StudentCrmHub");
 const SubjectTopicAccuracyHeatmap = adminSafeLazy<any>(() => import("./admin/SubjectTopicAccuracyHeatmap"), "SubjectTopicAccuracyHeatmap");
 const AdminPremiumPlansSection = adminSafeLazy<any>(() => import("./admin/AdminPremiumPlansSection"), "AdminPremiumPlansSection");
 const AdminFeatureAccessSection = adminSafeLazy<any>(() => import("./admin/AdminFeatureAccessSection").then(m => ({ default: m.AdminFeatureAccessSection })), "AdminFeatureAccessSection");
@@ -259,6 +262,8 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
   const [subTabEditorial, setSubTabEditorial] = React.useState<"news" | "banners" | "directory" | "doubts" | "notifications" | "messages">(
     initialNav.pillar === "editorial" && initialNav.subTab ? (initialNav.subTab as any) : "news"
   );
+  const [notifWorkspaceMode, setNotifWorkspaceMode] = React.useState<"smart" | "broadcast">("smart");
+  const [directoryWorkspaceMode, setDirectoryWorkspaceMode] = React.useState<"crm" | "legacy">("crm");
   const [subTabAI, setSubTabAI] = React.useState<"tokens" | "keys">(
     initialNav.pillar === "ai" && initialNav.subTab ? (initialNav.subTab as any) : "tokens"
   );
@@ -268,7 +273,7 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
   );
   const [dbToolView, setDbToolView] = React.useState<"overview" | "explorer" | "sync">("overview");
   const [staffOrLeaderboard, setStaffOrLeaderboard] = React.useState<"staff" | "leaderboard">("staff");
-  const [featureOrConfig, setFeatureOrConfig] = React.useState<"features" | "ads" | "pdf" | "config">("features");
+  const [featureOrConfig, setFeatureOrConfig] = React.useState<"features" | "ads" | "pdf" | "config" | "config_center">("config_center");
 
   // Layout & Theme State
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
@@ -1507,10 +1512,41 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                   {subTabEditorial === "news" && <AdminNewsSection onBackToAdmin={() => handleSelectPillar("dashboard")} />}
                   {subTabEditorial === "banners" && <AdminBannerManagementSection />}
                   {subTabEditorial === "directory" && (
-                    <AdminUserManagementSection
-                      initialSelectedUser={selectedUserForDetails}
-                      onClearInitialUser={() => setSelectedUserForDetails(null)}
-                    />
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setDirectoryWorkspaceMode("crm")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            directoryWorkspaceMode === "crm"
+                              ? "bg-[#7045D8] text-white border-[#7045D8] shadow-xs"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          🎯 Student CRM (360° + Support Desk)
+                        </button>
+                        <button
+                          onClick={() => setDirectoryWorkspaceMode("legacy")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            directoryWorkspaceMode === "legacy"
+                              ? "bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] border-[#7045D8]/30"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          👥 Legacy Student Directory
+                        </button>
+                      </div>
+                      {directoryWorkspaceMode === "crm" ? (
+                        <StudentCrmHub
+                          userProfile={props.userProfile}
+                          adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                        />
+                      ) : (
+                        <AdminUserManagementSection
+                          initialSelectedUser={selectedUserForDetails}
+                          onClearInitialUser={() => setSelectedUserForDetails(null)}
+                        />
+                      )}
+                    </div>
                   )}
                   {subTabEditorial === "doubts" && (
                     <QuestionReportDesk
@@ -1529,7 +1565,37 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                       }}
                     />
                   )}
-                  {subTabEditorial === "notifications" && <AdminNotificationBroadcastSection />}
+                  {subTabEditorial === "notifications" && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setNotifWorkspaceMode("smart")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            notifWorkspaceMode === "smart"
+                              ? "bg-[#7045D8] text-white border-[#7045D8] shadow-xs"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          🔔 Smart Notification Manager
+                        </button>
+                        <button
+                          onClick={() => setNotifWorkspaceMode("broadcast")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            notifWorkspaceMode === "broadcast"
+                              ? "bg-[#7045D8]/10 text-[#7045D8] dark:text-[#A78BFA] border-[#7045D8]/30"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          📢 Quick Legacy Broadcast
+                        </button>
+                      </div>
+                      {notifWorkspaceMode === "smart" ? (
+                        <SmartNotificationHub adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"} />
+                      ) : (
+                        <AdminNotificationBroadcastSection />
+                      )}
+                    </div>
+                  )}
                   {subTabEditorial === "messages" && <AdminMessagesSection onBackToAdmin={() => handleSelectPillar("dashboard")} />}
                 </React.Suspense>
               </div>
@@ -1746,6 +1812,16 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                           PDF Controls
                         </button>
                         <button
+                          onClick={() => setFeatureOrConfig("config_center")}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            featureOrConfig === "config_center"
+                              ? "bg-[#7045D8] text-white border-[#7045D8] shadow-xs"
+                              : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
+                          }`}
+                        >
+                          App Config Center
+                        </button>
+                        <button
                           onClick={() => setFeatureOrConfig("config")}
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                             featureOrConfig === "config"
@@ -1753,10 +1829,16 @@ export const AdminTab: React.FC<AdminTabProps> = (props) => {
                               : "bg-white dark:bg-[#1B1536] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#31275E]"
                           }`}
                         >
-                          App Config &amp; Maintenance
+                          Version &amp; Legacy Maintenance
                         </button>
                       </div>
 
+                      {featureOrConfig === "config_center" && (
+                        <AppConfigurationHub
+                          userProfile={props.userProfile}
+                          adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"}
+                        />
+                      )}
                       {featureOrConfig === "features" && (
                         <AdminFeatureControlSection adminEmail={cloudAuthState.userEmail || props.userProfile?.email || "admin"} />
                       )}

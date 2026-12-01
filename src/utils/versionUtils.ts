@@ -4,7 +4,7 @@
 
 import { GlobalAppConfig } from './appConfigService';
 
-export const CURRENT_APP_VERSION = '1.0.101';
+export const CURRENT_APP_VERSION = '1.0.102';
 
 /**
  * Compares two semantic version strings (e.g. '1.0.52' vs '1.0.51').
@@ -49,16 +49,18 @@ export type UpdateCheckResult = {
  */
 export function checkAppUpdateStatus(
   currentVersion: string = CURRENT_APP_VERSION,
-  config?: GlobalAppConfig
+  config?: GlobalAppConfig,
+  platform: 'android' | 'web' = (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.() ? 'android' : 'web'),
+  centerVersions?: { android?: any; web?: any }
 ): UpdateCheckResult {
-  const vc = config?.versionControl;
+  const vc = centerVersions?.[platform] || config?.versionControl;
 
   const latestVersion = vc?.latestVersion || config?.version || CURRENT_APP_VERSION;
   const minSupportedVersion = vc?.minSupportedVersion || config?.minSupportedVersion || '1.0.0';
   const forceUpdateGlobal = vc?.forceUpdate ?? false;
   const downloadUrl = vc?.downloadUrl || config?.forceUpdateUrl || 'https://play.google.com/store/apps/details?id=com.rajexam.prep';
-  const title = vc?.title || 'New Update Available!';
-  const message = vc?.message || 'A newer version of Disha 20-20 is available with new exam features and bug fixes.';
+  const title = vc?.updateTitle || vc?.title || 'New Update Available!';
+  const message = vc?.updateMessage || vc?.message || 'A newer version of Disha 20-20 is available with new exam features and bug fixes.';
   
   // Format release notes into array
   const rawNotes = vc?.releaseNotes || '';

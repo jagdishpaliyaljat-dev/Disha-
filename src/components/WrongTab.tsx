@@ -36,6 +36,7 @@ import {
 import { QuestionReportModal } from "./QuestionReportModal";
 import { isFeatureVipLocked } from "../services/payment/premiumConfigService";
 import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
+import { FeatureAccessDeniedCard } from "./payment/FeatureAccessDeniedCard";
 import { loadUserProfile } from "../utils/userProfileStorage";
 
 interface WrongTabProps {
@@ -404,6 +405,30 @@ export const WrongTab: React.FC<WrongTabProps> = ({
     bookmarkedQs: Question[],
     mode: "wrong" | "bookmarked"
   ) => {
+    const profile = loadUserProfile();
+    const fk = mode === "bookmarked" ? "bookmarks" : "mistake_bank";
+    const access = canAccess(fk, profile);
+    if (!access.allowed) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("disha_open_premium_modal", {
+          detail: { trigger: fk, message: access.message },
+        })
+      );
+      return;
+    }
+
+    const revAccess = canAccess("revision_tracker", profile);
+    if (!revAccess.allowed) {
+      triggerHaptic("warning");
+      window.dispatchEvent(
+        new CustomEvent("disha_open_premium_modal", {
+          detail: { trigger: "revision_tracker", message: revAccess.message },
+        })
+      );
+      return;
+    }
+
     const targetQs = mode === "bookmarked" ? bookmarkedQs : wrongQs;
     if (targetQs.length === 0) return;
 
@@ -617,6 +642,16 @@ export const WrongTab: React.FC<WrongTabProps> = ({
           <button
             type="button"
             onClick={() => {
+              const revAccess = canAccess("revision_tracker", loadUserProfile());
+              if (!revAccess.allowed) {
+                triggerHaptic("warning");
+                window.dispatchEvent(
+                  new CustomEvent("disha_open_premium_modal", {
+                    detail: { trigger: "revision_tracker", message: revAccess.message },
+                  })
+                );
+                return;
+              }
               triggerHaptic("light");
               setShowScheduleModal(true);
             }}
@@ -880,7 +915,13 @@ export const WrongTab: React.FC<WrongTabProps> = ({
               )}
             </div>
 
-            {wrongQuestions.length === 0 ? (
+            {isMistakeLocked ? (
+              <FeatureAccessDeniedCard
+                title="Mistake Bank Revision Locked"
+                access={canAccess("mistake_bank", loadUserProfile())}
+                featureKey="mistake_bank"
+              />
+            ) : wrongQuestions.length === 0 ? (
               <div className="p-6 text-center bg-white dark:bg-[#1B1536] rounded-2xl border border-slate-200 dark:border-[#31275E] flex flex-col items-center">
                 <div className="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center mb-2.5 text-emerald-600 dark:text-emerald-400">
                   <Sparkles size={22} />

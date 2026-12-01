@@ -185,11 +185,32 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
     showToast("Notification added");
   };
 
-  // Save settings
+  // Save settings locally + sync to Supabase notification_student_preferences
   const handleToggleSetting = (key: keyof NotificationSettings) => {
     const next = { ...settings, [key]: !settings[key] };
     setSettings(next);
     saveNotificationSettings(next);
+
+    import("../services/notifications/smartNotificationService").then(
+      ({ saveStudentNotificationPreferences, DEFAULT_STUDENT_PREFERENCES }) => {
+        import("../utils/userProfileStorage").then(({ loadUserProfile }) => {
+          const prof = loadUserProfile();
+          saveStudentNotificationPreferences(
+            {
+              ...DEFAULT_STUDENT_PREFERENCES,
+              studyReminders: next.studyReminders,
+              revisionReminders: next.revisionReminders,
+              examAnnouncements: next.examUpdates,
+              testNotifications: next.testNotifications,
+              membershipAlerts: next.membershipAlerts,
+              promotionalOffers: next.promotionalOffers,
+              optedOutAll: next.optedOutAll,
+            },
+            prof?.id || (prof as any)?.uid
+          ).catch(() => {});
+        });
+      }
+    );
   };
 
   const handleTimeChange = (time: string) => {
@@ -699,6 +720,60 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                   type="checkbox"
                   checked={settings.examUpdates}
                   onChange={() => handleToggleSetting("examUpdates")}
+                  className="w-5 h-5 accent-[#7045D8] rounded-md cursor-pointer shrink-0"
+                />
+              </label>
+
+              {/* Revision Reminders */}
+              <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] cursor-pointer">
+                <div className="pr-2">
+                  <h5 className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                    Revision Reminders (रिवीज़न अलर्ट)
+                  </h5>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Due-today &amp; Mistake Bank revision reminders
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.revisionReminders}
+                  onChange={() => handleToggleSetting("revisionReminders")}
+                  className="w-5 h-5 accent-[#7045D8] rounded-md cursor-pointer shrink-0"
+                />
+              </label>
+
+              {/* Test Notifications */}
+              <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] cursor-pointer">
+                <div className="pr-2">
+                  <h5 className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                    Mock Test &amp; Live Challenge Alerts
+                  </h5>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Daily challenge &amp; incomplete mock test alerts
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.testNotifications}
+                  onChange={() => handleToggleSetting("testNotifications")}
+                  className="w-5 h-5 accent-[#7045D8] rounded-md cursor-pointer shrink-0"
+                />
+              </label>
+
+              {/* Promotional Offers Opt-Out */}
+              <label className="flex items-center justify-between p-3.5 rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] cursor-pointer">
+                <div className="pr-2">
+                  <h5 className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                    Promotional Offers &amp; Discounts
+                  </h5>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    VIP coupon campaigns (essential payment alerts stay active)
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.promotionalOffers}
+                  onChange={() => handleToggleSetting("promotionalOffers")}
                   className="w-5 h-5 accent-[#7045D8] rounded-md cursor-pointer shrink-0"
                 />
               </label>

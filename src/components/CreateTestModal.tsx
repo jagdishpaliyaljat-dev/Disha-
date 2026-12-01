@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { loadPerformanceStore } from "../utils/performanceStorage";
 import { generateIntelligentTest } from "../utils/smartTestGenerator";
+import { canAccess, consumeFeatureQuota } from "../services/payment/featureAccessService";
+import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
 
 interface CreateTestModalProps {
   isOpen: boolean;
@@ -172,6 +174,27 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
 
   // Start with Smart Intelligent Selection
   const handleStartSmartTest = () => {
+    const profile = loadUserProfile();
+    if (!isUserAdmin(profile)) {
+      const requiredKeys: Array<"custom_test" | "subject_tests" | "chapter_tests" | "topic_tests"> = [
+        "custom_test",
+        scope === "all-chapters" ? "subject_tests" : scope === "chapter-wise" ? "chapter_tests" : "topic_tests",
+      ];
+      for (const fk of requiredKeys) {
+        const res = canAccess(fk, profile);
+        if (!res.allowed) {
+          window.dispatchEvent(
+            new CustomEvent("disha_open_premium_modal", {
+              detail: { trigger: fk, message: res.message },
+            })
+          );
+          return;
+        }
+      }
+      consumeFeatureQuota("custom_test", 1, profile).catch(() => {});
+      if (requiredKeys[1]) consumeFeatureQuota(requiredKeys[1], 1, profile).catch(() => {});
+    }
+
     const totalAvailable = activeQuestionPool.length;
     const targetCount = getActiveQuestionCount(totalAvailable);
     if (targetCount <= 0) return;
@@ -223,6 +246,24 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
 
   // Start with Manually Selected Questions
   const handleStartManualTest = () => {
+    const profile = loadUserProfile();
+    if (!isUserAdmin(profile)) {
+      const scopeKey = scope === "all-chapters" ? "subject_tests" : scope === "chapter-wise" ? "chapter_tests" : "topic_tests";
+      for (const fk of ["custom_test", scopeKey] as const) {
+        const res = canAccess(fk, profile);
+        if (!res.allowed) {
+          window.dispatchEvent(
+            new CustomEvent("disha_open_premium_modal", {
+              detail: { trigger: fk, message: res.message },
+            })
+          );
+          return;
+        }
+      }
+      consumeFeatureQuota("custom_test", 1, profile).catch(() => {});
+      consumeFeatureQuota(scopeKey, 1, profile).catch(() => {});
+    }
+
     const selectedList = Array.from(manuallySelectedIds);
     if (selectedList.length === 0) return;
 

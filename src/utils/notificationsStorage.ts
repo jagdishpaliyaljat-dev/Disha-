@@ -5,18 +5,28 @@ const SETTINGS_KEY = "rajprep_notification_settings_v1";
 
 export interface NotificationSettings {
   studyReminders: boolean;
+  revisionReminders: boolean;
   reminderTime: string; // e.g. "08:00"
   examUpdates: boolean;
+  testNotifications: boolean;
+  membershipAlerts: boolean;
+  promotionalOffers: boolean;
   performanceMilestones: boolean;
   soundEnabled: boolean;
+  optedOutAll: boolean;
 }
 
 export const defaultNotificationSettings: NotificationSettings = {
   studyReminders: true,
+  revisionReminders: true,
   reminderTime: "08:30",
   examUpdates: true,
+  testNotifications: true,
+  membershipAlerts: true,
+  promotionalOffers: true,
   performanceMilestones: true,
   soundEnabled: true,
+  optedOutAll: false,
 };
 
 export const defaultNotifications: AppNotification[] = [];
