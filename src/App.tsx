@@ -231,6 +231,21 @@ const AppUpdateModal = safeLazy<typeof import('./components/AppUpdateModal').App
 const DirectNotificationAlertModal = safeLazy<typeof import('./components/notifications/DirectNotificationAlertModal').DirectNotificationAlertModal>(() => import('./components/notifications/DirectNotificationAlertModal'), 'DirectNotificationAlertModal');
 
 export default function App() {
+  const [userProfile, setUserProfile] = React.useState<UserProfile | null>(() => loadUserProfile());
+  return (
+    <SubscriptionProvider userProfile={userProfile}>
+      <AppContent userProfile={userProfile} setUserProfile={setUserProfile} />
+    </SubscriptionProvider>
+  );
+}
+
+function AppContent({
+  userProfile,
+  setUserProfile,
+}: {
+  userProfile: UserProfile | null;
+  setUserProfile: React.Dispatch<React.SetStateAction<UserProfile | null>>;
+}) {
   const initialNavState = React.useMemo(() => {
     if (typeof window === 'undefined') {
       return {
@@ -299,7 +314,6 @@ export default function App() {
     }
   }, [activeTab]);
 
-  const [userProfile, setUserProfile] = React.useState<UserProfile | null>(() => loadUserProfile());
   const premium = usePremium(userProfile);
   const [, setConfigSyncTick] = React.useState(0);
 
@@ -1880,7 +1894,7 @@ export default function App() {
           } else if (modalName === 'isPDFOpen') {
             setIsPDFOpen(false);
           } else if (modalName === 'isFullExamOpen') {
-            setIsFullExamOpen(false);
+            window.dispatchEvent(new CustomEvent('disha:sessionHardwareBack'));
           } else if (modalName === 'isCustomTestOpen') {
             setIsCustomTestOpen(false);
           } else if (modalName === 'isExamAnalyzerOpen') {
@@ -2676,7 +2690,6 @@ export default function App() {
   }
 
   return (
-    <SubscriptionProvider userProfile={userProfile}>
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#130E26] text-[#0F172A] dark:text-slate-50 flex flex-col font-sans selection:bg-[#7045D8] selection:text-white w-full max-w-full overflow-x-hidden">
       <OverlayErrorBoundary viewName="System Overlays" fallbackComponent={null}>
@@ -3223,19 +3236,26 @@ export default function App() {
               setActiveTab(tab);
             }}
             isAdmin={isAdmin}
+            onOpenDishaAI={() => {
+              setAiTutorContextQuestion(null);
+              setIsAITutorOpen(true);
+            }}
+            isDishaAIOpen={isAITutorOpen}
           />
         </OverlayErrorBoundary>
       )}
 
-      {/* Floating AI Assistant (Student view only; hidden in Admin, active test sessions, or when disabled) */}
+      {/* Floating AI Assistant (Desktop only since mobile BottomNav has center Disha AI button) */}
       {activeTab !== 'admin' && !isUserBlocked && isFeatureEnabled('disha_ai') && (
-        <FloatingAIAssistant
-          onOpen={() => {
-            setAiTutorContextQuestion(null);
-            setIsAITutorOpen(true);
-          }}
-          isHidden={Boolean(activeSession || isFullExamOpen || isCustomTestOpen)}
-        />
+        <div className="hidden md:block">
+          <FloatingAIAssistant
+            onOpen={() => {
+              setAiTutorContextQuestion(null);
+              setIsAITutorOpen(true);
+            }}
+            isHidden={Boolean(activeSession || isFullExamOpen || isCustomTestOpen)}
+          />
+        </div>
       )}
 
       {/* Disha AI Tutor Drawer / Modal */}
@@ -3845,6 +3865,5 @@ export default function App() {
       </React.Suspense>
     </div>
     </MotionConfig>
-    </SubscriptionProvider>
   );
 }
