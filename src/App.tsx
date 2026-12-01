@@ -2813,7 +2813,7 @@ export default function App() {
       </OverlayErrorBoundary>
 
       {/* Main Content Rendering */}
-      <main className="flex-1 pb-24 md:pb-8">
+      <main className="flex-1 pb-28 md:pb-10">
         {isUserBlocked ? (
           <div className="max-w-xl mx-auto my-12 px-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 sm:p-8 bg-white dark:bg-[#1B1536] rounded-3xl border-2 border-rose-500/30 shadow-2xl text-center space-y-6">

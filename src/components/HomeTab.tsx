@@ -61,6 +61,8 @@ import {
   Scan,
   Crown,
   Sparkles,
+  Search,
+  Play,
 } from "lucide-react";
 import { BannerSlides } from "./BannerSlides";
 import { AppLogo } from "./AppLogo";
@@ -258,7 +260,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <button
               type="button"
               onClick={handleOpenMenu}
-              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-slate-50 active:scale-95 transition-all shrink-0 cursor-pointer border border-slate-200 dark:border-[#31275E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+              className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-slate-50 active:scale-95 transition-all shrink-0 cursor-pointer border border-slate-200 dark:border-[#31275E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
               aria-label="Open menu drawer"
             >
               <Menu className="w-5 h-5" />
@@ -266,33 +268,44 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <AppLogo size="sm" variant="horizontal" showIcon={false} showTagline={false} />
           </div>
 
-          {/* Right Action Icons: Notification, Theme, Compact Sign In / Avatar */}
+          {/* Right Action Icons: Search, Notification, Theme, Compact Sign In / Avatar */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenSearch && (
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-slate-50 active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-[#31275E] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                aria-label="Search PYQs and topics"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenNotifications || (() => onNavigateTab?.("notifications"))}
-              className="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-slate-50 active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-[#31275E] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+              className="relative w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-slate-50 active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-[#31275E] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
               aria-label="Notifications"
             >
-              <Bell className="w-4.5 h-4.5" />
+              <Bell className="w-5 h-5" />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#7045D8] dark:bg-[#A78BFA] ring-2 ring-white dark:ring-[#171329]" />
+                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#7045D8] dark:bg-[#A78BFA] ring-2 ring-white dark:ring-[#171329]" />
               )}
             </button>
 
             <button
               type="button"
               onClick={onToggleDarkMode}
-              className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-[#A78BFA] active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-[#31275E] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+              className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] flex items-center justify-center text-slate-900 dark:text-[#A78BFA] active:scale-95 transition-all cursor-pointer border border-slate-200 dark:border-[#31275E] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
               aria-label={!settings.darkMode ? "Light Mode" : !settings.amoledBlack ? "Charcoal Dark" : "AMOLED Black"}
               title={!settings.darkMode ? "Light Mode (Tap for Charcoal Dark)" : !settings.amoledBlack ? "Charcoal Dark (Tap for AMOLED Black)" : "AMOLED Black (Tap for Light)"}
             >
               {!settings.darkMode ? (
-                <Moon className="w-4.5 h-4.5 text-[#7045D8]" />
+                <Moon className="w-5 h-5 text-[#7045D8]" />
               ) : settings.amoledBlack ? (
-                <Sparkles className="w-4.5 h-4.5 text-amber-400" />
+                <Sparkles className="w-5 h-5 text-amber-400" />
               ) : (
-                <Sun className="w-4.5 h-4.5 text-amber-400" />
+                <Sun className="w-5 h-5 text-amber-400" />
               )}
             </button>
 
@@ -300,17 +313,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                className="flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
                 aria-label="Login to Disha PYQ"
               >
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <LogIn className="w-4 h-4 shrink-0" />
                 <span>Sign In</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => onNavigateTab?.("profile")}
-                className="w-10 h-10 rounded-full ring-2 ring-[#7045D8]/40 hover:ring-[#7045D8] flex items-center justify-center overflow-hidden active:scale-95 transition-all cursor-pointer bg-slate-100 dark:bg-[#241D48] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+                className="w-11 h-11 rounded-full ring-2 ring-[#7045D8]/40 hover:ring-[#7045D8] flex items-center justify-center overflow-hidden active:scale-95 transition-all cursor-pointer bg-slate-100 dark:bg-[#241D48] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
                 aria-label="User Profile"
               >
                 <UserAvatar
@@ -325,7 +338,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       </header>
 
       {/* MAIN CONTENT CANVAS */}
-      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 space-y-3.5 sm:space-y-4 pb-28 md:pb-8 select-none">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 space-y-3.5 sm:space-y-4 pb-32 md:pb-10 select-none">
         {/* Screen-reader and search crawler semantic H1 (visually hidden from app UI) */}
         <div className="sr-only">
           <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-50 tracking-tight font-hindi flex items-center gap-2">
@@ -393,10 +406,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <Crown size={18} className="text-amber-200" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-xs sm:text-sm font-black tracking-tight text-white">
+                <h2 className="text-sm font-black tracking-tight text-white font-hindi">
                   VIP पास से सब कुछ अनलॉक करें
                 </h2>
-                <p className="text-[11px] text-white/85 truncate">
+                <p className="text-xs text-white/90 truncate font-hindi">
                   लाइव मॉक टेस्ट, AI ट्यूटर, राज्यस्तरीय रैंक और विश्लेषण
                 </p>
               </div>
@@ -407,6 +420,45 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             </span>
           </button>
         )}
+
+        {/* 2.5 ACTION-FIRST QUICK START CARD */}
+        <section
+          aria-label="आज का अभ्यास"
+          className="rounded-2xl p-3.5 sm:p-4 bg-white dark:bg-[#1B1536] border border-[#7045D8]/25 dark:border-[#A78BFA]/25 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7045D8]/10 dark:bg-[#A78BFA]/15 text-[#7045D8] dark:text-[#A78BFA] text-xs font-extrabold font-hindi">
+                <Flame className="w-3.5 h-3.5" />
+                <span>{currentUserProfile?.streakDays || 0} दिन स्ट्रीक</span>
+              </span>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 font-hindi truncate">
+                {currentUserProfile?.targetExam || "राजस्थान प्रतियोगी परीक्षा"}
+              </span>
+            </div>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-50 font-hindi leading-snug">
+              आज का 20-20 PYQ अभ्यास शुरू करें
+            </h2>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.("topics")}
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#7045D8] hover:bg-[#5B32BF] text-white text-xs sm:text-sm font-extrabold font-hindi inline-flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>अभ्यास शुरू करें</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.("pyq_vault")}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#241D48] hover:bg-slate-200/80 dark:hover:bg-[#31275E] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-[#31275E] text-xs sm:text-sm font-bold font-hindi inline-flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7045D8]"
+            >
+              <FileText className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
+              <span>PYQ पेपर</span>
+            </button>
+          </div>
+        </section>
 
         {/* 3. TOP SUMMARY & QUICK 2x2 ACTION MATRIX (Responsive 1-col mobile, 12-col desktop) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
@@ -419,39 +471,39 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     <BarChart2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                      Preparation Overview
+                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
+                      तैयारी सारांश
                     </h2>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      Daily practice and accuracy score
+                    <p className="text-xs text-slate-600 dark:text-slate-300 font-hindi">
+                      दैनिक अभ्यास और सटीकता स्कोर
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] font-extrabold text-[#7045D8] dark:text-[#A78BFA] uppercase tracking-wider">
-                  {accuracy >= 70 ? "Strong" : accuracy >= 40 ? "On Track" : "Building"}
+                <span className="text-xs font-extrabold text-[#7045D8] dark:text-[#A78BFA] tracking-wide font-hindi">
+                  {accuracy >= 70 ? "मज़बूत" : accuracy >= 40 ? "अच्छा" : "शुरुआत"}
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-0.5">
-                    Attempted
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
+                    प्रयास किए
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
                     {attemptedCount}
                   </p>
                 </div>
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-0.5">
-                    Accuracy
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
+                    सटीकता
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-[#7045D8] dark:text-[#A78BFA] font-mono tabular-nums">
                     {accuracy}%
                   </p>
                 </div>
                 <div className="text-center p-2.5 rounded-xl bg-slate-50 dark:bg-[#130E26] border border-slate-200/80 dark:border-[#31275E]">
-                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-0.5">
-                    Correct
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 font-hindi mb-0.5">
+                    सही उत्तर
                   </p>
                   <p className="text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                     {correctCount}
@@ -484,18 +536,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/25 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                   <Flame className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                <span className={`text-xs font-extrabold tracking-wide ${
                   isEnabled("live_tests") ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"
                 }`}>
                   {isEnabled("live_tests") ? "LIVE" : "PAUSED"}
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                  Live Tests
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
+                  लाइव टेस्ट
                 </h3>
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-tight">
-                  {isEnabled("live_tests") ? "Real-time tests & rankings" : "Temporarily Closed"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
+                  {isEnabled("live_tests") ? "रियल-टाइम टेस्ट और रैंकिंग" : "अस्थायी रूप से बंद"}
                 </p>
               </div>
             </motion.button>
@@ -521,18 +573,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/12 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <FileText className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                <span className={`text-xs font-extrabold tracking-wide ${
                   isEnabled("pyq_vault") ? "text-amber-700 dark:text-amber-400" : "text-slate-400"
                 }`}>
-                  {isEnabled("pyq_vault") ? "OFFICIAL" : "PAUSED"}
+                  {isEnabled("pyq_vault") ? "PYQ" : "PAUSED"}
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                  PYQ Vault
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
+                  PYQ वॉल्ट
                 </h3>
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-tight">
-                  {isEnabled("pyq_vault") ? "Previous year papers" : "Temporarily Closed"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
+                  {isEnabled("pyq_vault") ? "पिछले वर्षों के प्रश्न-पत्र" : "अस्थायी रूप से बंद"}
                 </p>
               </div>
             </motion.button>
@@ -565,18 +617,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#7045D8]/10 dark:bg-[#7045D8]/20 text-[#7045D8] dark:text-[#A78BFA] flex items-center justify-center shrink-0">
                   <Compass className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                <span className={`text-xs font-extrabold tracking-wide ${
                   isEnabled("custom_test") ? "text-[#7045D8] dark:text-[#A78BFA]" : "text-slate-400"
                 }`}>
-                  {isEnabled("custom_test") ? "PYQ SET" : "PAUSED"}
+                  {isEnabled("custom_test") ? "20-20" : "PAUSED"}
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                  Custom Test
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
+                  कस्टम टेस्ट
                 </h3>
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-tight">
-                  {isEnabled("custom_test") ? "Select subjects & count" : "Temporarily Closed"}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
+                  {isEnabled("custom_test") ? "विषय और प्रश्न संख्या चुनें" : "अस्थायी रूप से बंद"}
                 </p>
               </div>
             </motion.button>
@@ -592,16 +644,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <FileX className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  REVISION
+                <span className="text-xs font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400 font-hindi">
+                  रिवीज़न
                 </span>
               </div>
               <div className="mt-2 sm:mt-3">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight">
-                  Mistake Bank
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight font-hindi">
+                  गलती बैंक
                 </h3>
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-tight">
-                  Bookmarks &amp; wrong questions
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate leading-snug font-hindi">
+                  बुकमार्क और गलत प्रश्न
                 </p>
               </div>
             </motion.button>
@@ -611,12 +663,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         {/* 3.5 SMART PRACTICE & EXAM TOOLS */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 flex items-center gap-1.5 font-hindi">
               <Brain className="w-4 h-4 text-[#7045D8] dark:text-[#A78BFA]" />
-              <span>Smart Practice &amp; Exam Tools</span>
+              <span>स्मार्ट अभ्यास टूल्स</span>
             </h2>
-            <span className="text-[11px] font-bold text-[#7045D8] dark:text-[#A78BFA] uppercase tracking-wider">
-              Smart Lab
+            <span className="text-xs font-bold text-[#7045D8] dark:text-[#A78BFA] tracking-wide font-hindi">
+              स्मार्ट लैब
             </span>
           </div>
 
@@ -648,21 +700,21 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
-                      1v1 Live Quiz Battle
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
+                      1v1 लाइव बैटल
                     </h3>
                     {!isEnabled("live_battle") ? (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
-                        Closed
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
+                        बंद
                       </span>
                     ) : !isAdmin && !canAccess("live_battle", currentUserProfile).allowed ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">
                         VIP
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                    {isEnabled("live_battle") ? "Real-time match with peers" : (features.live_battle?.maintenanceMessage || "Closed for Maintenance")}
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
+                    {isEnabled("live_battle") ? "साथियों के साथ रियल-टाइम मुकाबला" : (features.live_battle?.maintenanceMessage || "अस्थायी रूप से बंद")}
                   </p>
                 </div>
               </div>
@@ -681,11 +733,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   <Target className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
-                    AI Diagnosis Radar
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
+                    AI कमज़ोरी रडार
                   </h3>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                    Identify &amp; strengthen weak topics
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
+                    कमज़ोर विषयों की पहचान व सुधार
                   </p>
                 </div>
               </div>
@@ -726,17 +778,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
-                      Paper &amp; OMR Scanner
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate font-hindi">
+                      OMR व पेपर स्कैनर
                     </h3>
                     {!isEnabled("omr_scanner") && (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
-                        Closed
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold">
+                        बंद
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                    {isEnabled("omr_scanner") ? "Scan question paper or OMR sheet" : (features.omr_scanner?.maintenanceMessage || "Closed for Maintenance")}
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5 font-hindi">
+                    {isEnabled("omr_scanner") ? "प्रश्न-पत्र या OMR शीट स्कैन करें" : (features.omr_scanner?.maintenanceMessage || "अस्थायी रूप से बंद")}
                   </p>
                 </div>
               </div>

@@ -209,7 +209,7 @@ export const AIWeaknessHeatmap: React.FC<AIWeaknessHeatmapProps> = ({
     const selected = uniqueQs.slice(0, 20);
 
     onStartSession({
-      title: "🔥 AI Weakness Booster Test",
+      title: "AI Weakness Booster Test",
       subtitle: "20 Essential Questions from Top Weak Areas",
       questionIds: selected.map((q) => q.id),
       extraQuestions: selected,
@@ -413,10 +413,10 @@ export const AIWeaknessHeatmap: React.FC<AIWeaknessHeatmapProps> = ({
               {/* Action Drill Button */}
               {onStartSession && (
                 <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-[#31275E]/80 flex items-center justify-between">
-                  <span className="text-[11px] text-stone-400">
+                  <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">
                     {item.weakQuestions.length > 0
-                      ? `⚠️ ${item.weakQuestions.length} incorrect questions available`
-                      : "New practice available"}
+                      ? `${item.weakQuestions.length} गलत प्रश्न अभ्यास के लिए उपलब्ध`
+                      : "नया अभ्यास उपलब्ध"}
                   </span>
                   <button
                     onClick={() => handleStartDrill(item)}

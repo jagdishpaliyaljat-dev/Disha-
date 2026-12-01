@@ -613,8 +613,13 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
               )}
               <span>{toastMessage.text}</span>
             </div>
-            <button onClick={() => setToastMessage(null)} className="p-1 cursor-pointer">
-              <X className="w-3.5 h-3.5" />
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              aria-label="Close notification"
+              className="min-w-[36px] min-h-[36px] p-2 rounded-lg flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <X className="w-4 h-4" />
             </button>
           </div>
         )}
