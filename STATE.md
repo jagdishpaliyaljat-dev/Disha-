@@ -53,6 +53,11 @@ Last updated: 2026-12-01 02:35 by Monetization & Revenue Intelligence Specialist
 | FP-4 | [BUILDER] Connected ALL 20 Free Plan features across App.tsx (bookmarks, OMR, full exam, boot/realtime sync), TopicsTab, ChapterDetailView, CreateTestModal, HomeTab, WrongTab, AnalyticsTab, LiveTestsTab & Ads | Builder Agent | DONE | Reviewer (Approved) |
 | FP-5 | [BUILDER] Admin FreePlanEditorTab upgrades: Draft vs Publish, dynamic enabled/disabled counts, Free Student preview tester & version rollback | Builder Agent | DONE | Reviewer (Approved) |
 | FP-6 | [REVIEWER] Comprehensive 9-test Free Plan Enforcement integration suite (140/140 total tests passing), Vite build & Cap sync verified | Reviewer Agent | DONE | Manager (Approved) |
+| SP-1 | [AUDIT] Complete audit of Premium/Free Plan permissions, Cashfree order/webhook/verify, Subscription state sync & Buy Premium loop | Principal Architect | DONE | Verified |
+| SP-2 | [BUILDER] Migration 20261202_subscription_and_entitlement_truth.sql (dynamic plans + coupons in activate_user_subscription, no runtime ALTER TABLE, dual-layer check_feature_access, get_student_subscription_summary, diagnostics & reconcile RPCs) | Supabase Agent | DONE | Verified |
+| SP-3 | [BUILDER] Edge Functions (create-cashfree-order, verify-cashfree-order, cashfree-webhook) repaired for dynamic plans, pending reuse, full subscription payload & refund revocation | Payments Agent | DONE | Verified |
+| SP-4 | [BUILDER] Frontend Single Source of Truth: SubscriptionContext, usePremium shared state & expiry guard, bidirectional Matrix<->FreePlan Supabase sync, App.tsx isAuthReady payment return & PremiumUpgradeModal/PlanOverviewTab diagnostics | Builder Agent | DONE | Verified |
+| SP-5 | [REVIEWER] Monetization E2E repair suite (tests/monetization-e2e-repair.test.ts 6/6, total 83/83 across 6 monetization/plan suites) & Vite build verified | Reviewer Agent | DONE | Verified |
 
 ## Decisions
 - 2026-12-01: Audited and reused `app_settings`, `feature_access`, `profiles`, `orders`, `user_subscriptions`, `subscription_audit_logs`, `quiz_attempts`, `attempts`, `bookmarks`, `question_reports`, `contact_messages`, `user_direct_notifications`, and `smartNotificationService` without creating duplicate student or config tables.

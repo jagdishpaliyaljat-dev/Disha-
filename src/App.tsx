@@ -65,6 +65,7 @@ import {
   fetchMonetizationConfigFromCloud,
 } from './services/payment/premiumConfigService';
 import { usePremium } from './hooks/usePremium';
+import { SubscriptionProvider } from './contexts/SubscriptionContext';
 import {
   canAccess,
   fetchFeatureRulesFromCloud,
@@ -299,6 +300,31 @@ export default function App() {
 
   const [userProfile, setUserProfile] = React.useState<UserProfile | null>(() => loadUserProfile());
   const premium = usePremium(userProfile);
+
+  // Keep userProfile state synchronized with authoritative subscription state
+  React.useEffect(() => {
+    if (premium.isLoading) return;
+    setUserProfile((prev) => {
+      if (!prev) return prev;
+      const nextPlan = premium.isPremium ? (premium.planId || prev.premiumPlan) : undefined;
+      const nextUntil = premium.isPremium ? (premium.expiresAt || prev.premiumUntil) : undefined;
+      if (
+        Boolean(prev.isPremium) === Boolean(premium.isPremium) &&
+        (prev.premiumPlan || undefined) === nextPlan &&
+        (prev.premiumUntil || undefined) === nextUntil
+      ) {
+        return prev;
+      }
+      const patched: UserProfile = {
+        ...prev,
+        isPremium: Boolean(premium.isPremium),
+        premiumPlan: nextPlan,
+        premiumUntil: nextUntil,
+      };
+      saveUserProfile(patched);
+      return patched;
+    });
+  }, [premium.isLoading, premium.isPremium, premium.planId, premium.expiresAt]);
   const [isAuthenticated, setIsAuthenticated] = React.useState<boolean>(() => isProfileAuthenticated(userProfile));
   const [settings, setSettings] = React.useState<AppSettings>(() => loadSettingsFromStorage());
   const [isAuthReady, setIsAuthReady] = React.useState(false);
@@ -576,10 +602,15 @@ export default function App() {
     }
   }, [activeTab, notifications, syncAllNotifications]);
 
-  // Periodic background heartbeat to poll fresh broadcasts & direct notifications every 30s
+  // Periodic background heartbeat (30s fallback when Realtime is unavailable)
   React.useEffect(() => {
     const timer = setInterval(() => {
       syncAllNotifications();
+      if (typeof navigator === "undefined" || navigator.onLine !== false) {
+        import("./services/payment/entitlementEngine")
+          .then(({ refreshUserEntitlements }) => refreshUserEntitlements().catch(() => {}))
+          .catch(() => {});
+      }
     }, 30000);
     return () => clearInterval(timer);
   }, [syncAllNotifications]);
@@ -589,6 +620,9 @@ export default function App() {
     const handleForeground = () => {
       if (document.visibilityState === "visible") {
         syncAllNotifications();
+        import("./services/payment/entitlementEngine")
+          .then(({ refreshUserEntitlements }) => refreshUserEntitlements().catch(() => {}))
+          .catch(() => {});
         const isPro = Boolean(premium.isPremium);
         import("./utils/admobService").then(({ showAppOpenAd }) => {
           showAppOpenAd(isPro).catch(() => {});
@@ -937,6 +971,8 @@ export default function App() {
     };
 
     const handleSubscriptionUpdated = async () => {
+      await premium.refresh().catch(() => {});
+      await syncEntitlementSnapshotFromServer().catch(() => {});
       if (userProfile?.id) {
         try {
           const { fetchUserProfileFromSupabase } = await import("./utils/supabaseSyncService");
@@ -971,7 +1007,9 @@ export default function App() {
 
   // Check for return from Cashfree official hosted payment page or pending local order
   // (?order_id=... for one-time orders, ?subscription_id=... for AutoPay)
+  // Wait for isAuthReady so Supabase JWT is restored before Edge Function verification runs.
   React.useEffect(() => {
+    if (!isAuthReady) return;
     try {
       if (typeof window === "undefined") return;
       const urlParams = new URLSearchParams(window.location.search);
@@ -985,6 +1023,8 @@ export default function App() {
               : await verifyCashfreeOrder(returnedOrderId || "");
             if (res.success || res.isPremium) {
               clearPendingOrder();
+              await premium.refresh().catch(() => {});
+              await syncEntitlementSnapshotFromServer().catch(() => {});
               addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
             }
             const deepLinkParams: string[] = [];
@@ -1012,6 +1052,8 @@ export default function App() {
         import("./services/payment/cashfreeService").then(async ({ recoverPendingOrder }) => {
           const recovered = await recoverPendingOrder();
           if (recovered.success) {
+            await premium.refresh().catch(() => {});
+            await syncEntitlementSnapshotFromServer().catch(() => {});
             addToast('success', 'VIP पास सक्रिय!', '🎉 आपका पिछला भुगतान सत्यापित हो गया और VIP पास सक्रिय कर दिया गया!');
           }
         }).catch(() => {});
@@ -1019,7 +1061,7 @@ export default function App() {
     } catch (e) {
       console.warn("[Cashfree Return] Error checking payment return params:", e);
     }
-  }, []);
+  }, [isAuthReady]);
 
   // Check pending order on app resume from background (e.g. returning from UPI app)
   // Also register appUrlOpen listener to handle disha2020://payment-callback deep links
@@ -1034,6 +1076,8 @@ export default function App() {
           const { recoverPendingOrder } = await import("./services/payment/cashfreeService");
           const recovered = await recoverPendingOrder();
           if (recovered.success) {
+            await premium.refresh().catch(() => {});
+            await syncEntitlementSnapshotFromServer().catch(() => {});
             addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
           }
         }
@@ -1061,6 +1105,8 @@ export default function App() {
 
             if (res.success || res.isPremium) {
               clearPendingOrder();
+              await premium.refresh().catch(() => {});
+              await syncEntitlementSnapshotFromServer().catch(() => {});
               addToast('success', 'VIP पास सक्रिय!', '🎉 बधाई हो! आपका Disha VIP पास आधिकारिक रूप से सक्रिय हो गया है!');
             }
           }
@@ -2578,6 +2624,7 @@ export default function App() {
   }
 
   return (
+    <SubscriptionProvider userProfile={userProfile}>
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#130E26] text-[#0F172A] dark:text-slate-50 flex flex-col font-sans selection:bg-[#7045D8] selection:text-white w-full max-w-full overflow-x-hidden">
       <OverlayErrorBoundary viewName="System Overlays" fallbackComponent={null}>
@@ -3736,5 +3783,6 @@ export default function App() {
       </React.Suspense>
     </div>
     </MotionConfig>
+    </SubscriptionProvider>
   );
 }

@@ -1,0 +1,387 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { UserProfile } from "../types";
+import { loadUserProfile, saveUserProfile } from "../utils/userProfileStorage";
+import { syncEntitlementSnapshotFromServer } from "../services/payment/featureAccessService";
+
+export type SubscriptionLifecycleState =
+  | "FREE"
+  | "PENDING"
+  | "ACTIVE"
+  | "EXPIRING"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "REFUNDED"
+  | "PAYMENT_FAILED"
+  | "SUSPENDED";
+
+export interface SubscriptionOrderSummary {
+  order_id: string;
+  plan_id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  cf_payment_id?: string | null;
+  payment_method?: string | null;
+  paid_at?: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionSnapshot {
+  state: SubscriptionLifecycleState;
+  isPremium: boolean;
+  planId: string | null;
+  planName: string | null;
+  startsAt: string | null;
+  expiresAt: string | null;
+  daysLeft: number;
+  isInRenewalWindow: boolean;
+  renewalWindowDays: number;
+  orders: SubscriptionOrderSummary[];
+  isLoading: boolean;
+  lastChecked: number;
+  refresh: () => Promise<void>;
+}
+
+const DEFAULT_RENEWAL_WINDOW_DAYS = 7;
+const CACHE_KEY_SUBSCRIPTION = "disha_active_subscription_v1";
+
+function calculateDaysLeft(expiresAtStr: string | null): number {
+  if (!expiresAtStr) return 0;
+  const exp = new Date(expiresAtStr).getTime();
+  if (!Number.isFinite(exp)) return 0;
+  const diff = exp - Date.now();
+  return diff > 0 ? Math.ceil(diff / (1000 * 60 * 60 * 24)) : 0;
+}
+
+function formatPlanName(planId: string | null, explicitName?: string | null): string | null {
+  if (explicitName) return explicitName;
+  switch (planId) {
+    case "trial_weekly":
+    case "weekly":
+      return "1 Week Trial Auto-Pay";
+    case "monthly":
+      return "1 Month Pass";
+    case "quarterly":
+      return "3 Months Booster Pass";
+    case "half_yearly":
+      return "6 Months Semester Pass";
+    case "yearly":
+      return "1 Year Super Pass";
+    case "lifetime":
+      return "Lifetime VIP Pass";
+    default:
+      return planId ? "VIP Pass" : null;
+  }
+}
+
+export const SubscriptionContext = createContext<SubscriptionSnapshot | null>(null);
+
+export const SubscriptionProvider: React.FC<{
+  userProfile?: UserProfile | null;
+  children: React.ReactNode;
+}> = ({ userProfile, children }) => {
+  const profileId = userProfile?.id || (userProfile as any)?.uid || null;
+  const isMounted = useRef(true);
+  const expiresAtRef = useRef<string | null>(null);
+
+  const [state, setState] = useState<Omit<SubscriptionSnapshot, "refresh">>(() => {
+    const hasValidLocalExpiry = userProfile?.premiumUntil
+      ? Date.parse(userProfile.premiumUntil) > Date.now()
+      : userProfile?.premiumPlan === "lifetime";
+    const initialIsPremium = Boolean(userProfile?.isPremium && hasValidLocalExpiry);
+    return {
+      state: initialIsPremium ? "ACTIVE" : "FREE",
+      isPremium: initialIsPremium,
+      planId: initialIsPremium ? userProfile?.premiumPlan || null : null,
+      planName: initialIsPremium ? formatPlanName(userProfile?.premiumPlan || null) : null,
+      startsAt: null,
+      expiresAt: initialIsPremium ? userProfile?.premiumUntil || null : null,
+      daysLeft: initialIsPremium ? calculateDaysLeft(userProfile?.premiumUntil || null) : 0,
+      isInRenewalWindow: false,
+      renewalWindowDays: DEFAULT_RENEWAL_WINDOW_DAYS,
+      orders: [],
+      isLoading: Boolean(profileId),
+      lastChecked: Date.now(),
+    };
+  });
+
+  useEffect(() => {
+    expiresAtRef.current = state.expiresAt;
+  }, [state.expiresAt]);
+
+  const syncLocalProfileMirror = useCallback(
+    (next: Omit<SubscriptionSnapshot, "refresh">) => {
+      const currentProf = loadUserProfile();
+      if (!currentProf) return;
+
+      const changed =
+        Boolean(currentProf.isPremium) !== next.isPremium ||
+        (currentProf.premiumPlan || null) !== (next.planId || null) ||
+        (currentProf.premiumUntil || null) !== (next.expiresAt || null);
+
+      if (changed) {
+        const patched: UserProfile = {
+          ...currentProf,
+          isPremium: next.isPremium,
+          premiumPlan: next.isPremium ? next.planId || undefined : undefined,
+          premiumUntil: next.isPremium ? next.expiresAt || undefined : undefined,
+        };
+        saveUserProfile(patched);
+        window.dispatchEvent(new CustomEvent("disha_subscription_updated", { detail: next }));
+      }
+    },
+    []
+  );
+
+  const fetchSubscription = useCallback(async () => {
+    if (!isMounted.current) return;
+
+    if (!profileId) {
+      const guestState: Omit<SubscriptionSnapshot, "refresh"> = {
+        state: "FREE",
+        isPremium: false,
+        planId: null,
+        planName: null,
+        startsAt: null,
+        expiresAt: null,
+        daysLeft: 0,
+        isInRenewalWindow: false,
+        renewalWindowDays: DEFAULT_RENEWAL_WINDOW_DAYS,
+        orders: [],
+        isLoading: false,
+        lastChecked: Date.now(),
+      };
+      setState(guestState);
+      try {
+        localStorage.removeItem(CACHE_KEY_SUBSCRIPTION);
+      } catch {}
+      return;
+    }
+
+    if (!isSupabaseConfigured()) {
+      setState((prev) => ({ ...prev, isLoading: false, lastChecked: Date.now() }));
+      return;
+    }
+
+    try {
+      // 1. Primary Single-Source-of-Truth RPC
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("get_student_subscription_summary");
+      if (!rpcErr && rpcData && typeof rpcData === "object") {
+        const d = rpcData as any;
+        const isPremium = Boolean(d.is_premium);
+        const expiresAt = d.expires_at || null;
+        const planId = d.plan_id || null;
+        const renewalDays = Number(d.renewal_window_days || DEFAULT_RENEWAL_WINDOW_DAYS);
+        const daysLeft = Number(d.days_left ?? calculateDaysLeft(expiresAt));
+
+        const next: Omit<SubscriptionSnapshot, "refresh"> = {
+          state: (d.state as SubscriptionLifecycleState) || (isPremium ? "ACTIVE" : "FREE"),
+          isPremium,
+          planId,
+          planName: formatPlanName(planId, d.plan_name),
+          startsAt: d.starts_at || null,
+          expiresAt,
+          daysLeft,
+          isInRenewalWindow: Boolean(d.is_in_renewal_window),
+          renewalWindowDays: renewalDays,
+          orders: Array.isArray(d.orders) ? d.orders : [],
+          isLoading: false,
+          lastChecked: Date.now(),
+        };
+
+        if (isMounted.current) {
+          setState(next);
+          try {
+            if (isPremium) {
+              localStorage.setItem(CACHE_KEY_SUBSCRIPTION, JSON.stringify(next));
+            } else {
+              localStorage.removeItem(CACHE_KEY_SUBSCRIPTION);
+            }
+          } catch {}
+          syncLocalProfileMirror(next);
+          syncEntitlementSnapshotFromServer().catch(() => {});
+        }
+        return;
+      }
+
+      // 2. Fallback direct query if RPC not yet deployed
+      let renewalDays = DEFAULT_RENEWAL_WINDOW_DAYS;
+      const { data: setRow } = await supabase
+        .from("app_settings")
+        .select("value")
+        .eq("key", "subscription_renewal_window_days")
+        .maybeSingle();
+      if (setRow?.value && Number.isFinite(Number(setRow.value))) {
+        renewalDays = Number(setRow.value);
+      }
+
+      const { data: sub, error: subErr } = await supabase
+        .from("user_subscriptions")
+        .select("id, plan_id, status, starts_at, expires_at")
+        .eq("user_id", profileId)
+        .eq("status", "active")
+        .gt("expires_at", new Date().toISOString())
+        .order("expires_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!subErr && sub) {
+        const daysLeft = calculateDaysLeft(sub.expires_at);
+        const next: Omit<SubscriptionSnapshot, "refresh"> = {
+          state: daysLeft <= renewalDays ? "EXPIRING" : "ACTIVE",
+          isPremium: true,
+          planId: sub.plan_id,
+          planName: formatPlanName(sub.plan_id),
+          startsAt: sub.starts_at || null,
+          expiresAt: sub.expires_at,
+          daysLeft,
+          isInRenewalWindow: daysLeft <= renewalDays,
+          renewalWindowDays: renewalDays,
+          orders: [],
+          isLoading: false,
+          lastChecked: Date.now(),
+        };
+        if (isMounted.current) {
+          setState(next);
+          try {
+            localStorage.setItem(CACHE_KEY_SUBSCRIPTION, JSON.stringify(next));
+          } catch {}
+          syncLocalProfileMirror(next);
+          syncEntitlementSnapshotFromServer().catch(() => {});
+        }
+        return;
+      }
+
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("is_premium, premium_plan, premium_until, vip_expiry")
+        .eq("id", profileId)
+        .maybeSingle();
+
+      const expiryStr = prof?.premium_until || prof?.vip_expiry || null;
+      const isValidFutureExpiry = expiryStr ? new Date(expiryStr).getTime() > Date.now() : false;
+
+      if (prof?.is_premium && isValidFutureExpiry) {
+        const daysLeft = calculateDaysLeft(expiryStr);
+        const next: Omit<SubscriptionSnapshot, "refresh"> = {
+          state: daysLeft <= renewalDays ? "EXPIRING" : "ACTIVE",
+          isPremium: true,
+          planId: prof.premium_plan || "vip",
+          planName: formatPlanName(prof.premium_plan || "vip"),
+          startsAt: null,
+          expiresAt: expiryStr,
+          daysLeft,
+          isInRenewalWindow: daysLeft <= renewalDays,
+          renewalWindowDays: renewalDays,
+          orders: [],
+          isLoading: false,
+          lastChecked: Date.now(),
+        };
+        if (isMounted.current) {
+          setState(next);
+          try {
+            localStorage.setItem(CACHE_KEY_SUBSCRIPTION, JSON.stringify(next));
+          } catch {}
+          syncLocalProfileMirror(next);
+          syncEntitlementSnapshotFromServer().catch(() => {});
+        }
+        return;
+      }
+
+      const freeNext: Omit<SubscriptionSnapshot, "refresh"> = {
+        state: "FREE",
+        isPremium: false,
+        planId: null,
+        planName: null,
+        startsAt: null,
+        expiresAt: null,
+        daysLeft: 0,
+        isInRenewalWindow: false,
+        renewalWindowDays: renewalDays,
+        orders: [],
+        isLoading: false,
+        lastChecked: Date.now(),
+      };
+      if (isMounted.current) {
+        setState(freeNext);
+        try {
+          localStorage.removeItem(CACHE_KEY_SUBSCRIPTION);
+        } catch {}
+        syncLocalProfileMirror(freeNext);
+      }
+    } catch (err) {
+      console.warn("[SubscriptionContext] Check error:", err);
+      if (isMounted.current) {
+        setState((prev) => ({ ...prev, isLoading: false }));
+      }
+    }
+  }, [profileId, syncLocalProfileMirror]);
+
+  useEffect(() => {
+    isMounted.current = true;
+    fetchSubscription();
+
+    let channel: any = null;
+    if (isSupabaseConfigured() && profileId && typeof (supabase as any)?.channel === "function") {
+      channel = supabase
+        .channel(`sub_truth_${profileId}_${Date.now()}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "user_subscriptions", filter: `user_id=eq.${profileId}` },
+          () => {
+            fetchSubscription();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "profiles", filter: `id=eq.${profileId}` },
+          () => {
+            fetchSubscription();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "orders", filter: `user_id=eq.${profileId}` },
+          () => {
+            fetchSubscription();
+          }
+        )
+        .subscribe();
+    }
+
+    const onExternalRefresh = () => {
+      fetchSubscription();
+    };
+    window.addEventListener("disha_subscription_updated", onExternalRefresh);
+    window.addEventListener("disha2020-user-tier-updated", onExternalRefresh);
+    window.addEventListener("focus", onExternalRefresh);
+
+    const interval = setInterval(() => {
+      if (expiresAtRef.current && new Date(expiresAtRef.current).getTime() <= Date.now()) {
+        fetchSubscription();
+      }
+    }, 30000);
+
+    return () => {
+      isMounted.current = false;
+      if (channel) {
+        supabase.removeChannel(channel).catch(() => {});
+      }
+      window.removeEventListener("disha_subscription_updated", onExternalRefresh);
+      window.removeEventListener("disha2020-user-tier-updated", onExternalRefresh);
+      window.removeEventListener("focus", onExternalRefresh);
+      clearInterval(interval);
+    };
+  }, [profileId, fetchSubscription]);
+
+  return (
+    <SubscriptionContext.Provider value={{ ...state, refresh: fetchSubscription }}>
+      {children}
+    </SubscriptionContext.Provider>
+  );
+};
+
+export function useSubscriptionContext(): SubscriptionSnapshot | null {
+  return useContext(SubscriptionContext);
+}

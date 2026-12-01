@@ -7,6 +7,8 @@ const PLANS: Record<string, { name: string; amount: number; days: number }> = {
   trial_weekly: { name: "1 Week Trial AutoPay Pass", amount: 1.00, days: 7 },
   weekly: { name: "1 Week Trial AutoPay Pass", amount: 1.00, days: 7 },
   monthly: { name: "1 Month Pass", amount: 10.00, days: 30 },
+  quarterly: { name: "3 Months Booster Pass", amount: 29.00, days: 90 },
+  half_yearly: { name: "6 Months Semester Pass", amount: 59.00, days: 180 },
   yearly: { name: "1 Year Super Pass", amount: 149.00, days: 365 },
   lifetime: { name: "Lifetime VIP Pass", amount: 249.00, days: 3650 },
 };
@@ -215,39 +217,50 @@ Deno.serve(async (req: Request) => {
     }
 
     // ---- 5. Authoritative plan + price from the admin panel; never from the browser ----
-    const { data: configRow } = await supabaseAdmin
-      .from("app_settings")
-      .select("value")
-      .eq("key", "premium_plans_config")
-      .maybeSingle();
+    const [{ data: dbPlanRow }, { data: configRow }] = await Promise.all([
+      supabaseAdmin
+        .from("subscription_plans")
+        .select("id, name, hindi_name, amount, duration_days, is_active, is_archived, is_autopay")
+        .eq("id", planId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("app_settings")
+        .select("value")
+        .eq("key", "premium_plans_config")
+        .maybeSingle(),
+    ]);
 
     const configuredPlans: any[] = Array.isArray(configRow?.value) ? configRow.value : [];
     const configuredPlan = configuredPlans.find((p: any) => p.id === planId);
     const fallbackPlan = PLANS[planId];
 
-    if (!configuredPlan && !fallbackPlan) {
+    if ((!dbPlanRow || dbPlanRow.is_archived) && !configuredPlan && !fallbackPlan) {
       return new Response(JSON.stringify({ error: "This plan is no longer available." }), {
         status: 400,
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
-    if (configuredPlan && configuredPlan.enabled === false) {
+    if ((dbPlanRow && dbPlanRow.is_active === false) || (configuredPlan && configuredPlan.enabled === false)) {
       return new Response(JSON.stringify({ error: "This plan is currently disabled." }), {
         status: 403,
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
 
+    const dbAmount = Number(dbPlanRow?.amount);
     const configuredAmount = Number(configuredPlan?.amount);
+    const hasValidDbAmount = Number.isFinite(dbAmount) && dbAmount > 0 && dbAmount < 1000000;
     const hasValidConfiguredAmount =
       Number.isFinite(configuredAmount) && configuredAmount > 0 && configuredAmount < 1000000;
 
     const plan = {
-      name: configuredPlan?.name || configuredPlan?.hindiName || fallbackPlan?.name || "Disha VIP Pass",
-      amount: hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0),
-      days: Number(configuredPlan?.durationDays) > 0
-        ? Number(configuredPlan.durationDays)
-        : (fallbackPlan?.days || 30),
+      name: dbPlanRow?.name || dbPlanRow?.hindi_name || configuredPlan?.name || configuredPlan?.hindiName || fallbackPlan?.name || "Disha VIP Pass",
+      amount: hasValidDbAmount ? dbAmount : (hasValidConfiguredAmount ? configuredAmount : (fallbackPlan?.amount || 0)),
+      days: Number(dbPlanRow?.duration_days) > 0
+        ? Number(dbPlanRow.duration_days)
+        : (Number(configuredPlan?.durationDays) > 0
+            ? Number(configuredPlan.durationDays)
+            : (fallbackPlan?.days || 30)),
     };
 
     if (!(plan.amount > 0)) {
@@ -314,6 +327,9 @@ Deno.serve(async (req: Request) => {
       // Re-use active payment session instead of spawning duplicate gateway sessions
       return new Response(
         JSON.stringify({
+          success: true,
+          orderId: recentPending.order_id,
+          paymentSessionId: recentPending.payment_session_id,
           order_id: recentPending.order_id,
           payment_session_id: recentPending.payment_session_id,
           order_status: "ACTIVE",

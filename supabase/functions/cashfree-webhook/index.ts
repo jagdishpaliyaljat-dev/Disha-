@@ -451,6 +451,50 @@ Deno.serve(async (req: Request) => {
           })
           .or(`cf_refund_id.eq.${refundId},refund_id.eq.${refundId}`);
 
+        if (refundStatus === "SUCCESS") {
+          await supabaseAdmin
+            .from("user_subscriptions")
+            .update({ status: "refunded", updated_at: new Date().toISOString() })
+            .eq("order_id", rfdOrderId);
+
+          const { data: refundedOrder } = await supabaseAdmin
+            .from("orders")
+            .select("user_id")
+            .eq("order_id", rfdOrderId)
+            .maybeSingle();
+
+          if (refundedOrder?.user_id) {
+            const { data: remainingActive } = await supabaseAdmin
+              .from("user_subscriptions")
+              .select("plan_id, expires_at")
+              .eq("user_id", refundedOrder.user_id)
+              .eq("status", "active")
+              .gt("expires_at", new Date().toISOString())
+              .order("expires_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+
+            await supabaseAdmin
+              .from("profiles")
+              .update(
+                remainingActive
+                  ? {
+                      is_premium: true,
+                      premium_plan: remainingActive.plan_id,
+                      premium_plan_id: remainingActive.plan_id,
+                      premium_until: remainingActive.expires_at,
+                      vip_expiry: remainingActive.expires_at,
+                      updated_at: new Date().toISOString(),
+                    }
+                  : {
+                      is_premium: false,
+                      updated_at: new Date().toISOString(),
+                    }
+              )
+              .eq("id", refundedOrder.user_id);
+          }
+        }
+
         await supabaseAdmin.from("payment_audit_logs").insert({
           event_type: "WEBHOOK_REFUND_" + refundStatus,
           order_id: rfdOrderId,

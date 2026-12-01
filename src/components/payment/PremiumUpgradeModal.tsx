@@ -46,6 +46,7 @@ import {
   getCachedPrewarmedSession,
 } from "../../services/payment/cashfreeService";
 import { usePremium } from "../../hooks/usePremium";
+import { syncEntitlementSnapshotFromServer } from "../../services/payment/featureAccessService";
 import {
   generateUpiDeepLink,
   generateUpiQrUrl,
@@ -452,6 +453,8 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
     setMessage("VIP पास सक्रिय हो गया! 🎉");
     triggerHaptic("success");
     triggerSuccessCelebration();
+    premium.refresh().catch(() => {});
+    syncEntitlementSnapshotFromServer().catch(() => {});
     setTimeout(() => {
       onSuccess?.();
       onClose();
@@ -473,8 +476,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
     if (res.success || res.isPremium) {
       handleActivationSuccess();
+    } else if (res.error && /FAILED|CANCELLED|USER_DROPPED|EXPIRED/i.test(res.error)) {
+      setStatus("failed");
+      setError(res.error);
+      setMessage("");
     } else {
       setStatus("verifying");
+      setMessage("भुगतान की पुष्टि लंबित है — बैकग्राउंड में जांच जारी है...");
     }
   };
 
@@ -922,40 +930,55 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               </div>
             </div>
 
-            {/* Active VIP Status Reminder Banner */}
+            {/* Active VIP Status & My Subscription Summary */}
             {premium.isPremium && (
               <div
-                className={`p-3.5 rounded-2xl text-xs font-medium flex items-center gap-2.5 ${
+                className={`p-3.5 rounded-2xl text-xs font-medium space-y-2 ${
                   isAlreadyActiveAndLocked
                     ? "bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
                     : "bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200"
                 }`}
               >
-                <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${
-                    isAlreadyActiveAndLocked
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-amber-600 dark:text-amber-400"
-                  }`}
-                />
-                <div className="leading-snug">
-                  <span className="font-bold">
-                    {isAlreadyActiveAndLocked
-                      ? "आपका प्रीमियम प्लान सक्रिय है!"
-                      : "नवीनीकरण उपलब्ध (Renewal Window Open)"}
-                  </span>
-                  <p className="text-[11px] opacity-90 mt-0.5">
-                    सक्रिय:{" "}
-                    {premium.expiresAt
-                      ? new Date(premium.expiresAt).toLocaleDateString("hi-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })
-                      : "Active"}{" "}
-                    ({premium.daysLeft} दिन शेष)।
-                  </p>
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2
+                    className={`w-4 h-4 shrink-0 ${
+                      isAlreadyActiveAndLocked
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-600 dark:text-amber-400"
+                    }`}
+                  />
+                  <div className="leading-snug flex-1 min-w-0">
+                    <span className="font-bold block">
+                      {isAlreadyActiveAndLocked
+                        ? `आपका ${premium.planName || "VIP"} प्लान सक्रिय है!`
+                        : `नवीनीकरण उपलब्ध (${premium.planName || "VIP"})`}
+                    </span>
+                    <p className="text-[11px] opacity-90 mt-0.5">
+                      स्थिति: {premium.state || "ACTIVE"} • मान्य:{" "}
+                      {premium.expiresAt
+                        ? new Date(premium.expiresAt).toLocaleDateString("hi-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : "Active"}{" "}
+                      ({premium.daysLeft} दिन शेष)
+                    </p>
+                  </div>
                 </div>
+                {Array.isArray(premium.orders) && premium.orders.length > 0 && (
+                  <div className="pt-2 border-t border-current/15 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider opacity-75">
+                      हाल के ऑर्डर व भुगतान (Payment History)
+                    </p>
+                    {premium.orders.slice(0, 3).map((ord) => (
+                      <div key={ord.order_id} className="flex items-center justify-between text-[11px] opacity-90">
+                        <span className="font-mono truncate max-w-[150px]">{ord.order_id}</span>
+                        <span>₹{ord.amount} • {ord.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

@@ -16,8 +16,15 @@ import {
   Clock,
   Layers,
   ArrowRight,
+  RefreshCw,
+  ShieldAlert,
 } from "lucide-react";
 import { SubscriptionPlan, PlanType } from "../../../types/planManagement";
+import {
+  fetchMonetizationDiagnostics,
+  runSubscriptionReconciliation,
+  MonetizationDiagnostics,
+} from "../../../services/payment/planManagementService";
 import { triggerHaptic, playClickSound } from "../../../utils/audioFeedback";
 
 interface PlanOverviewTabProps {
@@ -40,6 +47,29 @@ export const PlanOverviewTab: React.FC<PlanOverviewTabProps> = ({
   onReorder,
 }) => {
   const [filter, setFilter] = useState<"all" | "active" | "archived" | "vip" | "free">("all");
+  const [diag, setDiag] = useState<MonetizationDiagnostics | null>(null);
+  const [isReconciling, setIsReconciling] = useState(false);
+  const [reconcileMsg, setReconcileMsg] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    fetchMonetizationDiagnostics().then(setDiag).catch(() => {});
+  }, []);
+
+  const handleReconcile = async () => {
+    setIsReconciling(true);
+    setReconcileMsg(null);
+    triggerHaptic("medium");
+    const res = await runSubscriptionReconciliation();
+    if (res.success) {
+      setReconcileMsg(
+        `Reconciled: ${res.expired_marked || 0} expired, ${res.profiles_synced || 0} synced, ${res.profiles_downgraded || 0} downgraded`
+      );
+      fetchMonetizationDiagnostics().then(setDiag).catch(() => {});
+    } else {
+      setReconcileMsg(res.error || "Reconciliation failed");
+    }
+    setIsReconciling(false);
+  };
 
   const filteredPlans = plans.filter((p) => {
     if (filter === "active") return p.isActive && !p.isArchived;
@@ -329,6 +359,66 @@ export const PlanOverviewTab: React.FC<PlanOverviewTabProps> = ({
           );
         })}
       </div>
+
+      {/* Live Monetization Diagnostics & Safe Reconciliation */}
+      {diag && (
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#1B1536] border border-slate-200 dark:border-[#31275E] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-violet-500" />
+              <span className="text-xs font-bold text-slate-800 dark:text-white">
+                Monetization Diagnostics (Live DB)
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={isReconciling}
+              onClick={handleReconcile}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isReconciling ? "animate-spin" : ""}`} />
+              <span>{isReconciling ? "Reconciling..." : "Safe Reconcile"}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+              <div className="font-bold">{diag.active_premium}</div>
+              <div className="opacity-80">Active VIP</div>
+            </div>
+            <div className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300">
+              <div className="font-bold">{diag.free_members}</div>
+              <div className="opacity-80">Free Users</div>
+            </div>
+            <div className="p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300">
+              <div className="font-bold">{diag.expired_subscriptions}</div>
+              <div className="opacity-80">Expired Subs</div>
+            </div>
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+              <div className="font-bold">{diag.paid_orders}</div>
+              <div className="opacity-80">Paid Orders</div>
+            </div>
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300">
+              <div className="font-bold">{diag.pending_orders}</div>
+              <div className="opacity-80">Pending Orders</div>
+            </div>
+            <div className="p-2 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300">
+              <div className="font-bold">{diag.failed_orders}</div>
+              <div className="opacity-80">Failed Orders</div>
+            </div>
+            <div className="p-2 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300">
+              <div className="font-bold">{diag.payment_to_activation_failures + diag.subscription_to_entitlement_mismatches}</div>
+              <div className="opacity-80">Entitlement Mismatches</div>
+            </div>
+            <div className="p-2 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300">
+              <div className="font-bold">{diag.webhook_errors}</div>
+              <div className="opacity-80">Webhook Errors</div>
+            </div>
+          </div>
+          {reconcileMsg && (
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{reconcileMsg}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 };

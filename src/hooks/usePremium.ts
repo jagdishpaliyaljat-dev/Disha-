@@ -1,16 +1,24 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useContext } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { UserProfile } from "../types";
 import { loadUserProfile, saveUserProfile } from "../utils/userProfileStorage";
+import {
+  SubscriptionContext,
+  SubscriptionLifecycleState,
+  SubscriptionOrderSummary,
+} from "../contexts/SubscriptionContext";
 
 export interface PremiumState {
+  state?: SubscriptionLifecycleState;
   isPremium: boolean;
   planId: string | null;
   planName: string | null;
+  startsAt?: string | null;
   expiresAt: string | null;
   daysLeft: number;
   isInRenewalWindow: boolean;
   renewalWindowDays: number;
+  orders?: SubscriptionOrderSummary[];
   isLoading: boolean;
   lastChecked: number;
   refresh: () => Promise<void>;
@@ -20,8 +28,11 @@ const DEFAULT_RENEWAL_WINDOW_DAYS = 7;
 const CACHE_KEY_SUBSCRIPTION = "disha_active_subscription_v1";
 
 export function usePremium(userProfile?: UserProfile | null): PremiumState {
+  const sharedCtx = useContext(SubscriptionContext);
+
   // Read initial state from cache or local storage
   const [state, setState] = useState<Omit<PremiumState, "refresh">>({
+    state: userProfile?.isPremium ? "ACTIVE" : "FREE",
     isPremium: Boolean(userProfile?.isPremium),
     planId: userProfile?.premiumPlan || null,
     planName: userProfile?.premiumPlan || null,
@@ -35,6 +46,8 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
 
   const profileId = userProfile?.id || (userProfile as any)?.uid;
   const isMounted = useRef(true);
+  const expiresAtRef = useRef<string | null>(null);
+  expiresAtRef.current = state.expiresAt;
 
   const calculateDaysLeft = (expiresAtStr: string | null): number => {
     if (!expiresAtStr) return 0;
@@ -138,7 +151,7 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
           .maybeSingle();
 
         const expiryStr = prof?.premium_until || prof?.vip_expiry;
-        const isStillValid = expiryStr ? new Date(expiryStr).getTime() > Date.now() : Boolean(prof?.is_premium);
+        const isStillValid = expiryStr ? new Date(expiryStr).getTime() > Date.now() : false;
 
         if (prof?.is_premium && isStillValid) {
           const daysLeft = calculateDaysLeft(expiryStr);
@@ -250,7 +263,7 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
 
     // 3. Expiry watchdog interval every 60 seconds
     const interval = setInterval(() => {
-      if (state.expiresAt && new Date(state.expiresAt).getTime() <= Date.now()) {
+      if (expiresAtRef.current && new Date(expiresAtRef.current).getTime() <= Date.now()) {
         fetchSubscription();
       }
     }, 60000);
@@ -266,6 +279,10 @@ export function usePremium(userProfile?: UserProfile | null): PremiumState {
       clearInterval(interval);
     };
   }, [profileId]);
+
+  if (sharedCtx) {
+    return sharedCtx;
+  }
 
   return {
     ...state,

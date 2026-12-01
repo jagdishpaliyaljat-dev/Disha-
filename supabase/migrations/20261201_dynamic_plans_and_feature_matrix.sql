@@ -6,6 +6,16 @@
 -- ----------------------------------------------------------------------------
 -- 1. SUBSCRIPTION PLANS TABLE (Free, Monthly, Quarterly, Half-Yearly, Yearly, Lifetime, Custom)
 -- ----------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.views
+    WHERE table_schema = 'public' AND table_name = 'subscription_plans'
+  ) THEN
+    DROP VIEW public.subscription_plans;
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.subscription_plans (
     id TEXT PRIMARY KEY,
     type TEXT NOT NULL CHECK (type IN ('free', 'monthly', 'quarterly', 'half_yearly', 'yearly', 'lifetime', 'custom')),

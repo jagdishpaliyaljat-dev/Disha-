@@ -723,6 +723,36 @@ export async function saveSubscriptionPlan(
       }
     }
 
+    // Keep app_settings.premium_plans_config synced for create-cashfree-order & legacy readers
+    try {
+      const mirrorPayload = newPlans
+        .filter((p) => p.id !== "free" && !p.isArchived)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          hindiName: p.hindiName,
+          amount: p.amount,
+          originalAmount: p.originalAmount,
+          duration: `${p.durationDays} दिन`,
+          durationDays: p.durationDays,
+          tag: p.tag,
+          isPopular: p.isPopular,
+          isAutoPay: p.isAutoPay,
+          enabled: p.isActive,
+          features: p.benefits,
+        }));
+      await supabase.from("app_settings").upsert(
+        {
+          key: "premium_plans_config",
+          value: mirrorPayload,
+          description: "Authoritative server-side plan pricing and duration configuration",
+          updated_at: new Date().toISOString(),
+          updated_by: adminEmail,
+        },
+        { onConflict: "key" }
+      );
+    } catch {}
+
     return { success: true };
   } catch (err: any) {
     if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
@@ -1156,6 +1186,21 @@ export async function fetchFeatureMatrix(): Promise<FeatureMatrixRule[]> {
   return getLocalFeatureMatrix();
 }
 
+export function updateLocalMatrixRuleSync(rule: Partial<FeatureMatrixRule> & { featureKey: string }): void {
+  const current = getLocalFeatureMatrix();
+  const idx = current.findIndex((r) => r.featureKey === rule.featureKey);
+  if (idx >= 0) {
+    const next = [...current];
+    next[idx] = { ...current[idx], ...rule, updatedAt: new Date().toISOString() };
+    inMemoryMatrix = next;
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(STORAGE_KEY_MATRIX, JSON.stringify(next));
+      } catch {}
+    }
+  }
+}
+
 export async function saveFeatureMatrixRule(
   rule: FeatureMatrixRule,
   adminEmail: string = "admin"
@@ -1245,6 +1290,25 @@ export async function saveFeatureMatrixRule(
       }
       return { success: false, error: error.message };
     }
+
+    // Persist synchronized free_plan_config to Supabase so Free students cannot use stale accessibleFeatures
+    try {
+      await supabase.rpc("admin_save_and_publish_free_plan", {
+        p_config: inMemoryFreeConfig,
+        p_publish: true,
+        p_release_notes: `Matrix sync: ${rule.featureKey} -> ${rule.accessLevel}`,
+      });
+    } catch {
+      await supabase.from("app_settings").upsert(
+        {
+          key: "free_plan_config",
+          value: inMemoryFreeConfig,
+          updated_at: new Date().toISOString(),
+          updated_by: adminEmail,
+        },
+        { onConflict: "key" }
+      );
+    }
     return { success: true };
   } catch (err: any) {
     if (typeof process !== "undefined" && (process.env.VITEST || process.env.NODE_ENV === "test")) {
@@ -1303,6 +1367,38 @@ export async function saveAllFeatureMatrix(
         return { success: false, error: upsertErr.message };
       }
     }
+
+    // Sync batch feature matrix changes into free_plan_config on Supabase
+    try {
+      const curFree = getLocalFreePlanConfig();
+      const nextAccessible = rules
+        .filter((r) => r.isEnabled && (r.accessLevel === "free" || r.accessLevel === "both"))
+        .map((r) => r.featureKey);
+      const nextLimits = { ...(curFree.featureLimits || {}) };
+      for (const r of rules) {
+        if (r.accessLevel === "free" || r.accessLevel === "both") {
+          nextLimits[r.featureKey] =
+            r.dailyLimit === null && r.monthlyLimit === null
+              ? { unlimited: true }
+              : { daily: r.dailyLimit, monthly: r.monthlyLimit, unlimited: false };
+        }
+      }
+      const syncedFree: FreePlanConfig = {
+        ...curFree,
+        accessibleFeatures: nextAccessible,
+        featureLimits: nextLimits,
+      };
+      inMemoryFreeConfig = syncedFree;
+      await supabase.from("app_settings").upsert(
+        {
+          key: "free_plan_config",
+          value: syncedFree,
+          updated_at: new Date().toISOString(),
+          updated_by: adminEmail,
+        },
+        { onConflict: "key" }
+      );
+    } catch {}
 
     return { success: true };
   } catch (err: any) {
@@ -1506,5 +1602,43 @@ export async function fetchPlanAnalytics(): Promise<PlanRevenueMetrics> {
     };
   } catch {
     return fallback;
+  }
+}
+
+export interface MonetizationDiagnostics {
+  active_premium: number;
+  free_members: number;
+  expired_subscriptions: number;
+  pending_orders: number;
+  failed_orders: number;
+  paid_orders: number;
+  payment_to_activation_failures: number;
+  subscription_to_entitlement_mismatches: number;
+  webhook_errors: number;
+}
+
+export async function fetchMonetizationDiagnostics(): Promise<MonetizationDiagnostics | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data, error } = await supabase.rpc("admin_get_monetization_diagnostics");
+    if (!error && data) return data as MonetizationDiagnostics;
+  } catch {}
+  return null;
+}
+
+export async function runSubscriptionReconciliation(): Promise<{
+  success: boolean;
+  expired_marked?: number;
+  profiles_synced?: number;
+  profiles_downgraded?: number;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) return { success: false, error: "Supabase not configured" };
+  try {
+    const { data, error } = await supabase.rpc("admin_reconcile_subscriptions");
+    if (error) return { success: false, error: error.message };
+    return (data as any) || { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Reconciliation failed" };
   }
 }

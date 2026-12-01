@@ -6,9 +6,11 @@ import {
   DEFAULT_FREE_PLAN_CONFIG,
   getLocalFeatureMatrix,
   getLocalFreePlanConfig,
+  getLocalSubscriptionPlans,
   saveFeatureMatrixRule,
   fetchFreePlanConfig,
   syncFreePlanToFeatureMatrix,
+  updateLocalMatrixRuleSync,
 } from "./planManagementService";
 import type { FeatureMatrixRule, FreePlanConfig } from "../../types/planManagement";
 
@@ -96,6 +98,15 @@ export function getQuotaResetBoundaries(nowMs: number = Date.now()): {
 
 export function setLocalFeatureRule(rule: FeatureAccessRule): void {
   inMemoryRules[rule.feature_key] = rule;
+  updateLocalMatrixRuleSync({
+    featureKey: rule.feature_key,
+    accessLevel: rule.access_level,
+    isEnabled: rule.is_enabled,
+    dailyLimit: rule.daily_limit !== undefined ? rule.daily_limit : rule.free_daily_limit,
+    monthlyLimit: rule.monthly_limit ?? null,
+    upgradeRequired: rule.upgrade_required ?? rule.access_level === "premium",
+    customLockMessage: rule.custom_lock_message ?? null,
+  });
   if (typeof localStorage !== "undefined") {
     try {
       localStorage.setItem(STORAGE_KEY_FEATURES, JSON.stringify(inMemoryRules));
@@ -424,7 +435,10 @@ function getLocalStoredBookmarkCount(): number {
 
 export function isUserActivePremium(profile?: UserProfile | null): boolean {
   if (!profile?.isPremium) return false;
-  if (!profile?.premiumUntil) return true;
+  if (!profile?.premiumUntil) {
+    // Only allow missing expiry if explicitly lifetime; otherwise fail closed against stale local flags
+    return profile?.premiumPlan === "lifetime" || (profile as any)?.planId === "lifetime";
+  }
   const ts = Date.parse(profile.premiumUntil);
   return Number.isFinite(ts) && ts > Date.now();
 }
@@ -504,8 +518,31 @@ export function canAccess(
   const profile = userProfile !== undefined ? userProfile : loadUserProfile();
   const isPremiumActive = isUserActivePremium(profile);
 
-  // Valid non-expired VIP/Premium subscriber
+  // Valid non-expired VIP/Premium subscriber: check plan-specific permissions/overrides
   if (isPremiumActive) {
+    const activePlanId = profile?.premiumPlan || (profile as any)?.planId || null;
+    if (activePlanId) {
+      const matrixRule = getLocalFeatureMatrix().find((r) => r.featureKey === featureKey);
+      const tierOverride = matrixRule?.tierOverrides?.[activePlanId];
+      if (tierOverride && tierOverride.allowed === false) {
+        return {
+          allowed: false,
+          reason: "locked_premium_only",
+          message: `यह सुविधा आपके वर्तमान प्लान (${activePlanId}) में शामिल नहीं है। उच्च प्लान में अपग्रेड करें।`,
+          rule,
+        };
+      }
+      const activePlanObj = getLocalSubscriptionPlans().find((p) => p.id === activePlanId);
+      const planPerm = activePlanObj?.featurePermissions?.[featureKey];
+      if (planPerm && planPerm.allowed === false) {
+        return {
+          allowed: false,
+          reason: "locked_premium_only",
+          message: `यह सुविधा आपके वर्तमान प्लान (${activePlanObj?.hindiName || activePlanId}) में शामिल नहीं है। उच्च प्लान में अपग्रेड करें।`,
+          rule,
+        };
+      }
+    }
     return {
       allowed: true,
       reason: "premium",
@@ -514,7 +551,7 @@ export function canAccess(
     };
   }
 
-  // Free Tier Evaluation (Authoritative source: FreePlanConfig)
+  // Free Tier Evaluation (Authoritative source: FreePlanConfig + Feature Matrix access_level)
   const freeCfg = options?.freePlanOverride !== undefined ? options.freePlanOverride : getLocalFreePlanConfig();
 
   if (options?.failClosedOnMissingConfig && (!freeCfg || !Array.isArray(freeCfg.accessibleFeatures))) {
@@ -522,6 +559,25 @@ export function canAccess(
       allowed: false,
       reason: "config_unavailable_fail_closed",
       message: "प्लान नियम लोड नहीं हो सके। कृपया इंटरनेट कनेक्शन जांचें और पुनः प्रयास करें।",
+      rule,
+    };
+  }
+
+  // If Admin marked this feature as Premium-only in the Feature Matrix (and we're not simulating a custom Free draft),
+  // fail closed for Free users even if local free_plan_config cache is stale.
+  if (options?.freePlanOverride === undefined && rule.access_level === "premium") {
+    return {
+      allowed: false,
+      reason: "locked_premium_only",
+      freeDailyLimit: 0,
+      dailyLimit: 0,
+      monthlyLimit: 0,
+      usedToday: 0,
+      remainingToday: 0,
+      configVersion: Number((freeCfg || DEFAULT_FREE_PLAN_CONFIG).configVersion || 1),
+      message:
+        rule.custom_lock_message ||
+        `${rule.title_hi} केवल VIP पास धारकों के लिए उपलब्ध है। अनलॉक करने हेतु VIP पास लें।`,
       rule,
     };
   }

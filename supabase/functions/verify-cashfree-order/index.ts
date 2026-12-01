@@ -189,12 +189,27 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const { data: subscription } = await supabaseAdmin
+      .from("user_subscriptions")
+      .select("status, starts_at, expires_at, plan_id")
+      .eq("order_id", orderId)
+      .maybeSingle();
+
     return new Response(JSON.stringify({
       success: true,
       status: "PAID",
       isPremium: true,
       orderId,
       planId: localOrder.plan_id,
+      expiresAt: subscription?.expires_at || activationResult?.expires_at || null,
+      subscription: subscription
+        ? {
+            status: subscription.status,
+            startsAt: subscription.starts_at,
+            expiresAt: subscription.expires_at,
+            planId: subscription.plan_id,
+          }
+        : null,
       activation: activationResult,
     }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
   } catch (err: any) {
