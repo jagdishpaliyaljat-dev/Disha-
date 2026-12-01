@@ -55,6 +55,53 @@ export const ALL_DISHA_FEATURE_OPTIONS = [
   { key: "ai_tutor", label: "दिशा AI ट्यूटर (24x7 डाउट सॉल्वर)" },
 ];
 
+/**
+ * Android-friendly numeric limit input: allows clearing/typing without snapping back to 0/1 mid-edit.
+ */
+const NumericLimitInput: React.FC<{
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (val: number) => void;
+}> = ({ value, min, max, onCommit }) => {
+  const [draft, setDraft] = useState<string>(() => String(value ?? min));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value ?? min));
+    }
+  }, [value, min, focused]);
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        const cleaned = e.target.value.replace(/[^0-9]/g, "");
+        setDraft(cleaned);
+        if (cleaned !== "") {
+          const parsed = parseInt(cleaned, 10);
+          if (Number.isFinite(parsed)) {
+            onCommit(Math.max(min, Math.min(max, parsed)));
+          }
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseInt(draft, 10);
+        const finalVal = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : min;
+        setDraft(String(finalVal));
+        onCommit(finalVal);
+      }}
+      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/40"
+    />
+  );
+};
+
 export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
   config,
   adminEmail = "admin",
@@ -279,30 +326,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.questionLimitDaily === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        questionLimitDaily: e.target.checked ? null : 30,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        questionLimitDaily: checked ? null : 30,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>असीमित (Unlimited)</span>
                 </label>
               </div>
               {formData.questionLimitDaily !== null ? (
-                <input
-                  type="number"
-                  min="1"
-                  max="1000"
+                <NumericLimitInput
                   value={formData.questionLimitDaily}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      questionLimitDaily: Math.max(1, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={1}
+                  max={1000}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, questionLimitDaily: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
@@ -318,30 +363,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.questionLimitMonthly === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        questionLimitMonthly: e.target.checked ? null : 600,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        questionLimitMonthly: checked ? null : 600,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>असीमित (Unlimited)</span>
                 </label>
               </div>
               {formData.questionLimitMonthly !== null ? (
-                <input
-                  type="number"
-                  min="1"
-                  max="50000"
+                <NumericLimitInput
                   value={formData.questionLimitMonthly}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      questionLimitMonthly: Math.max(1, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={1}
+                  max={50000}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, questionLimitMonthly: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
@@ -372,30 +415,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.mockTestLimitDaily === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        mockTestLimitDaily: e.target.checked ? null : 1,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        mockTestLimitDaily: checked ? null : 1,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>असीमित</span>
                 </label>
               </div>
               {formData.mockTestLimitDaily !== null ? (
-                <input
-                  type="number"
-                  min="0"
-                  max="50"
+                <NumericLimitInput
                   value={formData.mockTestLimitDaily}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      mockTestLimitDaily: Math.max(0, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={0}
+                  max={50}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, mockTestLimitDaily: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
@@ -411,30 +452,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.mockTestLimitMonthly === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        mockTestLimitMonthly: e.target.checked ? null : 5,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        mockTestLimitMonthly: checked ? null : 5,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>असीमित</span>
                 </label>
               </div>
               {formData.mockTestLimitMonthly !== null ? (
-                <input
-                  type="number"
-                  min="0"
-                  max="200"
+                <NumericLimitInput
                   value={formData.mockTestLimitMonthly}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      mockTestLimitMonthly: Math.max(0, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={0}
+                  max={200}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, mockTestLimitMonthly: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
@@ -465,30 +504,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.bookmarksMax === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        bookmarksMax: e.target.checked ? null : 50,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        bookmarksMax: checked ? null : 50,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>असीमित</span>
                 </label>
               </div>
               {formData.bookmarksMax !== null ? (
-                <input
-                  type="number"
-                  min="0"
-                  max="5000"
+                <NumericLimitInput
                   value={formData.bookmarksMax}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      bookmarksMax: Math.max(0, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={0}
+                  max={5000}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, bookmarksMax: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
@@ -504,30 +541,28 @@ export const FreePlanEditorTab: React.FC<FreePlanEditorTabProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.testHistoryRetentionDays === null}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        testHistoryRetentionDays: e.target.checked ? null : 14,
-                      })
-                    }
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      const checked = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        testHistoryRetentionDays: checked ? null : 14,
+                      }));
+                    }}
                     className="rounded border-slate-300 text-violet-600"
                   />
                   <span>आजीवन (Lifetime)</span>
                 </label>
               </div>
               {formData.testHistoryRetentionDays !== null ? (
-                <input
-                  type="number"
-                  min="1"
-                  max="3650"
+                <NumericLimitInput
                   value={formData.testHistoryRetentionDays}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      testHistoryRetentionDays: Math.max(1, Number(e.target.value)),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold text-slate-800 dark:text-white"
+                  min={1}
+                  max={3650}
+                  onCommit={(val) => {
+                    setIsDirty(true);
+                    setFormData((prev) => ({ ...prev, testHistoryRetentionDays: val }));
+                  }}
                 />
               ) : (
                 <div className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">

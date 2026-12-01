@@ -2844,6 +2844,11 @@ export default function App() {
             onShowAddSubject={() => setIsAddSubjectOpen(true)}
             onNavigateTab={(tab) => setActiveTab(tab)}
             onOpenPDFExport={() => {
+              const access = canAccess('pdf_export', userProfile);
+              if (!access.allowed) {
+                window.dispatchEvent(new CustomEvent('disha_open_premium_modal', { detail: { trigger: 'pdf_export', message: access.message } }));
+                return;
+              }
               setIsPDFOpen(true);
             }}
             onOpenFullExam={() => {
@@ -2897,6 +2902,11 @@ export default function App() {
             onSelectTopic={(topId: string | null) => setSelectedTopicId(topId)}
             onStartSession={handleStartSession}
             onOpenPDFExport={() => {
+              const access = canAccess('pdf_export', userProfile);
+              if (!access.allowed) {
+                window.dispatchEvent(new CustomEvent('disha_open_premium_modal', { detail: { trigger: 'pdf_export', message: access.message } }));
+                return;
+              }
               setIsPDFOpen(true);
             }}
             isAdmin={isAdmin}
@@ -3286,7 +3296,7 @@ export default function App() {
         </OverlayErrorBoundary>
       )}
 
-      {isPDFOpen && isFeatureEnabled('pdf_export') && (
+      {isPDFOpen && isFeatureEnabled('pdf_export') && canAccess('pdf_export', userProfile).allowed && (
         <OverlayErrorBoundary viewName="PDF Export Modal" onClose={() => setIsPDFOpen(false)}>
           <PDFExportModal
             subjects={combinedSubjects}

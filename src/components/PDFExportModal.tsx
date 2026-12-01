@@ -51,7 +51,7 @@ import {
   getTodayPDFDownloadCount,
   incrementTodayPDFDownloadCount,
 } from "../utils/pdfConfigService";
-import { canAccess, trackFeatureUsage } from "../services/payment/featureAccessService";
+import { canAccess, isUserActivePremium, trackFeatureUsage } from "../services/payment/featureAccessService";
 import { loadUserProfile, isUserAdmin } from "../utils/userProfileStorage";
 
 interface PDFExportModalProps {
@@ -77,7 +77,7 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
 }) => {
   const { config: pdfConfig } = usePdfConfig();
   const userProfile = useMemo(() => loadUserProfile(), []);
-  const isVipOrAdmin = Boolean(userProfile?.isPremium || isUserAdmin(userProfile));
+  const isVipOrAdmin = Boolean(isUserActivePremium(userProfile) || isUserAdmin(userProfile));
   const isLoggedIn = Boolean(userProfile?.email);
 
   const [activeTab, setActiveTab] = useState<"config" | "preview">("config");
@@ -377,6 +377,10 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
 
   // Access Guard Checks from Admin Policy
   const accessBlockReason = useMemo(() => {
+    const access = canAccess("pdf_export", userProfile);
+    if (!access.allowed && !isUserAdmin(userProfile)) {
+      return access.message || "PDF एक्सपोर्ट केवल VIP पास धारकों के लिए उपलब्ध है।";
+    }
     if (!pdfConfig.enabled) {
       return pdfConfig.disabledMessage || "PDF Downloads are currently paused by Admin.";
     }
@@ -390,11 +394,21 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({
       return `Daily free limit reached (${dailyDownloadsUsed}/${pdfConfig.dailyQuotaFree} PDFs today). Upgrade to VIP for unlimited downloads.`;
     }
     return null;
-  }, [pdfConfig, isVipOrAdmin, isLoggedIn, dailyDownloadsUsed]);
+  }, [pdfConfig, userProfile, isVipOrAdmin, isLoggedIn, dailyDownloadsUsed]);
 
   const handleExport = async () => {
+    const accessCheck = canAccess("pdf_export", userProfile);
+    if (!accessCheck.allowed && !isUserAdmin(userProfile)) {
+      setToastMessage({
+        text: accessCheck.message || "PDF एक्सपोर्ट केवल VIP पास धारकों के लिए उपलब्ध है।",
+        type: "error",
+      });
+      window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pdf_export" } }));
+      return;
+    }
     if (accessBlockReason) {
       setToastMessage({ text: accessBlockReason, type: "error" });
+      window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pdf_export" } }));
       return;
     }
 

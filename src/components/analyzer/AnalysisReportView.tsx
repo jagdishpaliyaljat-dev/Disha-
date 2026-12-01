@@ -9,6 +9,8 @@ import {
 } from "../../types";
 import { calculateCoverageMetrics } from "../../utils/examMatcher";
 import { generateExamAnalysisPDF } from "../../utils/examPdfReport";
+import { canAccess } from "../../services/payment/featureAccessService";
+import { loadUserProfile } from "../../utils/userProfileStorage";
 import {
   Download,
   Share2,
@@ -83,7 +85,14 @@ export const AnalysisReportView: React.FC<AnalysisReportViewProps> = ({
             </span>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => generateExamAnalysisPDF(analysis)}
+                onClick={() => {
+                  const access = canAccess("pdf_export", loadUserProfile());
+                  if (!access.allowed) {
+                    window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pdf_export", message: access.message } }));
+                    return;
+                  }
+                  generateExamAnalysisPDF(analysis);
+                }}
                 className="px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-[#7045D8]/30 text-[11px] font-bold text-[#FFFFFF] flex items-center gap-1 backdrop-blur-xs transition-colors cursor-pointer"
                 title="Download PDF Report"
               >

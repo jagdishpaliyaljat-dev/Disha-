@@ -2,6 +2,8 @@ import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ExamPaperAnalysis } from "../../types";
 import { generateExamAnalysisPDF } from "../../utils/examPdfReport";
+import { canAccess } from "../../services/payment/featureAccessService";
+import { loadUserProfile } from "../../utils/userProfileStorage";
 import {
   X,
   History,
@@ -135,6 +137,11 @@ export const AnalysesHistoryModal: React.FC<AnalysesHistoryModalProps> = ({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
+                            const access = canAccess("pdf_export", loadUserProfile());
+                            if (!access.allowed) {
+                              window.dispatchEvent(new CustomEvent("disha_open_premium_modal", { detail: { trigger: "pdf_export", message: access.message } }));
+                              return;
+                            }
                             generateExamAnalysisPDF(a);
                           }}
                           className="p-2 rounded-xl text-slate-500 hover:text-[#7045D8] dark:hover:text-[#A78BFA] hover:bg-[#F8FAFC] dark:hover:bg-[#241D48] transition-colors"
