@@ -174,6 +174,10 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
 
   // Start with Smart Intelligent Selection
   const handleStartSmartTest = () => {
+    const totalAvailable = activeQuestionPool.length;
+    const targetCount = getActiveQuestionCount(totalAvailable);
+    if (targetCount <= 0) return;
+
     const profile = loadUserProfile();
     if (!isUserAdmin(profile)) {
       const requiredKeys: Array<"custom_test" | "subject_tests" | "chapter_tests" | "topic_tests"> = [
@@ -194,10 +198,6 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
       consumeFeatureQuota("custom_test", 1, profile).catch(() => {});
       if (requiredKeys[1]) consumeFeatureQuota(requiredKeys[1], 1, profile).catch(() => {});
     }
-
-    const totalAvailable = activeQuestionPool.length;
-    const targetCount = getActiveQuestionCount(totalAvailable);
-    if (targetCount <= 0) return;
 
     let testType: "topic" | "chapter" | "all-chapters" = "all-chapters";
     let title = "All Chapters Test";
@@ -246,6 +246,9 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
 
   // Start with Manually Selected Questions
   const handleStartManualTest = () => {
+    const selectedList = Array.from(manuallySelectedIds);
+    if (selectedList.length === 0) return;
+
     const profile = loadUserProfile();
     if (!isUserAdmin(profile)) {
       const scopeKey = scope === "all-chapters" ? "subject_tests" : scope === "chapter-wise" ? "chapter_tests" : "topic_tests";
@@ -263,9 +266,6 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
       consumeFeatureQuota("custom_test", 1, profile).catch(() => {});
       consumeFeatureQuota(scopeKey, 1, profile).catch(() => {});
     }
-
-    const selectedList = Array.from(manuallySelectedIds);
-    if (selectedList.length === 0) return;
 
     let title = "Custom Selected Test";
     let subtitle = `${selectedList.length} Questions Selected`;
@@ -320,12 +320,12 @@ const CreateTestModal: React.FC<CreateTestModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#130E26]/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-y-contain">
+    <div className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col w-full h-full pt-[env(safe-area-inset-top,0px)] overflow-hidden">
       <div 
         role="dialog"
         aria-modal="true"
         aria-label="Create Test"
-        className="bg-[#F8FAFC] dark:bg-[#130E26] rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-[#31275E] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-[#F8FAFC] dark:bg-[#130E26] w-full h-full flex flex-col overflow-hidden animate-in fade-in duration-150"
       >
         {/* Top Header */}
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#31275E] flex items-center justify-between bg-white dark:bg-[#1B1536] flex-shrink-0">

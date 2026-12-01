@@ -750,13 +750,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div data-testid="premium-upgrade-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
+      <div data-testid="premium-upgrade-modal" className="fixed inset-0 z-50 bg-white dark:bg-[#0D091F] flex flex-col w-full h-full">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
-          className="relative w-full h-full max-w-lg bg-white dark:bg-[#0D091F] text-slate-900 dark:text-white flex flex-col select-none overflow-hidden shadow-2xl transition-colors sm:rounded-3xl sm:h-[94vh] sm:max-h-[820px] sm:border sm:border-purple-200/80 sm:dark:border-[#7045D8]/30"
+          exit={{ opacity: 0, y: 12 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="relative w-full h-full bg-white dark:bg-[#0D091F] text-slate-900 dark:text-white flex flex-col select-none overflow-hidden transition-colors"
         >
           {/* Ambient Background Glow */}
           <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-96 h-72 bg-gradient-to-b from-[#7045D8]/20 to-transparent dark:from-[#7045D8]/30 rounded-full blur-[90px] pointer-events-none" />

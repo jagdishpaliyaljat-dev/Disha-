@@ -126,12 +126,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 sm:pt-16 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 bg-white dark:bg-[#1B1536] flex flex-col w-full h-full pt-[env(safe-area-inset-top,0px)] animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Global Question & Topic Search"
-        className="bg-white dark:bg-[#1B1536] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-[#31275E] w-full max-w-2xl shadow-2xl flex flex-col overflow-hidden max-h-[85vh] animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#1B1536] w-full h-full flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}

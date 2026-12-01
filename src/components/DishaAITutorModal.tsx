@@ -492,12 +492,10 @@ ${stepsMarkdown}
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:justify-end sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div 
-        className="w-full sm:w-[480px] h-[92vh] sm:h-[700px] max-h-[94vh] bg-[#F8FAFC] dark:bg-[#130E26] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-[#A78BFA]/30 flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 sm:slide-in-from-right-6 duration-300"
-      >
+    <div className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col w-full h-full overflow-hidden animate-in fade-in duration-150">
+      <div className="w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-4 py-3.5 bg-gradient-to-r from-[#7045D8] via-[#5B32BF] to-[#7045D8] text-white flex items-center justify-between shadow-xs shrink-0 border-b border-[#A78BFA]/30 relative overflow-hidden">
+        <div className="px-4 pt-[calc(14px+env(safe-area-inset-top,0px))] pb-3.5 bg-gradient-to-r from-[#7045D8] via-[#5B32BF] to-[#7045D8] text-white flex items-center justify-between shadow-xs shrink-0 border-b border-[#A78BFA]/30 relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#A78BFA] via-[#7045D8] to-[#A78BFA]" />
           
           <div className="flex items-center gap-3">

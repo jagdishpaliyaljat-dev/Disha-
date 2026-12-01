@@ -139,13 +139,13 @@ export const CustomSmartTestModal: React.FC<CustomSmartTestModalProps> = ({
   return (
     <div
       id="custom-smart-test-modal"
-      className="fixed inset-0 z-50 bg-[#130E26]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#130E26] flex flex-col w-full h-full pt-[env(safe-area-inset-top,0px)] overflow-hidden animate-in fade-in duration-150"
     >
       <div 
         role="dialog"
         aria-modal="true"
         aria-label="Custom Smart Test"
-        className="bg-[#F8FAFC] dark:bg-[#130E26] border border-slate-200 dark:border-[#31275E] rounded-3xl max-w-xl w-full my-auto shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
+        className="bg-[#F8FAFC] dark:bg-[#130E26] w-full h-full overflow-hidden flex flex-col"
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#31275E] flex items-start justify-between bg-white dark:bg-[#1B1536] shrink-0">
